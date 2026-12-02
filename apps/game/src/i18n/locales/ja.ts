@@ -252,6 +252,18 @@ const ja: Dict = {
   'toast.loadingAr': 'ARを読み込み中… 📷',
   'anchor.here': "🎯 ねらった場所にツリーを置く",
   'anchor.movedHere': "できた！ ねらった場所にツリーを移しました 🎄",
+  'guide.step': "ステップ {n}/{total}",
+  'guide.pickTree': "ショップでツリーを選んでね",
+  'guide.pickOrnament': "飾りつけ：ショップでボールを選んでね",
+  'guide.aimFloor': "ツリーを置きたい床に円を合わせてね",
+  'guide.tapToPlace': "いいね！「置く」をタップ",
+  'guide.aimTree': "ツリーにねらいを合わせると、ボールが自動でくっつきます",
+  'guide.tapToHang': "くっついた！「かける」をタップ",
+  'guide.freeSlots': "ツリーの空き：{n}",
+  'guide.selected': "この飾りを動かす・回す・しまう",
+  'guide.done': "ツリーが完成！🎉 写真を撮ろう 📸",
+  'act.hang': "✔ かける",
+  'act.hangFor': "✔ かける · 🪙{price}",
 };
 
 export default ja;

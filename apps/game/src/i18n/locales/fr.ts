@@ -252,6 +252,18 @@ const fr: Dict = {
   'toast.loadingAr': 'Chargement de l’AR… 📷',
   'anchor.here': "🎯 Le sapin va là où je vise",
   'anchor.movedHere': "C’est fait ! Le sapin est là où tu as visé 🎄",
+  'guide.step': "Étape {n} sur {total}",
+  'guide.pickTree': "Choisis un sapin dans la boutique",
+  'guide.pickOrnament': "Décore-le : choisis une boule dans la boutique",
+  'guide.aimFloor': "Vise le sol avec le cercle, là où il ira",
+  'guide.tapToPlace': "Super ! Appuie sur « Poser »",
+  'guide.aimTree': "Vise le sapin — la boule s’accroche toute seule",
+  'guide.tapToHang': "Accrochée ! Appuie sur « Accrocher »",
+  'guide.freeSlots': "Places libres sur le sapin : {n}",
+  'guide.selected': "Déplace, tourne ou range cette déco",
+  'guide.done': "Ton sapin est décoré ! 🎉 Prends une photo 📸",
+  'act.hang': "✔ Accrocher",
+  'act.hangFor': "✔ Accrocher · 🪙{price}",
 };
 
 export default fr;

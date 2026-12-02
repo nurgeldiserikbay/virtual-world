@@ -252,6 +252,18 @@ const ar: Dict = {
   'toast.loadingAr': 'جارٍ تحميل الواقع المعزز… 📷',
   'anchor.here': "🎯 الشجرة حيث أصوّب",
   'anchor.movedHere': "تم! الشجرة حيث صوّبت 🎄",
+  'guide.step': "الخطوة {n} من {total}",
+  'guide.pickTree': "اختر شجرة من المتجر",
+  'guide.pickOrnament': "زيّنها: اختر كرة من المتجر",
+  'guide.aimFloor': "وجّه الدائرة نحو الأرض حيث ستقف",
+  'guide.tapToPlace': "رائع! اضغط «ضع»",
+  'guide.aimTree': "صوّب نحو الشجرة — ستلتصق الكرة وحدها",
+  'guide.tapToHang': "التصقت! اضغط «علّق»",
+  'guide.freeSlots': "الأماكن الفارغة على الشجرة: {n}",
+  'guide.selected': "حرّك هذه الزينة أو أدرها أو ضعها جانبًا",
+  'guide.done': "شجرتك مزيّنة! 🎉 التقط صورة 📸",
+  'act.hang': "✔ علّق",
+  'act.hangFor': "✔ علّق · 🪙{price}",
 };
 
 export default ar;

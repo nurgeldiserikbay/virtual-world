@@ -91,6 +91,9 @@ export async function requestMotionPermission(): Promise<boolean> {
   }
 }
 
+/** Farthest floor point (metres) the crosshair can pick. */
+const MAX_FLOOR_M = 8;
+
 export class SlamMode implements ViewMode {
   readonly kind = 'slam' as const;
   readonly aimsWithCentre = true;
@@ -216,7 +219,9 @@ export class SlamMode implements ViewMode {
   }
 
   floorPoint(): Vector3 | null {
-    return rayFloorIntersection(this.aimRay(), 0);
+    // Past a few metres the "floor" is really the horizon: ask to aim lower.
+    const p = rayFloorIntersection(this.aimRay(), 0);
+    return p && Vector3.DistanceSquared(p, this.camera.globalPosition) < MAX_FLOOR_M * MAX_FLOOR_M ? p : null;
   }
 
   floorY(): number {

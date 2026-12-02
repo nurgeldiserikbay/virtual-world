@@ -1,12 +1,17 @@
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Ray } from '@babylonjs/core/Culling/ray';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { TransformNode as Node } from '@babylonjs/core/Meshes/transformNode';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Culling/ray';
 import {
   canPlace,
   findNearestFreePosition,
-  nearestFreeSlot,
   quatFromYaw,
   type CandidatePlacement,
   type DefLookup,
@@ -43,6 +48,8 @@ export interface ControllerContext {
 
 /** How far (metres) a floor item may be pushed aside to the nearest free spot. */
 const SNAP_DISTANCE = 1.0;
+/** Ornaments stick to a free spot this close (metres) to the aim line: no pixel hunting. */
+const MAGNET_M = 0.75;
 
 /**
  * Turns "where the player aims" into a candidate placement every frame:
@@ -56,9 +63,38 @@ export class PlacementController {
   onChange: (() => void) | null = null;
   private lastHint: PlacingHint = null;
   private lastValid = false;
+  /** The ornament jumped to another spot on the tree (for a tiny haptic tick). */
+  onSnap: (() => void) | null = null;
+  private lastSlot: string | null = null;
+  /** Ring on the real floor showing where things go. */
+  private readonly reticle: Node;
+  private readonly reticleMat: StandardMaterial;
+  private reticleT = 0;
 
   constructor(private readonly ctx: ControllerContext) {
-    ctx.scene.onBeforeRenderObservable.add(() => this.update());
+    const ring = CreateTorus('reticle-ring', { diameter: 0.46, thickness: 0.025, tessellation: 48 }, ctx.scene);
+    const disc = CreateDisc('reticle-disc', { radius: 0.22, tessellation: 48 }, ctx.scene);
+    disc.rotation.x = Math.PI / 2;
+    const mat = new StandardMaterial('reticle-mat', ctx.scene);
+    mat.disableLighting = true;
+    mat.emissiveColor = Color3.White();
+    mat.alpha = 0.9;
+    const discMat = new StandardMaterial('reticle-disc-mat', ctx.scene);
+    discMat.disableLighting = true;
+    discMat.emissiveColor = Color3.White();
+    discMat.alpha = 0.18;
+    ring.material = mat;
+    disc.material = discMat;
+    for (const m of [ring, disc]) m.isPickable = false;
+    this.reticle = new Node('reticle', ctx.scene);
+    ring.parent = this.reticle;
+    disc.parent = this.reticle;
+    this.reticle.setEnabled(false);
+    this.reticleMat = mat;
+    ctx.scene.onBeforeRenderObservable.add(() => {
+      this.update();
+      this.updateReticle();
+    });
   }
 
   start(def: ItemDef, moving: Placement | null = null): void {
@@ -70,8 +106,9 @@ export class PlacementController {
     const yaw = moving ? yawOf(moving) : 0;
     this.placing = { def, moving, yaw, ghost, candidate: null, valid: false, hint: null };
     // Force the hint and buttons to refresh on the first computed frame.
-    this.lastHint = 'aim_floor';
+    this.lastHint = '__unset__' as PlacingHint;
     this.lastValid = false;
+    this.lastSlot = null;
     this.onChange?.();
   }
 
@@ -85,6 +122,47 @@ export class PlacementController {
 
   rotate(deltaRad: number): void {
     if (this.placing) this.placing.yaw += deltaRad;
+  }
+
+  /** Item under the finger (camera modes aim with the screen centre, but a tap means "this one"). */
+  pickAtPointer(): string | null {
+    const sc = this.ctx.scene;
+    const hit = sc.pick(sc.pointerX, sc.pointerY, (m) => ItemRenderer.placementIdOf(m) !== null);
+    return hit?.hit ? ItemRenderer.placementIdOf(hit.pickedMesh) : null;
+  }
+
+  /** Free hanging spots left on the trees of the space. */
+  freeSlots(): number {
+    const placements = this.ctx.placements();
+    let free = 0;
+    for (const p of placements) {
+      if (p.status !== 'placed') continue;
+      const d = this.ctx.defs(p.itemDefId);
+      if (!d?.hangSlots?.length) continue;
+      const used = new Set(placements.filter((x) => x.parentId === p.id && x.status === 'placed').map((x) => x.slotIndex));
+      free += d.hangSlots.filter((_, i) => !used.has(i)).length;
+    }
+    return free;
+  }
+
+  /** Over the camera, a ring on the floor under the crosshair shows where things go. */
+  private updateReticle(): void {
+    const mode = this.ctx.mode();
+    const st = this.placing;
+    const show = !!mode?.needsAnchor && mode.aimsWithCentre && (!st || st.def.placement === 'floor');
+    const p = show ? mode!.floorPoint() : null;
+    if (!p) {
+      this.reticle.setEnabled(false);
+      return;
+    }
+    this.reticle.setEnabled(true);
+    this.reticle.position.set(p.x, p.y + 0.005, p.z);
+    this.reticleT += this.ctx.scene.getEngine().getDeltaTime() / 1000;
+    const pulse = 1 + 0.06 * Math.sin(this.reticleT * 4);
+    // The ring hugs a floor item's footprint while placing it.
+    const r = st ? Math.max(1, ((st.def.collider as { radius?: number } | undefined)?.radius ?? 0.25) * 2.2) : 1;
+    this.reticle.scaling.setAll(r * pulse);
+    this.reticleMat.emissiveColor = !st ? Color3.White() : st.valid ? Color3.FromHexString('#4cd264') : Color3.FromHexString('#ff5f5f');
   }
 
   /** Item under the aim, if any. */
@@ -158,7 +236,8 @@ export class PlacementController {
       return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: this.ctx.root, pos } };
     }
 
-    // Ornaments and surface items need a host under the aim.
+    if (def.placement === 'hang') return this.magnetHang(st, mode.aimRay(), base, rot);
+    // Surface items need a host under the aim.
     const hit = this.ctx.scene.pickWithRay(mode.aimRay(), (m) => ItemRenderer.placementIdOf(m) !== null);
     const hostId = hit?.hit ? this.findHost(ItemRenderer.placementIdOf(hit.pickedMesh), def) : null;
     const hostNode = hostId ? this.ctx.renderer.nodeOf(hostId) : undefined;
@@ -167,23 +246,69 @@ export class PlacementController {
     if (!hit?.pickedPoint || !host || !hostDef || !hostNode) {
       const wp = mode.floorPoint();
       const display = wp ? { parent: this.ctx.root, pos: toLocal(this.ctx.root, wp) } : null;
-      return { candidate: null, valid: false, hint: def.placement === 'hang' ? 'aim_tree' : 'aim_surface', display };
+      return { candidate: null, valid: false, hint: 'aim_surface', display };
     }
     const local = toLocal(hostNode, hit.pickedPoint);
-
-    if (def.placement === 'hang') {
-      const slot = nearestFreeSlot(host, hostDef, placements, { x: local.x, y: local.y, z: local.z }, st.moving?.id);
-      if (slot === null) return { candidate: null, valid: false, hint: 'no_free_slot', display: { parent: hostNode, pos: local } };
-      const s = hostDef.hangSlots![slot]!;
-      const candidate: CandidatePlacement = { itemDefId: def.id, parentId: host.id, slotIndex: slot, pos: { ...s }, rot };
-      const check = canPlace({ ...base, candidate });
-      return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: hostNode, pos: new Vector3(s.x, s.y, s.z) } };
-    }
-
     const top = hostDef.surface!.height;
     const candidate: CandidatePlacement = { itemDefId: def.id, parentId: host.id, slotIndex: null, pos: { x: local.x, y: top, z: local.z }, rot };
     const check = canPlace({ ...base, candidate });
     return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: hostNode, pos: new Vector3(local.x, top, local.z) } };
+  }
+
+  /**
+   * Ornaments: the free spot on any tree closest to the aim line wins, as long
+   * as it is within a hand's width and on the side facing the player. Aiming
+   * roughly at the tree is enough.
+   */
+  private magnetHang(
+    st: PlacingState,
+    ray: Ray,
+    base: Omit<Parameters<typeof canPlace>[0], 'candidate'>,
+    rot: ReturnType<typeof quatFromYaw>,
+  ): { candidate: CandidatePlacement | null; valid: boolean; hint: PlacingHint; display: { parent: TransformNode; pos: Vector3 } | null } {
+    const placements = this.ctx.placements();
+    type Best = { host: Placement; slot: number; d: number; node: TransformNode };
+    let best: Best | null = null;
+    let anyTree = false;
+    let anyFree = false;
+    for (const host of placements) {
+      if (host.status !== 'placed' || host.id === st.moving?.id) continue;
+      const hd = this.ctx.defs(host.itemDefId);
+      if (!hd?.hangSlots?.length) continue;
+      const node = this.ctx.renderer.nodeOf(host.id);
+      if (!node) continue;
+      anyTree = true;
+      const used = new Set(
+        placements.filter((x) => x.parentId === host.id && x.status === 'placed' && x.id !== st.moving?.id).map((x) => x.slotIndex),
+      );
+      const wm = node.computeWorldMatrix(true);
+      const centre = Vector3.TransformCoordinates(Vector3.Zero(), wm);
+      hd.hangSlots.forEach((s, i) => {
+        if (used.has(i)) return;
+        anyFree = true;
+        const wp = Vector3.TransformCoordinates(new Vector3(s.x, s.y, s.z), wm);
+        // Spots on the far side of the tree are hidden behind it.
+        const out = wp.subtract(new Vector3(centre.x, wp.y, centre.z));
+        const toCam = ray.origin.subtract(wp);
+        if (out.lengthSquared() > 1e-4 && Vector3.Dot(out, toCam) < 0) return;
+        const v = wp.subtract(ray.origin);
+        const along = Vector3.Dot(v, ray.direction);
+        if (along <= 0) return;
+        const d = v.subtract(ray.direction.scale(along)).length();
+        if (d < MAGNET_M && (!best || d < best.d)) best = { host, slot: i, d, node };
+      });
+    }
+    const found = best as Best | null;
+    if (!found) return { candidate: null, valid: false, hint: anyTree && !anyFree ? 'no_free_slot' : 'aim_tree', display: null };
+    const s = this.ctx.defs(found.host.itemDefId)!.hangSlots![found.slot]!;
+    const key = `${found.host.id}:${found.slot}`;
+    if (key !== this.lastSlot) {
+      this.lastSlot = key;
+      this.onSnap?.();
+    }
+    const candidate: CandidatePlacement = { itemDefId: st.def.id, parentId: found.host.id, slotIndex: found.slot, pos: { ...s }, rot };
+    const check = canPlace({ ...base, candidate });
+    return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: found.node, pos: new Vector3(s.x, s.y, s.z) } };
   }
 
   /** Walks up from the picked item to the nearest one that can host `def`. */

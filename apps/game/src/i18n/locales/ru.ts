@@ -252,6 +252,18 @@ const ru: Dict = {
   'toast.loadingAr': 'Загружаем AR… 📷',
   'anchor.here': "🎯 Ёлка там, куда я смотрю",
   'anchor.movedHere': "Готово! Ёлка там, куда ты смотрел 🎄",
+  'guide.step': "Шаг {n} из {total}",
+  'guide.pickTree': "Выбери ёлку в магазине",
+  'guide.pickOrnament': "Укрась её: выбери шарик в магазине",
+  'guide.aimFloor': "Наведи кружок на пол, где она будет стоять",
+  'guide.tapToPlace': "Отлично! Нажми «Поставить»",
+  'guide.aimTree': "Наведи на ёлку — шарик прилипнет сам",
+  'guide.tapToHang': "Прилип! Нажми «Повесить»",
+  'guide.freeSlots': "Свободных мест на ёлке: {n}",
+  'guide.selected': "Подвинь, поверни или убери украшение",
+  'guide.done': "Ёлка наряжена! 🎉 Сфотографируй её 📸",
+  'act.hang': "✔ Повесить",
+  'act.hangFor': "✔ Повесить · 🪙{price}",
 };
 
 export default ru;

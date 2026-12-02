@@ -252,6 +252,18 @@ const hi: Dict = {
   'toast.loadingAr': 'AR लोड हो रहा है… 📷',
   'anchor.here': "🎯 पेड़ वहीं जहाँ मैं निशाना लगा रहा हूँ",
   'anchor.movedHere': "हो गया! पेड़ वहीं है जहाँ आपने निशाना लगाया 🎄",
+  'guide.step': "चरण {n} / {total}",
+  'guide.pickTree': "दुकान से एक पेड़ चुनें",
+  'guide.pickOrnament': "सजाएँ: दुकान से एक गेंद चुनें",
+  'guide.aimFloor': "गोले को उस ज़मीन पर रखें जहाँ पेड़ लगेगा",
+  'guide.tapToPlace': "बढ़िया! “लगाएँ” दबाएँ",
+  'guide.aimTree': "पेड़ की ओर रखें — गेंद अपने आप चिपक जाएगी",
+  'guide.tapToHang': "चिपक गई! “टाँगें” दबाएँ",
+  'guide.freeSlots': "पेड़ पर खाली जगहें: {n}",
+  'guide.selected': "इस सजावट को खिसकाएँ, घुमाएँ या हटा दें",
+  'guide.done': "आपका पेड़ सज गया! 🎉 फ़ोटो लें 📸",
+  'act.hang': "✔ टाँगें",
+  'act.hangFor': "✔ टाँगें · 🪙{price}",
 };
 
 export default hi;

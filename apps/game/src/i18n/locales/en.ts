@@ -251,6 +251,18 @@ const en = {
   'toast.loadingAr': 'Loading AR… 📷',
   'anchor.here': "🎯 The tree goes where I’m aiming",
   'anchor.movedHere': "Moved! The tree is where you aimed 🎄",
+  'guide.step': "Step {n} of {total}",
+  'guide.pickTree': "Pick a tree in the shop",
+  'guide.pickOrnament': "Decorate it: pick a bauble in the shop",
+  'guide.aimFloor': "Point the circle at the floor where it goes",
+  'guide.tapToPlace': "Great! Tap “Place”",
+  'guide.aimTree': "Point at the tree — the bauble snaps on by itself",
+  'guide.tapToHang': "It snapped on! Tap “Hang”",
+  'guide.freeSlots': "Free spots on the tree: {n}",
+  'guide.selected': "Move, turn or put away this decoration",
+  'guide.done': "Your tree is decorated! 🎉 Take a photo 📸",
+  'act.hang': "✔ Hang",
+  'act.hangFor': "✔ Hang · 🪙{price}",
 };
 
 export type Key = keyof typeof en;

@@ -16,6 +16,9 @@ export const EYE_HEIGHT = 1.4;
  * video is shown behind a transparent canvas, and the virtual camera follows
  * the gyroscope. Only rotation is tracked (3 DoF): the player stands still.
  */
+/** Farthest floor point (metres) the crosshair can pick. */
+const MAX_FLOOR_M = 8;
+
 export class CameraGyroMode implements ViewMode {
   readonly kind = 'camera' as const;
   readonly aimsWithCentre = true;
@@ -69,7 +72,9 @@ export class CameraGyroMode implements ViewMode {
   }
 
   floorPoint(): Vector3 | null {
-    return rayFloorIntersection(this.aimRay(), 0);
+    // Past a few metres the "floor" is really the horizon: ask to aim lower.
+    const p = rayFloorIntersection(this.aimRay(), 0);
+    return p && Vector3.DistanceSquared(p, this.camera.globalPosition) < MAX_FLOOR_M * MAX_FLOOR_M ? p : null;
   }
 
   floorY(): number {

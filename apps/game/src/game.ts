@@ -54,6 +54,8 @@ const ROTATE_STEP = Math.PI / 12; // 15°
 
 /** How far in front of the player the space's centre is put when they stand near it. */
 const AHEAD_M = 2.2;
+/** Decorations on the tree that complete the beginner's guide. */
+const DECOR_GOAL = 4;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
 const ROLE_KEYS: Record<Role, Key> = { owner: 'info.owner', editor: 'share.editor', contributor: 'share.contributor', viewer: 'share.viewer' };
@@ -151,6 +153,7 @@ export class Game {
       mode: () => this.mode,
     });
     this.controller.onChange = () => this.renderUi();
+    this.controller.onSnap = () => haptic(6);
 
     this.menuCam = new ArcRotateCamera('menu-cam', -Math.PI / 2.3, 1.2, 9.5, new Vector3(0, 1.0, 0), this.scene);
     this.menuCam.minZ = 0.05;
@@ -166,7 +169,7 @@ export class Game {
       if (this.mode?.kind === 'ar') this.root.position.y = this.mode.floorY();
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
-      this.renderScan();
+      this.renderGuideTick();
       if (DEBUG) this.renderDebug();
       if (this.pops.length) {
         for (const p of this.pops) {
@@ -941,7 +944,8 @@ export class Game {
       await this.confirmPlacing();
       return;
     }
-    const id = this.controller.pickAtAim();
+    // Over the camera the crosshair aims, but a tap on an item means "this one".
+    const id = (this.mode?.aimsWithCentre ? this.controller.pickAtPointer() : null) ?? this.controller.pickAtAim();
     const next = id === this.controller.selectedId ? null : id;
     if (next) {
       sfx.play('select');
@@ -975,7 +979,7 @@ export class Game {
     const st = this.controller.placing;
     if (!st || !this.snapshot || this.busy) return;
     if (!st.valid || !st.candidate) {
-      this.toast(hintText(st.hint) || t('hint.cantPlace'), 'error');
+      this.nudgeGuide();
       return;
     }
     this.busy = true;
@@ -1297,10 +1301,9 @@ export class Game {
     $('drawer-fold').textContent = this.drawerOpen ? '▾' : '▴';
     const stored = (this.snapshot?.placements ?? []).filter((p) => p.status === 'stored');
     $('storage-count').textContent = stored.length ? String(stored.length) : '';
-    this.renderHint();
     this.renderActions();
     this.renderCatalog(stored);
-    this.renderCoach();
+    this.renderGuide();
   }
 
   private spaceTitle(): string {
@@ -1332,27 +1335,6 @@ export class Game {
     sfx.play(diff > 0 ? 'reward' : 'coin');
   }
 
-  /** First steps for a new player: tree first, then ornaments. */
-  private renderCoach(): void {
-    const coach = $('coach');
-    const own = this.canPlace && !this.viewingSnapshot && (this.role === 'owner' || this.role === 'editor');
-    const placed = (this.snapshot?.placements ?? []).filter((p) => p.status === 'placed');
-    const hasTree = placed.some((p) => (this.def(p.itemDefId)?.hangSlots?.length ?? 0) > 0);
-    let text = '';
-    let target: string | null = null;
-    if (own && this.mode && !this.controller.placing && !this.controller.selectedId && this.tab === 'shop') {
-      if (!hasTree) {
-        text = t('coach.tree');
-        target = this.manifest.catalog.find((d) => (d.hangSlots?.length ?? 0) > 0)?.id ?? null;
-      } else if (placed.length < 4) {
-        text = t('coach.ornaments');
-        target = this.manifest.catalog.find((d) => d.placement === 'hang')?.id ?? null;
-      }
-    }
-    coach.hidden = !text;
-    coach.textContent = text;
-    document.querySelectorAll<HTMLElement>('#catalog .card').forEach((c) => c.classList.toggle('coach-target', !!target && c.dataset.def === target));
-  }
 
   private lastDebug = 0;
 
@@ -1380,14 +1362,6 @@ export class Game {
     el.textContent = lines.join('\n');
   }
 
-  /** In AR, until a surface is found the player is shown how to look around. */
-  private renderScan(): void {
-    const scanning = (this.mode instanceof WebXrArMode || this.mode instanceof SlamMode) && !this.mode.floorFound();
-    const el = $('scan');
-    if (el.hidden === !scanning) return;
-    el.hidden = !scanning;
-    $('scan-text').textContent = t('scan.floor');
-  }
 
   private qrDone = false;
 
@@ -1402,18 +1376,131 @@ export class Game {
     $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   }
 
-  private renderHint(): void {
-    const el = $('hint');
-    const st = this.controller.placing;
-    if (!st) {
+
+  private guideKey = '';
+  private decorShown = 0;
+
+  /** Scanning state changes without other UI events: check it every frame (cheap). */
+  private renderGuideTick(): void {
+    const m = this.mode;
+    const scanning = (m instanceof WebXrArMode || m instanceof SlamMode) && !m.floorFound();
+    if (scanning !== this.wasScanning) {
+      this.wasScanning = scanning;
+      this.renderGuide();
+    }
+  }
+  private wasScanning = false;
+
+  /**
+   * One instruction at a time, at the top: find the floor (AR), put the tree,
+   * decorate it. While placing it tells whether the spot is good and what to
+   * press; the shop tab pulses when the next step starts there.
+   */
+  private renderGuide(): void {
+    const el = $('guide');
+    const m = this.mode;
+    const shopTab = document.querySelector<HTMLElement>('[data-tab=shop]');
+    shopTab?.classList.remove('attn');
+    document.querySelectorAll<HTMLElement>('#catalog .card').forEach((c) => c.classList.remove('coach-target'));
+    if (!m) {
       el.hidden = true;
       return;
     }
+    const own = this.canPlace && !this.viewingSnapshot && (this.role === 'owner' || this.role === 'editor');
+    const placed = (this.snapshot?.placements ?? []).filter((p) => p.status === 'placed');
+    const hasTree = placed.some((p) => (this.def(p.itemDefId)?.hangSlots?.length ?? 0) > 0);
+    const decor = placed.filter((p) => this.def(p.itemDefId)?.placement === 'hang').length;
+    const scanning = (m instanceof WebXrArMode || m instanceof SlamMode) && !m.floorFound();
+    const real = m.needsAnchor;
+    const st = this.controller.placing;
+    const selected = this.controller.selectedId;
+
+    // Celebrate once when the tree gets its first proper decorations.
+    if (own && decor >= DECOR_GOAL && this.decorShown < DECOR_GOAL && this.decorShown > 0) {
+      this.toast(t('guide.done'), 'reward');
+      $('btn-photo').classList.add('attn');
+      window.setTimeout(() => $('btn-photo').classList.remove('attn'), 9000);
+    }
+    this.decorShown = decor;
+
+    let ico = '';
+    let text = '';
+    let sub = '';
+    let tone: '' | 'good' | 'bad' = '';
+    let target: string | null = null;
+    const steps = real ? 3 : 2;
+    let step = 0;
+    if (scanning) {
+      ico = '📱';
+      text = t('scan.floor');
+      step = 1;
+    } else if (st) {
+      const hang = st.def.placement === 'hang';
+      if (st.valid) {
+        tone = 'good';
+        ico = '👍';
+        text = hang ? t('guide.tapToHang') : t('guide.tapToPlace');
+      } else {
+        ico = hang ? '🎄' : '🎯';
+        const aimFloor = st.hint === 'aim_floor' || (real && st.hint === 'out_of_radius');
+        text = hang ? t('guide.aimTree') : aimFloor ? t('guide.aimFloor') : hintText(st.hint) || t('hint.aimFree');
+        tone = st.hint && !aimFloor && st.hint !== 'aim_tree' ? 'bad' : '';
+      }
+      if (hang) sub = t('guide.freeSlots', { n: this.controller.freeSlots() });
+      step = hasTree || hang ? steps : steps - 1;
+    } else if (selected) {
+      ico = '✋';
+      text = t('guide.selected');
+    } else if (own && !hasTree) {
+      ico = '🎄';
+      text = t('guide.pickTree');
+      step = steps - 1;
+      target = this.manifest.catalog.find((d) => (d.hangSlots?.length ?? 0) > 0)?.id ?? null;
+    } else if (own && decor < DECOR_GOAL) {
+      ico = '🔴';
+      text = t('guide.pickOrnament');
+      step = steps;
+      target = this.manifest.catalog.find((d) => d.placement === 'hang')?.id ?? null;
+    }
+    if (!text) {
+      el.hidden = true;
+      this.guideKey = '';
+      return;
+    }
+    if (target) {
+      if (!this.drawerOpen) shopTab?.classList.add('attn');
+      document.querySelectorAll<HTMLElement>('#catalog .card').forEach((c) => c.classList.toggle('coach-target', c.dataset.def === target));
+    }
+    const stepsHtml =
+      own && step
+        ? Array.from({ length: steps }, (_, i) => `<i class="${i + 1 < step ? 'on' : i + 1 === step ? 'now' : ''}"></i>`).join('') +
+          `<span>${t('guide.step', { n: step, total: steps })}</span>`
+        : '';
+    const key = [ico, text, sub, tone, stepsHtml].join('|');
     el.hidden = false;
-    el.classList.toggle('bad', !st.valid);
-    el.textContent = st.valid
-      ? t(this.mode?.aimsWithCentre ? 'hint.goodTap' : 'hint.goodClick')
-      : `✋ ${hintText(st.hint) || t('hint.aimFree')}`;
+    if (key === this.guideKey) return;
+    this.guideKey = key;
+    el.className = `guide${tone ? ' ' + tone : ''}`;
+    $('guide-steps').innerHTML = stepsHtml;
+    const icoEl = $('guide-ico');
+    icoEl.textContent = ico;
+    icoEl.classList.toggle('sweep', scanning);
+    $('guide-text').textContent = text;
+    $('guide-sub').textContent = sub;
+  }
+
+  /** A tap that can't place: the instruction at the top wiggles instead of a second message. */
+  private nudgeGuide(): void {
+    sfx.play('error');
+    haptic(30);
+    const el = $('guide');
+    if (el.hidden) {
+      this.toast(t('hint.cantPlace'));
+      return;
+    }
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
   }
 
   private renderActions(): void {
@@ -1434,7 +1521,23 @@ export class Game {
       const owned = (this.inventory[st.def.id] ?? 0) > 0;
       add('✕', 'round x', () => this.controller.cancel(), false, st.moving ? t('act.cancel') : t('act.done'));
       if (rotatable) add('⟲', 'round', () => this.controller.rotate(-ROTATE_STEP), false, t('act.rotate'));
-      add(st.moving ? t('act.here') : owned ? t('act.place') : t('act.placeFor', { price: st.def.price }), 'btn-green', () => void this.confirmPlacing(), !st.valid);
+      const hang = st.def.placement === 'hang';
+      const label = st.moving
+        ? t('act.here')
+        : owned
+          ? t(hang ? 'act.hang' : 'act.place')
+          : t(hang ? 'act.hangFor' : 'act.placeFor', { price: st.def.price });
+      add(label, 'btn-green btn-main', () => void this.confirmPlacing(), !st.valid);
+      const thumb = this.thumbs.get(st.def.id);
+      const main = box.lastElementChild as HTMLButtonElement;
+      if (thumb) {
+        // The picture already says "this item": the tick mark only takes room.
+        main.textContent = label.replace(/^✔\s*/, '');
+        const img = document.createElement('img');
+        img.src = thumb;
+        img.alt = '';
+        main.prepend(img);
+      }
       if (rotatable) add('⟳', 'round', () => this.controller.rotate(ROTATE_STEP), false, t('act.rotate'));
       return;
     }

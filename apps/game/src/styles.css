@@ -895,3 +895,54 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 .real .hint { top: 60px; font-size: 13px; padding: 6px 12px; }
 .real .actions .btn { font-size: 15px; padding: 9px 12px; }
 .real .actions .round { width: 44px; height: 44px; }
+
+/* ---------- Step guide ---------- */
+.guide {
+  position: absolute;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(340px, calc(100% - 128px));
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 14px 9px;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 18px;
+  box-shadow: var(--drop);
+  text-align: center;
+  pointer-events: none;
+  animation: pop-in-guide 0.3s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes pop-in-guide {
+  from { transform: translateX(-50%) scale(0.85); opacity: 0; }
+}
+.guide.good { background: rgba(214, 250, 220, 0.92); }
+.guide.bad { background: rgba(255, 226, 226, 0.92); }
+.guide-steps { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 900; color: var(--ink-soft); letter-spacing: 0.02em; }
+.guide-steps:empty { display: none; }
+.guide-steps i { width: 8px; height: 8px; border-radius: 50%; background: rgba(35, 48, 77, 0.2); }
+.guide-steps i.on { background: var(--green); }
+.guide-steps i.now { background: var(--gold); box-shadow: 0 0 0 3px rgba(255, 203, 61, 0.35); }
+.guide-row { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 900; line-height: 1.2; }
+.guide-ico { font-size: 22px; }
+.guide-ico:empty { display: none; }
+.guide-ico.sweep { animation: sweep 2.2s ease-in-out infinite; }
+.guide-sub { font-size: 12px; font-weight: 800; color: var(--ink-soft); }
+.guide-sub:empty { display: none; }
+.drawer-tab.attn { animation: tab-pulse 1.1s ease-in-out infinite; }
+@keyframes tab-pulse {
+  50% { transform: translateY(-4px); box-shadow: 0 0 0 5px rgba(255, 203, 61, 0.6), var(--drop-sm); }
+}
+.btn-main { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; padding: 8px 16px 8px 8px; }
+.btn-main img { width: 34px; height: 34px; object-fit: contain; background: rgba(255, 255, 255, 0.85); border-radius: 10px; }
+.real .btn-main { font-size: 15px; }
+.real .guide { top: 58px; }
+.guide.shake { animation: guide-shake 0.45s ease; }
+@keyframes guide-shake {
+  20%, 60% { transform: translateX(calc(-50% - 8px)); }
+  40%, 80% { transform: translateX(calc(-50% + 8px)); }
+}

@@ -252,6 +252,18 @@ const kk: Dict = {
   'toast.loadingAr': 'AR жүктеліп жатыр… 📷',
   'anchor.here': "🎯 Шырша мен қараған жерде",
   'anchor.movedHere': "Дайын! Шырша сен қараған жерде 🎄",
+  'guide.step': "{n}-қадам, барлығы {total}",
+  'guide.pickTree': "Дүкеннен шырша таңда",
+  'guide.pickOrnament': "Безендір: дүкеннен шар таңда",
+  'guide.aimFloor': "Шеңберді шырша тұратын еденге бағытта",
+  'guide.tapToPlace': "Керемет! «Қою» түймесін бас",
+  'guide.aimTree': "Шыршаға бағытта — шар өзі жабысады",
+  'guide.tapToHang': "Жабысты! «Ілу» түймесін бас",
+  'guide.freeSlots': "Шыршадағы бос орындар: {n}",
+  'guide.selected': "Әшекейді жылжыт, бұр немесе алып қой",
+  'guide.done': "Шырша безендірілді! 🎉 Суретке түсір 📸",
+  'act.hang': "✔ Ілу",
+  'act.hangFor': "✔ Ілу · 🪙{price}",
 };
 
 export default kk;

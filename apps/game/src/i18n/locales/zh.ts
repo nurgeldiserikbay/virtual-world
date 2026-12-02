@@ -252,6 +252,18 @@ const zh: Dict = {
   'toast.loadingAr': '正在加载 AR… 📷',
   'anchor.here': "🎯 把树放到我瞄准的地方",
   'anchor.movedHere': "好了！圣诞树已移到你瞄准的地方 🎄",
+  'guide.step': "第 {n} 步，共 {total} 步",
+  'guide.pickTree': "在商店里选一棵圣诞树",
+  'guide.pickOrnament': "开始装饰：在商店里选一个彩球",
+  'guide.aimFloor': "把圆圈对准要放树的地面",
+  'guide.tapToPlace': "很好！点“放置”",
+  'guide.aimTree': "对准圣诞树——彩球会自动吸附",
+  'guide.tapToHang': "吸上了！点“挂上”",
+  'guide.freeSlots': "树上空位：{n}",
+  'guide.selected': "移动、旋转或收起这个装饰",
+  'guide.done': "圣诞树装饰好了！🎉 拍张照吧 📸",
+  'act.hang': "✔ 挂上",
+  'act.hangFor': "✔ 挂上 · 🪙{price}",
 };
 
 export default zh;

@@ -252,6 +252,18 @@ const es: Dict = {
   'toast.loadingAr': 'Cargando AR… 📷',
   'anchor.here': "🎯 El árbol va donde apunto",
   'anchor.movedHere': "¡Listo! El árbol está donde apuntaste 🎄",
+  'guide.step': "Paso {n} de {total}",
+  'guide.pickTree': "Elige un árbol en la tienda",
+  'guide.pickOrnament': "Decóralo: elige una bola en la tienda",
+  'guide.aimFloor': "Apunta el círculo al suelo donde irá",
+  'guide.tapToPlace': "¡Genial! Toca «Colocar»",
+  'guide.aimTree': "Apunta al árbol: la bola se engancha sola",
+  'guide.tapToHang': "¡Enganchada! Toca «Colgar»",
+  'guide.freeSlots': "Huecos libres en el árbol: {n}",
+  'guide.selected': "Mueve, gira o guarda este adorno",
+  'guide.done': "¡Tu árbol está decorado! 🎉 Hazle una foto 📸",
+  'act.hang': "✔ Colgar",
+  'act.hangFor': "✔ Colgar · 🪙{price}",
 };
 
 export default es;

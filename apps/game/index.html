@@ -151,8 +151,11 @@
       </nav>
 
       <div id="crosshair" class="crosshair" hidden><span></span></div>
-      <div id="hint" class="hint" hidden></div>
-      <div id="scan" class="scan" hidden><span class="scan-phone">📱</span><span id="scan-text"></span></div>
+      <div id="guide" class="guide" hidden>
+        <div id="guide-steps" class="guide-steps"></div>
+        <div class="guide-row"><span id="guide-ico" class="guide-ico"></span><span id="guide-text"></span></div>
+        <div id="guide-sub" class="guide-sub"></div>
+      </div>
       <div id="toast" class="toast" hidden></div>
 
       <!-- ============ Place on the map ============ -->
@@ -256,7 +259,6 @@
 
       <!-- ============ Shop drawer ============ -->
       <footer id="bottom" class="drawer" hidden data-ui-block>
-        <div id="coach" class="coach" hidden></div>
         <div id="actions" class="actions"></div>
         <div class="drawer-box">
           <div class="drawer-tabs">

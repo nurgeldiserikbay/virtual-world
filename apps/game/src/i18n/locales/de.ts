@@ -252,6 +252,18 @@ const de: Dict = {
   'toast.loadingAr': 'AR wird geladen… 📷',
   'anchor.here': "🎯 Der Baum kommt dahin, wo ich ziele",
   'anchor.movedHere': "Fertig! Der Baum steht, wo du hingezielt hast 🎄",
+  'guide.step': "Schritt {n} von {total}",
+  'guide.pickTree': "Such dir im Laden einen Baum aus",
+  'guide.pickOrnament': "Schmück ihn: such dir im Laden eine Kugel aus",
+  'guide.aimFloor': "Richte den Kreis auf den Boden, wo er stehen soll",
+  'guide.tapToPlace': "Super! Tippe auf „Platzieren“",
+  'guide.aimTree': "Ziel auf den Baum — die Kugel hängt sich selbst an",
+  'guide.tapToHang': "Hängt! Tippe auf „Aufhängen“",
+  'guide.freeSlots': "Freie Plätze am Baum: {n}",
+  'guide.selected': "Diesen Schmuck bewegen, drehen oder wegräumen",
+  'guide.done': "Dein Baum ist geschmückt! 🎉 Mach ein Foto 📸",
+  'act.hang': "✔ Aufhängen",
+  'act.hangFor': "✔ Aufhängen · 🪙{price}",
 };
 
 export default de;
