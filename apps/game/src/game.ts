@@ -39,6 +39,7 @@ import type { ModeKind, ViewMode } from './modes/types';
 import { View3D } from './modes/view3d';
 import { CameraGyroMode } from './modes/cameraGyro';
 import { isArSupported, WebXrArMode } from './modes/webxrAr';
+import { requestMotionPermission, SlamMode } from './modes/slam';
 import { hintText, iconOf } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
 import { lang, LANGS, setLang, t, type Key } from './i18n';
@@ -466,7 +467,7 @@ export class Game {
     if (!photo) return;
     const result = await shareOrDownload(await toBlob(photo), `virtual-world-${Date.now()}.jpg`, t('photo.shareTitle'));
     if (result === 'downloaded') this.toast(t('photo.saved'));
-    if (this.mode?.kind === 'ar') this.toast(t('photo.arNote'));
+    if (this.mode?.kind === 'ar' || this.mode?.kind === 'slam') this.toast(t('photo.arNote'));
   }
 
   private async shareSnapshot(): Promise<void> {
@@ -589,8 +590,23 @@ export class Game {
       await this.enter('3d');
       return;
     }
-    // AR can still fail (e.g. no Google Play Services for AR): the camera mode is next.
+    await this.enterReal(real);
+  }
+
+  /**
+   * Best real-world view first: native AR (ARCore phones), then world
+   * tracking in the page (iPhone, Android without ARCore), then the camera
+   * with the gyroscope only.
+   */
+  private async enterReal(real: ModeKind): Promise<void> {
     if (real === 'ar' && !(await this.enter('ar'))) return;
+    const slamErr = await this.enter('slam');
+    if (!slamErr) return;
+    // A blocked camera won't open in the simpler mode either.
+    if (isCameraBlocked(slamErr)) {
+      this.showCameraHelp(slamErr);
+      return;
+    }
     const err = await this.enter('camera');
     if (err) this.showCameraHelp(err);
   }
@@ -614,14 +630,17 @@ export class Game {
   private async enter(kind: ModeKind): Promise<unknown> {
     try {
       if (kind !== '3d') {
-        // Must run inside the tap handler on iOS.
-        const ok = await requestOrientationPermission();
+        // Must run inside the tap handler on iOS: both requests start together.
+        const [ok] = await Promise.all([requestOrientationPermission(), kind === 'ar' ? true : requestMotionPermission()]);
         if (!ok && kind === 'camera') this.toast(t('sensors.denied'));
       }
       this.mode?.dispose();
       this.mode = null;
       if (kind === '3d') {
         this.mode = new View3D(this.scene, this.canvas);
+      } else if (kind === 'slam') {
+        this.toast(t('toast.loadingAr'));
+        this.mode = await SlamMode.create(this.scene);
       } else if (kind === 'camera') {
         this.mode = await CameraGyroMode.create(this.scene, $<HTMLVideoElement>('camera-bg'));
       } else {
@@ -960,11 +979,7 @@ export class Game {
         void this.enter('3d');
         return;
       }
-      void (async () => {
-        if (real === 'ar' && !(await this.enter('ar'))) return;
-        const err = await this.enter('camera');
-        if (err) this.showCameraHelp(err);
-      })();
+      void this.enterReal(real);
     };
     $('btn-camera-retry').onclick = () => void this.play();
     $('btn-camera-3d').onclick = () => {
@@ -1164,8 +1179,8 @@ export class Game {
     view.hidden = !(inGame && real && !this.viewingSnapshot);
     if (this.mode) {
       const to3d = this.mode.kind !== '3d';
-      $('view-ico').textContent = to3d ? '🧊' : real === 'ar' ? '🪄' : '📷';
-      $('view-cap').textContent = to3d ? t('side.3d') : real === 'ar' ? t('side.ar') : t('side.camera');
+      $('view-ico').textContent = to3d ? '🧊' : '🪄';
+      $('view-cap').textContent = to3d ? t('side.3d') : t('side.ar');
     }
     const anchorBtn = $('btn-anchor');
     anchorBtn.hidden = !(inGame && this.mode?.needsAnchor);
@@ -1236,7 +1251,7 @@ export class Game {
 
   /** In AR, until a surface is found the player is shown how to look around. */
   private renderScan(): void {
-    const scanning = this.mode instanceof WebXrArMode && !this.mode.floorFound();
+    const scanning = (this.mode instanceof WebXrArMode || this.mode instanceof SlamMode) && !this.mode.floorFound();
     const el = $('scan');
     if (el.hidden === !scanning) return;
     el.hidden = !scanning;
@@ -1410,4 +1425,10 @@ function inAppBrowser(): string | null {
   ];
   for (const [re, name] of apps) if (re.test(ua)) return name;
   return null;
+}
+
+/** The camera itself was refused (not just one AR technique failing). */
+function isCameraBlocked(err: unknown): boolean {
+  const e = ((err as { cause?: unknown })?.cause ?? err) as { name?: string };
+  return e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
 }

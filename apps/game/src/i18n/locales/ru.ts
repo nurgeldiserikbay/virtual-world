@@ -249,6 +249,7 @@ const ru: Dict = {
   'scan.floor': "Медленно поводи телефоном — ищем пол",
   'scan.camera': "Держи телефон перед собой и смотри на пол",
   'anchor.autoSaved': "📍 Место ёлки запомнили — друзья увидят её именно здесь",
+  'toast.loadingAr': 'Загружаем AR… 📷',
 };
 
 export default ru;

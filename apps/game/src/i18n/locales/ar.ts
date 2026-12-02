@@ -249,6 +249,7 @@ const ar: Dict = {
   'scan.floor': "حرّك هاتفك ببطء — نبحث عن الأرض",
   'scan.camera': "أمسك الهاتف أمامك وانظر إلى الأرض",
   'anchor.autoSaved': "📍 تم حفظ مكان الشجرة — سيراها أصدقاؤك هنا تمامًا",
+  'toast.loadingAr': 'جارٍ تحميل الواقع المعزز… 📷',
 };
 
 export default ar;

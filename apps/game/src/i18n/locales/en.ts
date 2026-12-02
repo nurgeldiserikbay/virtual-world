@@ -248,6 +248,7 @@ const en = {
   'scan.floor': "Slowly move your phone around — finding the floor",
   'scan.camera': "Hold the phone in front of you and look at the floor",
   'anchor.autoSaved': "📍 Tree spot saved — friends will see it right here",
+  'toast.loadingAr': 'Loading AR… 📷',
 };
 
 export type Key = keyof typeof en;

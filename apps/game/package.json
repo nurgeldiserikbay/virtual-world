@@ -4,14 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "node scripts/copy-xr.mjs && vite --host",
     "dev:https": "vite --host --mode https",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host",
+    "build": "node scripts/copy-xr.mjs && tsc --noEmit && vite build",
+    "preview": "node scripts/copy-xr.mjs && vite preview --host",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@8thwall/engine-binary": "^1.0.0",
     "@babylonjs/core": "^9.38.1",
     "@babylonjs/loaders": "9.38.1",
     "@babylonjs/materials": "^9.38.1",

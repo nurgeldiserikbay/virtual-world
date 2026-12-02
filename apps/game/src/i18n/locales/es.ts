@@ -249,6 +249,7 @@ const es: Dict = {
   'scan.floor': "Mueve el móvil despacio: buscando el suelo",
   'scan.camera': "Sostén el móvil delante de ti y mira al suelo",
   'anchor.autoSaved': "📍 Lugar del árbol guardado: tus amigos lo verán justo aquí",
+  'toast.loadingAr': 'Cargando AR… 📷',
 };
 
 export default es;

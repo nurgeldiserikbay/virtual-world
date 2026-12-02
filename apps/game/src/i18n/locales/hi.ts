@@ -249,6 +249,7 @@ const hi: Dict = {
   'scan.floor': "फ़ोन को धीरे-धीरे घुमाएँ — ज़मीन ढूँढ रहे हैं",
   'scan.camera': "फ़ोन को सामने रखें और ज़मीन की ओर देखें",
   'anchor.autoSaved': "📍 पेड़ की जगह सहेज ली — दोस्त इसे यहीं देखेंगे",
+  'toast.loadingAr': 'AR लोड हो रहा है… 📷',
 };
 
 export default hi;

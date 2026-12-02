@@ -249,6 +249,7 @@ const zh: Dict = {
   'scan.floor': "慢慢移动手机——正在寻找地面",
   'scan.camera': "把手机举在面前，看向地面",
   'anchor.autoSaved': "📍 已记住圣诞树的位置——朋友们会在这里看到它",
+  'toast.loadingAr': '正在加载 AR… 📷',
 };
 
 export default zh;

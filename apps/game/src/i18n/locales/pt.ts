@@ -249,6 +249,7 @@ const pt: Dict = {
   'scan.floor': "Mova o celular devagar — procurando o chão",
   'scan.camera': "Segure o celular à sua frente e olhe para o chão",
   'anchor.autoSaved': "📍 Lugar da árvore salvo — seus amigos a verão bem aqui",
+  'toast.loadingAr': 'Carregando AR… 📷',
 };
 
 export default pt;

@@ -23,6 +23,9 @@ importers:
 
   apps/game:
     dependencies:
+      '@8thwall/engine-binary':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
@@ -130,6 +133,9 @@ importers:
         version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)
 
 packages:
+
+  '@8thwall/engine-binary@1.0.0':
+    resolution: {integrity: sha512-qH0WH7+HHQFtwzKL+TDEg8RT+RadC2eR3c2v+GcJW3Z+7ZedJYadHmA0lZcOXwntBbcQZkeKkj1HYuUKcZanrA==}
 
   '@babylonjs/core@9.38.1':
     resolution: {integrity: sha512-IMzIzPi2MgDmj673WZTEyXIN7M4Q/m5A/+A1w9ls68bUDa3Julj834ceaalw56J5xC+/p31bjQJAb7JtzxHL2g==}
@@ -1356,6 +1362,8 @@ packages:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
+
+  '@8thwall/engine-binary@1.0.0': {}
 
   '@babylonjs/core@9.38.1': {}
 

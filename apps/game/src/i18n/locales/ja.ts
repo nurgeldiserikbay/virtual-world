@@ -249,6 +249,7 @@ const ja: Dict = {
   'scan.floor': "スマホをゆっくり動かしてね — 床を探しています",
   'scan.camera': "スマホを前に持って床を見てね",
   'anchor.autoSaved': "📍 ツリーの場所を保存しました — 友だちもここで見られます",
+  'toast.loadingAr': 'ARを読み込み中… 📷',
 };
 
 export default ja;
