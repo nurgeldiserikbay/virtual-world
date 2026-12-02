@@ -196,7 +196,9 @@ export class SlamMode implements ViewMode {
         ],
       });
       this.camera.addBehavior(
-        this.xr.Babylonjs.xrCameraBehavior({ allowedDevices: this.xr.XrConfig.device().ANY }) as never,
+        // 'absolute': one unit is one real metre (otherwise the engine assumes
+        // the phone is at a fixed height and items come out the wrong size).
+        this.xr.Babylonjs.xrCameraBehavior({ allowedDevices: this.xr.XrConfig.device().ANY }, { scale: 'absolute' }) as never,
         true,
       );
     });

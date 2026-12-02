@@ -209,4 +209,7 @@ CREATE TABLE catalog_items (
 
 CREATE INDEX catalog_items_module_idx ON catalog_items (module, sort)
 `,
+  `
+ALTER TABLE catalog_items ADD COLUMN module_rev integer NOT NULL DEFAULT 0
+`,
 ];

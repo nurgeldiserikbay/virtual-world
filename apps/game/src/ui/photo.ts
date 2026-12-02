@@ -36,9 +36,10 @@ function watermark(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 
 /**
  * Takes a photo of what the player sees.
- * 3D view: the rendered frame. Camera mode: the camera video with the scene on top.
- * AR: browsers do not give access to the camera image, so the scene is drawn
- * over a winter gradient instead.
+ * Camera mode: the camera video with the scene on top. World tracking in the
+ * page: the engine draws the camera picture into the same canvas, so the frame
+ * is copied as is. Native WebXR: browsers keep the camera image away from the
+ * page, so the scene is drawn over a winter gradient instead.
  */
 export async function capturePhoto(opts: {
   engine: AbstractEngine;

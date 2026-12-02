@@ -15,6 +15,12 @@ export interface ModuleManifest {
     maxItems: number;
     radiusM: number;
   };
+  /**
+   * Version of the items' geometry (models, colliders, surfaces, slots).
+   * When it grows, the server updates those fields in its stored catalogue,
+   * keeping everything an admin edited (names, prices, availability).
+   */
+  catalogRevision?: number;
   catalog: ItemDef[];
 }
 

@@ -75,10 +75,25 @@ export class CatalogStore {
 
   async init(refreshMs = 30_000): Promise<void> {
     for (const m of this.modules) {
+      const rev = m.catalogRevision ?? 1;
       for (const [i, def] of m.catalog.entries()) {
         await this.db.query(
-          `INSERT INTO catalog_items (id, module, data, sort) VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (id) DO NOTHING`,
-          [def.id, m.id, JSON.stringify(def), (i + 1) * 10],
+          `INSERT INTO catalog_items (id, module, data, sort, module_rev) VALUES ($1, $2, $3::jsonb, $4, $5) ON CONFLICT (id) DO NOTHING`,
+          [def.id, m.id, JSON.stringify(def), (i + 1) * 10, rev],
+        );
+        // New geometry from the module (sizes, colliders, slots) replaces the
+        // stored one; names, prices and the rest stay as the admin left them.
+        // An uploaded model that replaced a built-in one is kept.
+        const geom: Record<string, unknown> = { collider: def.collider };
+        if (def.surface) geom.surface = def.surface;
+        if (def.hangSlots) geom.hangSlots = def.hangSlots;
+        await this.db.query(
+          `UPDATE catalog_items
+              SET data = (data - 'collider' - 'surface' - 'hangSlots') || $2::jsonb
+                         || CASE WHEN data->'visual'->>'kind' = 'procedural' THEN jsonb_build_object('visual', $3::jsonb) ELSE '{}'::jsonb END,
+                  module_rev = $4
+            WHERE id = $1 AND module_rev < $4`,
+          [def.id, JSON.stringify(geom), JSON.stringify(def.visual), rev],
         );
         // Items added before translations existed get the missing languages;
         // names an admin already set win over the module's.

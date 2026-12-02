@@ -179,3 +179,24 @@ describe('item name translations', () => {
     expect(def.names?.ja).toBe('雪だるま');
   });
 });
+
+describe('catalogue revisions', () => {
+  it('updates sizes from the module but keeps what the admin changed', async () => {
+    const { CatalogStore } = await import('../src/catalog.js');
+    const mod = newyear.catalog.find((d) => d.id === 'ny-ball-red')!;
+    // As stored before the sizes changed, with an admin's price.
+    const old = { ...mod, price: 99, visual: { ...mod.visual, params: { radius: 0.055 } }, collider: { shape: 'cylinder', radius: 0.055, height: 0.11 } };
+    await db.query(`UPDATE catalog_items SET data = $2::jsonb, module_rev = 0 WHERE id = $1`, ['ny-ball-red', JSON.stringify(old)]);
+    const store = new CatalogStore(db, [newyear]);
+    await store.init(0);
+    const def = store.defs('ny-ball-red')!;
+    expect(def.price).toBe(99);
+    expect((def.visual as { params?: { scale?: number } }).params?.scale).toBe(1.6);
+    expect((def.collider as { radius: number }).radius).toBeCloseTo(0.055 * 1.6);
+    // Running again changes nothing: the revision is recorded.
+    await db.query(`UPDATE catalog_items SET data = jsonb_set(data, '{price}', '77') WHERE id = 'ny-ball-red'`);
+    await new CatalogStore(db, [newyear]).init(0);
+    const { rows } = await db.query<{ price: number }>(`SELECT (data->>'price')::int AS price FROM catalog_items WHERE id = 'ny-ball-red'`);
+    expect(rows[0]!.price).toBe(77);
+  });
+});

@@ -261,12 +261,46 @@ for (const def of catalog) {
   if (n) def.names = { ru: def.name, ...n };
 }
 
+/**
+ * Sizes next to real furniture: ornaments, the star and small decorations are
+ * bigger than their real-life counterparts so they read from a couple of
+ * metres away through a phone camera. The tree, the table and the snowman keep
+ * real sizes. Colliders and surfaces grow with the models.
+ */
+const GROW: Record<string, number> = {
+  'ny-ball-red': 1.6,
+  'ny-ball-gold': 1.6,
+  'ny-ball-blue': 1.6,
+  'ny-ball-glow': 1.6,
+  'ny-star': 1.5,
+  'ny-crystal-star': 1.5,
+  'ny-sock': 1.5,
+  'ny-candycane': 1.2,
+  'ny-gingerman': 1.5,
+  'ny-mini-gift': 1.4,
+  'ny-lantern': 1.4,
+  'ny-gift': 1.3,
+  'ny-gift-big': 1.25,
+};
+for (const def of catalog) {
+  const k = GROW[def.id];
+  if (!k || def.visual.kind !== 'procedural') continue;
+  def.visual = { ...def.visual, params: { ...(def.visual.params ?? {}), scale: k } };
+  const c = def.collider as unknown as { radius?: number; height?: number; size?: { x: number; y: number; z: number } };
+  if (c.radius !== undefined) c.radius *= k;
+  if (c.height !== undefined) c.height *= k;
+  if (c.size) c.size = { x: c.size.x * k, y: c.size.y * k, z: c.size.z * k };
+  if (def.surface) def.surface = { height: def.surface.height * k, size: { x: def.surface.size.x * k, z: def.surface.size.z * k } };
+}
+
 export const manifest: ModuleManifest = {
   id: M,
   name: 'Новый год',
   seasons: ['newyear-2027'],
   centrepieceItemId: 'ny-tree',
   limits: { maxItems: 300, radiusM: 20 },
+  // Raise when item sizes or shapes change, so stored catalogues pick them up.
+  catalogRevision: 2,
   catalog,
 };
 

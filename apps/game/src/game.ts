@@ -473,8 +473,27 @@ export class Game {
     this.controller.cancel();
     const selected = this.controller.selectedId;
     this.controller.select(null);
+    // The camera view is drawn at reduced resolution for speed: a photo deserves
+    // full sharpness, so for a couple of frames the canvas renders at up to 2.2×.
+    const prevScale = this.engine.getHardwareScalingLevel();
+    const sharp = 1 / Math.min(window.devicePixelRatio || 1, 2.2);
+    const cap = this.frameCap;
     try {
+      if (sharp < prevScale) {
+        this.frameCap = 0;
+        this.engine.setHardwareScalingLevel(sharp);
+        await new Promise<void>((r) => {
+          let n = 0;
+          const o = this.engine.onEndFrameObservable.add(() => {
+            if (++n >= 3) {
+              this.engine.onEndFrameObservable.remove(o);
+              r();
+            }
+          });
+        });
+      }
       this.scene.render();
+      flash();
       return await capturePhoto({
         engine: this.engine,
         canvas: this.canvas,
@@ -483,6 +502,8 @@ export class Game {
         video: mode.kind === 'camera' ? $<HTMLVideoElement>('camera-bg') : null,
       });
     } finally {
+      if (this.engine.getHardwareScalingLevel() !== prevScale) this.engine.setHardwareScalingLevel(prevScale);
+      this.frameCap = cap;
       if (selected) this.controller.select(selected);
     }
   }
@@ -492,7 +513,8 @@ export class Game {
     if (!photo) return;
     const result = await shareOrDownload(await toBlob(photo), `virtual-world-${Date.now()}.jpg`, t('photo.shareTitle'));
     if (result === 'downloaded') this.toast(t('photo.saved'));
-    if (this.mode?.kind === 'ar' || this.mode?.kind === 'slam') this.toast(t('photo.arNote'));
+    // Only native WebXR keeps the camera picture away from the page.
+    if (this.mode?.kind === 'ar') this.toast(t('photo.cameraNote'));
   }
 
   private async shareSnapshot(): Promise<void> {
@@ -675,7 +697,7 @@ export class Game {
       if (kind === '3d') {
         this.mode = new View3D(this.scene, this.canvas);
       } else if (kind === 'slam') {
-        this.toast(t('toast.loadingAr'));
+        this.toast(t('toast.startingCamera'));
         this.mode = await SlamMode.create(this.scene);
       } else if (kind === 'camera') {
         this.mode = await CameraGyroMode.create(this.scene, $<HTMLVideoElement>('camera-bg'));
@@ -1068,25 +1090,11 @@ export class Game {
       sfx.play('tap');
       void this.exit();
     };
-    $('btn-view').onclick = () => {
-      sfx.play('tap');
-      const real = this.realKind();
-      if (!this.mode || !real) return;
-      if (this.mode.kind !== '3d') {
-        void this.enter('3d');
-        return;
-      }
-      void this.enterReal(real);
-    };
     $('btn-camera-retry').onclick = () => void this.play();
     $('drawer-fold').onclick = () => {
       this.drawerOpen = !this.drawerOpen;
       sfx.play('tap');
       this.renderUi();
-    };
-    $('btn-camera-3d').onclick = () => {
-      $('camera-panel').hidden = true;
-      void this.enter('3d');
     };
     $('btn-camera-close').onclick = () => ($('camera-panel').hidden = true);
     $('btn-camera-copy').onclick = () =>
@@ -1234,9 +1242,10 @@ export class Game {
     const watching = !!this.viewingSnapshot || (!!this.openSpaceId && !this.canPlace);
     const real = this.realKind();
     const desktop = !real && !watching;
-    $('play-label').textContent = watching ? t('menu.watch') : desktop ? t('menu.view3d') : t('menu.playAr');
+    $('play-label').textContent = watching ? t('menu.watch') : t('menu.play');
+    // The game is played with the phone's camera; computers get the QR code only.
+    $('btn-play').hidden = desktop && !this.viewingSnapshot;
     $('play-icon').textContent = watching || desktop ? '▶' : '📷';
-    $('btn-play').classList.toggle('secondary', desktop);
     $('desktop-ar').hidden = !desktop;
     if (desktop) void this.renderQr();
     document.querySelectorAll<HTMLButtonElement>('[data-visibility]').forEach((b) =>
@@ -1281,14 +1290,6 @@ export class Game {
     $('bottom').hidden = !inGame;
     $('crosshair').hidden = !(inGame && this.mode?.aimsWithCentre);
 
-    const real = this.realKind();
-    const view = $('btn-view');
-    view.hidden = !(inGame && real && !this.viewingSnapshot);
-    if (this.mode) {
-      const to3d = this.mode.kind !== '3d';
-      $('view-ico').textContent = to3d ? '🧊' : '🪄';
-      $('view-cap').textContent = to3d ? t('side.3d') : t('side.ar');
-    }
     const anchorBtn = $('btn-anchor');
     anchorBtn.hidden = !(inGame && this.mode?.needsAnchor);
     // Nudge the owner to mark the tree's place on the map.
@@ -1665,4 +1666,14 @@ function inAppBrowser(): string | null {
 function isCameraBlocked(err: unknown): boolean {
   const e = ((err as { cause?: unknown })?.cause ?? err) as { name?: string };
   return e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
+}
+
+/** A white camera flash over the screen, with a shutter click. */
+function flash(): void {
+  sfx.play('select');
+  haptic(20);
+  const f = document.createElement('div');
+  f.className = 'flash';
+  document.body.append(f);
+  window.setTimeout(() => f.remove(), 450);
 }

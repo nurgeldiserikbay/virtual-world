@@ -164,7 +164,18 @@ function star(scene: Scene, name: string, outer: number, inner: number, depth: n
 }
 
 /** Builds one merged multi-material mesh for an item definition. */
+/** Builds an item's model; `params.scale` enlarges the whole model (outlines included). */
 export function buildRecipe(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
+  const mesh = buildRecipeRaw(def, scene, mat);
+  const k = def.visual.kind === 'procedural' ? def.visual.params?.scale : undefined;
+  if (k && k !== 1) {
+    mesh.scaling.setAll(k);
+    mesh.bakeCurrentTransformIntoVertices();
+  }
+  return mesh;
+}
+
+function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
   const name = `base-${def.id}`;
   if (def.visual.kind !== 'procedural') return fallbackBox(def, scene, mat);
   const color = def.visual.color ?? '#cccccc';

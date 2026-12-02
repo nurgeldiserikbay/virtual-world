@@ -946,3 +946,5 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
   20%, 60% { transform: translateX(calc(-50% - 8px)); }
   40%, 80% { transform: translateX(calc(-50% + 8px)); }
 }
+.flash { position: fixed; inset: 0; z-index: 50; background: #fff; pointer-events: none; animation: flash 0.45s ease-out forwards; }
+@keyframes flash { from { opacity: 0.9; } to { opacity: 0; } }
