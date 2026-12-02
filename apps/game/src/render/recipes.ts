@@ -9,6 +9,12 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { Material } from '@babylonjs/core/Materials/material';
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -22,7 +28,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import earcut from 'earcut';
 import type { ItemDef } from '@vw/shared';
 import { TREE } from '@vw/module-newyear';
-import { ToonPlugin } from './toon';
+import { buildFir, FIR_TYPES, firRadiusAt } from './fir';
 
 export const PALETTE = {
   outline: '#2b2238',
@@ -43,26 +49,100 @@ export const PALETTE = {
 
 export interface MatOptions {
   emissive?: boolean;
+  /** Smooth and shiny (lacquer, glass). */
   glossy?: boolean;
+  /** Metal: reflects the room in its own colour (gold, silver, foil). */
+  metal?: boolean;
+  /** 0 = mirror, 1 = chalk. Overrides glossy. */
+  roughness?: number;
   alpha?: number;
+  /** Fine sparkle (glitter, frosting, snow). */
+  sparkle?: boolean;
 }
 
-export type MatFactory = (hex: string, opts?: MatOptions) => StandardMaterial;
+export type MatFactory = (hex: string, opts?: MatOptions) => PBRMaterial;
+
+/** Where the reflections come from: a soft, prefiltered room light probe. */
+export function ensureEnvironment(scene: Scene): void {
+  if (scene.environmentTexture || scene.metadata?.envLoading) return;
+  scene.metadata = { ...(scene.metadata ?? {}), envLoading: true };
+  // Used only once it has loaded: a missing or broken file must never stop the
+  // scene from drawing (items simply have no reflections then).
+  const tex = new CubeTexture(
+    `${import.meta.env.BASE_URL ?? '/'}env/room.env`,
+    scene,
+    null,
+    false,
+    null,
+    () => {
+      tex.name = 'room-env';
+      scene.environmentTexture = tex;
+    },
+    (msg) => {
+      console.warn('No reflections:', msg);
+      tex.dispose();
+    },
+    undefined,
+    true,
+    '.env',
+  );
+  scene.environmentIntensity = 1.1;
+  const ip = scene.imageProcessingConfiguration;
+  // Neutral tone mapping keeps the colours of things as they are.
+  ip.toneMappingEnabled = true;
+  ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+}
+
+/** A shared sparkle map: scattered bright flecks that catch the light. */
+function sparkleTexture(scene: Scene): Texture {
+  const found = scene.getTextureByName('sparkle-tex') as Texture | null;
+  if (found) return found;
+  const t = new DynamicTexture('sparkle-tex', { width: 256, height: 256 }, scene, true);
+  const ctx = t.getContext() as CanvasRenderingContext2D;
+  ctx.fillStyle = '#7a7a7a';
+  ctx.fillRect(0, 0, 256, 256);
+  let s = 12345;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2600; i++) {
+    const v = 120 + Math.floor(r() * 135);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 1 + Math.floor(r() * 2), 1 + Math.floor(r() * 2));
+  }
+  t.update();
+  t.wrapU = Texture.WRAP_ADDRESSMODE;
+  t.wrapV = Texture.WRAP_ADDRESSMODE;
+  t.uScale = 3;
+  t.vScale = 3;
+  return t;
+}
 
 export function makeMaterialFactory(scene: Scene): MatFactory {
-  const cache = new Map<string, StandardMaterial>();
+  ensureEnvironment(scene);
+  const cache = new Map<string, PBRMaterial>();
   return (hex, opts = {}) => {
-    const key = `${hex}|${opts.emissive ? 1 : 0}|${opts.glossy ? 1 : 0}|${opts.alpha ?? 1}`;
+    const rough = opts.roughness ?? (opts.metal ? 0.22 : opts.glossy ? 0.12 : 0.7);
+    const key = `${hex}|${opts.emissive ? 1 : 0}|${opts.metal ? 1 : 0}|${rough}|${opts.alpha ?? 1}|${opts.sparkle ? 1 : 0}`;
     let m = cache.get(key);
     if (!m) {
-      m = new StandardMaterial(`mat-${key}`, scene);
+      m = new PBRMaterial(`mat-${key}`, scene);
       const c = Color3.FromHexString(hex);
-      m.diffuseColor = c;
-      m.specularColor = opts.glossy ? new Color3(0.9, 0.9, 0.9) : new Color3(0.08, 0.08, 0.08);
-      m.specularPower = opts.glossy ? 90 : 16;
-      if (opts.emissive) m.emissiveColor = c.scale(0.85);
-      if (opts.alpha !== undefined) m.alpha = opts.alpha;
-      if (!opts.emissive) new ToonPlugin(m);
+      m.albedoColor = c.toLinearSpace();
+      m.metallic = opts.metal ? 1 : 0;
+      m.roughness = rough;
+      if (opts.emissive) {
+        m.emissiveColor = c.toLinearSpace().scale(1.6);
+        m.environmentIntensity = 0.4;
+      }
+      if (opts.sparkle) {
+        // Flecks vary the metal's roughness: some catch the light, some don't.
+        m.metallicTexture = sparkleTexture(scene);
+        m.useRoughnessFromMetallicTextureGreen = true;
+        m.useMetallnessFromMetallicTextureBlue = !opts.metal;
+      }
+      if (opts.alpha !== undefined && opts.alpha < 1) {
+        m.alpha = opts.alpha;
+        m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+      }
       cache.set(key, m);
     }
     return m;
@@ -87,6 +167,8 @@ function outlineMaterial(scene: Scene): StandardMaterial {
  */
 /** Outlines are thinner than classic cartoons: just enough to read the shape. */
 export const OUTLINE_SCALE = 0.65;
+/** Cartoon outlines around items. Off: the game aims at a realistic look. */
+const STYLISED = false;
 
 /** Ink outlines in the menu scene and shared 3D views, none over the camera. */
 export function setOutlineStyle(scene: Scene, realWorld: boolean): void {
@@ -133,7 +215,7 @@ class Model {
     private readonly thickness: number,
   ) {}
 
-  add(mesh: Mesh, material: StandardMaterial, o: PartOpts = {}): Mesh {
+  add(mesh: Mesh, material: Material, o: PartOpts = {}): Mesh {
     mesh.material = material;
     if (o.pos) mesh.position.set(...o.pos);
     if (o.rot) mesh.rotation.set(...o.rot);
@@ -144,12 +226,63 @@ class Model {
   }
 
   build(name: string): Mesh {
-    const all = [...this.parts, ...this.outlined.map((p) => outlineHull(p, this.thickness, this.scene))];
+    // Realistic look: no ink outlines (outlineHull is kept for stylised items).
+    const all = [...this.parts, ...(STYLISED ? this.outlined.map((p) => outlineHull(p, this.thickness, this.scene)) : [])];
     const merged = Mesh.MergeMeshes(all, true, true, undefined, false, true);
     if (!merged) throw new Error(`Failed to build ${name}`);
     merged.name = name;
     return merged;
   }
+}
+
+/** Wrapping paper: the present's colour with a pattern chosen by the item. */
+function wrappingPaper(scene: Scene, hex: string, seedText: string): PBRMaterial {
+  const pattern = [...seedText].reduce((a, c) => a + c.charCodeAt(0), 0) % 3;
+  const name = `paper-${hex}-${pattern}`;
+  const found = scene.getMaterialByName(name) as PBRMaterial | null;
+  if (found) return found;
+  const t = new DynamicTexture(`${name}-tex`, { width: 256, height: 256 }, scene, true);
+  const ctx = t.getContext() as CanvasRenderingContext2D;
+  ctx.fillStyle = hex;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.strokeStyle = 'rgba(255,240,200,0.8)';
+  if (pattern === 0) {
+    // Diagonal stripes.
+    ctx.lineWidth = 14;
+    for (let x = -256; x < 512; x += 52) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 256, 256);
+      ctx.stroke();
+    }
+  } else if (pattern === 1) {
+    // Polka dots.
+    for (let y = 16; y < 256; y += 40) for (let x = (y / 40) % 2 ? 36 : 16; x < 256; x += 40) {
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Little stars.
+    ctx.fillStyle = 'rgba(255,225,140,0.95)';
+    for (let y = 22; y < 256; y += 48) for (let x = (y / 48) % 2 ? 46 : 22; x < 256; x += 48) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 ? 4 : 10;
+        ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  t.update();
+  const m = new PBRMaterial(name, scene);
+  m.albedoTexture = t;
+  m.metallic = 0;
+  m.roughness = 0.45;
+  return m;
 }
 
 /** Outer radius of the tree's tiers at height y (matches the 'tree' recipe). */
@@ -202,7 +335,7 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       const m = new Model(scene, mat, 0.022);
       // Red pot with a golden rim and a short trunk.
       m.add(CreateCylinder(`${name}-pot`, { height: 0.3, diameterTop: 0.6, diameterBottom: 0.46, tessellation: 24 }, scene), mat(P.red, { glossy: true }), { pos: [0, 0.15, 0] });
-      m.add(CreateTorus(`${name}-rim`, { diameter: 0.6, thickness: 0.06, tessellation: 28 }, scene), mat(P.gold, { glossy: true }), { pos: [0, 0.3, 0] });
+      m.add(CreateTorus(`${name}-rim`, { diameter: 0.6, thickness: 0.06, tessellation: 28 }, scene), mat(P.gold, { metal: true }), { pos: [0, 0.3, 0] });
       m.add(CreateCylinder(`${name}-trunk`, { height: 0.2, diameter: 0.16, tessellation: 12 }, scene), mat(P.woodDark), { pos: [0, 0.38, 0], outline: false });
       // Four fluffy tiers, each with a snow cap.
       const tiers = 4;
@@ -222,23 +355,31 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       const r = p.radius ?? 0.055;
       const glow = def.components?.light !== undefined;
       const m = new Model(scene, mat, 0.006);
-      m.add(CreateSphere(`${name}-ball`, { diameter: r * 2, segments: 16 }, scene), mat(color, { glossy: true, emissive: glow }));
-      m.add(CreateCylinder(`${name}-cap`, { height: r * 0.4, diameter: r * 0.55, tessellation: 10 }, scene), mat(P.gold, { glossy: true }), { pos: [0, r * 0.95, 0], outline: false });
-      m.add(CreateTorus(`${name}-loop`, { diameter: r * 0.4, thickness: r * 0.12, tessellation: 10 }, scene), mat(P.gold), { pos: [0, r * 1.28, 0], rot: [0, 0, Math.PI / 2], outline: false });
+      // Finishes of real glass baubles: 0 lacquered, 1 matte, 2 mirror metal, 3 glitter.
+      const finish = Math.round(p.finish ?? 0);
+      const look: MatOptions =
+        finish === 1 ? { roughness: 0.55 } : finish === 2 ? { metal: true, roughness: 0.08 } : finish === 3 ? { metal: true, roughness: 0.35, sparkle: true } : { roughness: 0.05 };
+      m.add(CreateSphere(`${name}-ball`, { diameter: r * 2, segments: 32 }, scene), mat(color, { ...look, emissive: glow }));
+      m.add(CreateCylinder(`${name}-cap`, { height: r * 0.4, diameter: r * 0.55, tessellation: 10 }, scene), mat(P.gold, { metal: true }), { pos: [0, r * 0.95, 0], outline: false });
+      m.add(CreateTorus(`${name}-loop`, { diameter: r * 0.4, thickness: r * 0.12, tessellation: 10 }, scene), mat(P.gold, { metal: true }), { pos: [0, r * 1.28, 0], rot: [0, 0, Math.PI / 2], outline: false });
       return m.build(name);
     }
 
     case 'star': {
       const m = new Model(scene, mat, 0.008);
-      m.add(star(scene, `${name}-star`, 0.15, 0.065, 0.05), mat(color, { emissive: true }), { pos: [0, 0.16, 0] });
+      // A gold star on a short stem that slips over the top of the tree.
+      const gold = def.id.includes('crystal') ? mat(color, { roughness: 0.05, emissive: true }) : mat(color, { metal: true, roughness: 0.18 });
+      m.add(star(scene, `${name}-star`, 0.15, 0.065, 0.045), gold, { pos: [0, 0.13, 0] });
+      m.add(CreateCylinder(`${name}-stem`, { height: 0.12, diameterTop: 0.03, diameterBottom: 0.045, tessellation: 12 }, scene), gold, { pos: [0, -0.02, 0] });
       return m.build(name);
     }
 
     case 'gift': {
       const s = p.size ?? 0.3;
       const m = new Model(scene, mat, s > 0.25 ? 0.012 : 0.007);
-      m.add(CreateBox(`${name}-box`, { size: s }, scene), mat(color), { pos: [0, s / 2, 0] });
-      const ribbon = mat(P.gold, { glossy: true });
+      m.add(CreateBox(`${name}-box`, { size: s }, scene), wrappingPaper(scene, color, def.id), { pos: [0, s / 2, 0] });
+      // Satin ribbon: a soft sheen, not a mirror.
+      const ribbon = mat(P.gold, { metal: true, roughness: 0.38 });
       m.add(CreateBox(`${name}-r1`, { width: s * 1.03, height: s * 1.03, depth: s * 0.16 }, scene), ribbon, { pos: [0, s / 2, 0], outline: false });
       m.add(CreateBox(`${name}-r2`, { width: s * 0.16, height: s * 1.03, depth: s * 1.03 }, scene), ribbon, { pos: [0, s / 2, 0], outline: false });
       // A bow of two loops and a knot.
@@ -480,10 +621,10 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       // Glass teardrop with a pointed tip, banded with a second colour.
       const m = new Model(scene, mat, 0.004);
       const glass = mat(color, { glossy: true, emissive: def.components?.light !== undefined });
-      m.add(CreateCylinder(`${name}-cap`, { height: 0.018, diameter: 0.022, tessellation: 10 }, scene), mat(P.gold, { glossy: true }), { pos: [0, -0.009, 0], outline: false });
+      m.add(CreateCylinder(`${name}-cap`, { height: 0.018, diameter: 0.022, tessellation: 10 }, scene), mat(P.gold, { metal: true }), { pos: [0, -0.009, 0], outline: false });
       m.add(CreateSphere(`${name}-bulb`, { diameter: 0.07, segments: 14 }, scene), glass, { pos: [0, -0.06, 0], scale: [1, 1.15, 1] });
       m.add(CreateCylinder(`${name}-tip`, { height: 0.08, diameterTop: 0.06, diameterBottom: 0, tessellation: 14 }, scene), glass, { pos: [0, -0.125, 0] });
-      m.add(CreateTorus(`${name}-band`, { diameter: 0.07, thickness: 0.008, tessellation: 18 }, scene), mat(P.gold, { glossy: true }), { pos: [0, -0.07, 0], outline: false });
+      m.add(CreateTorus(`${name}-band`, { diameter: 0.07, thickness: 0.008, tessellation: 18 }, scene), mat(P.gold, { metal: true }), { pos: [0, -0.07, 0], outline: false });
       return m.build(name);
     }
 
@@ -495,7 +636,7 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       for (const [k, y] of [[1, 0], [0.8, 0.55], [0.8, -0.55]] as const) {
         m.add(CreateTorus(`${name}-band${y}`, { diameter: r * 2 * k + 0.002, thickness: r * 0.12, tessellation: 22 }, scene), band, { pos: [0, -r - 0.012 + y * r, 0], outline: false });
       }
-      m.add(CreateCylinder(`${name}-cap`, { height: r * 0.35, diameter: r * 0.5, tessellation: 10 }, scene), mat(P.gold, { glossy: true }), { pos: [0, -0.01, 0], outline: false });
+      m.add(CreateCylinder(`${name}-cap`, { height: r * 0.35, diameter: r * 0.5, tessellation: 10 }, scene), mat(P.gold, { metal: true }), { pos: [0, -0.01, 0], outline: false });
       return m.build(name);
     }
 
@@ -543,6 +684,9 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       return m.build(name);
     }
 
+    case 'fir':
+      return buildFir(scene, name, { type: FIR_TYPES[Math.round(p.type ?? 0)] ?? 'spruce', height: p.height ?? 2.2, radius: p.radius ?? 0.8 });
+
     case 'rope': {
       // Shop picture and fallback: a short swag of the right kind.
       const spec = def.components?.rope as { kind?: string } | undefined;
@@ -565,8 +709,8 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
         const y = y0 + (y1 - y0) * t;
         // Lies on the tiers (smoothed over a hand's height), not on a plain cone.
         let sum = 0;
-        for (let k = -3; k <= 3; k++) sum += treeRadiusAt(y + k * 0.025);
-        const r = sum / 7 + 0.035;
+        for (let k = -3; k <= 3; k++) sum += firRadiusAt(y + k * 0.025, TREE.height, TREE.baseRadius) * 0.88;
+        const r = sum / 7 + 0.02;
         const a = t * turns * Math.PI * 2;
         // A gentle droop between "branches" makes it read as hung, not drawn.
         pts.push(new Vector3(Math.sin(a) * r, y - 0.02 * Math.abs(Math.sin(a * 3)), Math.cos(a) * r));

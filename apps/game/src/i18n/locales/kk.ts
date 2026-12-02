@@ -289,6 +289,9 @@ const kk: Dict = {
   'rope.tailOff': '✂️ Ұшын жасыру',
   'rope.tailOn': '🪢 Салбырасын',
   'rope.left': '{left} м қалды',
+  'shop.from': '🪙 {price}-ден',
+  'tree.heightTitle': 'Биіктігі қанша?',
+  'tree.heightHint': '0,6 м — үстелге қоятын. Төбесі 2,5 м бөлмеге 2,2 м лайық.',
 };
 
 export default kk;

@@ -9,7 +9,7 @@
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
@@ -18,7 +18,7 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { ROPE_MIN_SLACK, spanLength, type RopeSpec, type Vec3, type WorldShape } from '@vw/shared';
-import { treeRadiusAt } from './recipes';
+import { firRadiusAt } from './fir';
 
 /** Distance between particles, metres. */
 const SEG = 0.05;
@@ -27,7 +27,7 @@ const DAMPING = 0.985;
 const ITERATIONS = 14;
 
 /** Something a rope rests on or wraps around. */
-export type RopeCollider = WorldShape | { kind: 'tree'; cx: number; cz: number; y0: number };
+export type RopeCollider = WorldShape | { kind: 'tree'; cx: number; cz: number; y0: number; h: number; r: number };
 
 export interface RopeLayout {
   points: Vec3[];
@@ -194,9 +194,10 @@ export class RopeSim {
       if (y < 0.004) y = 0.004;
       for (const c of this.colliders) {
         if (c.kind === 'tree') {
-          const r = treeRadiusAt(y - c.y0);
+          // Branches give a little: a garland settles slightly into them.
+          const r = firRadiusAt(y - c.y0, c.h, c.r) * 0.9;
           if (r <= 0) continue;
-          const R = r + 0.015;
+          const R = r + 0.01;
           const dx = x - c.cx;
           const dz = z - c.cz;
           const d = Math.hypot(dx, dz);
@@ -277,8 +278,8 @@ export class RopeView {
   readonly sim: RopeSim;
   private wire: Mesh | null = null;
   private readonly bases: Mesh[] = [];
-  private readonly mats: StandardMaterial[] = [];
-  private readonly glow: { mat: StandardMaterial; base: Color3 }[] = [];
+  private readonly mats: PBRMaterial[] = [];
+  private readonly glow: { mat: PBRMaterial; base: Color3 }[] = [];
   private time = 0;
   private dirty = true;
   private readonly seed: number;
@@ -305,7 +306,7 @@ export class RopeView {
   /** Tints the whole rope (used to show a span that is too long). */
   setInvalid(invalid: boolean): void {
     for (const m of this.mats) m.alpha = invalid ? 0.45 : 1;
-    if (this.wire?.material instanceof StandardMaterial) this.wire.material.diffuseColor = Color3.FromHexString(invalid ? '#ff4d4f' : '#2b322d');
+    if (this.wire?.material instanceof PBRMaterial) this.wire.material.albedoColor = Color3.FromHexString(invalid ? '#ff4d4f' : '#2b322d').toLinearSpace();
   }
 
   /** Steps the physics and redraws while it moves; blinks the lights. */
@@ -341,13 +342,15 @@ export class RopeView {
     this.wire?.material?.dispose();
   }
 
-  private material(hex: string, glossy: boolean, emissive: number): StandardMaterial {
-    const m = new StandardMaterial(`rope-mat-${hex}`, this.scene);
-    const c = Color3.FromHexString(hex);
-    m.diffuseColor = c;
-    m.specularColor = glossy ? new Color3(1, 1, 1) : new Color3(0.1, 0.1, 0.1);
-    m.specularPower = glossy ? 120 : 16;
-    m.emissiveColor = c.scale(emissive);
+  /** Foil (tinsel, rain) is metal; bulbs glow; the wire is plain plastic. */
+  private material(hex: string, foil: boolean, emissive: number): PBRMaterial {
+    const m = new PBRMaterial(`rope-mat-${hex}`, this.scene);
+    const c = Color3.FromHexString(hex).toLinearSpace();
+    m.albedoColor = c;
+    m.metallic = foil ? 1 : 0;
+    m.roughness = foil ? 0.28 : emissive > 0.5 ? 0.3 : 0.5;
+    m.emissiveColor = c.scale(emissive > 0.5 ? emissive * 1.8 : 0);
+    if (foil) m.backFaceCulling = false;
     this.mats.push(m);
     return m;
   }

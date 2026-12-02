@@ -11,6 +11,7 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import '@babylonjs/core/Meshes/instancedMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
+  isWrapItem,
   ropeProblem,
   ropeSpec,
   worldShape,
@@ -41,7 +42,7 @@ export class ItemRenderer {
   private lastPlacements: readonly Placement[] = [];
   private readonly shadows = new Map<string, Mesh>();
   private readonly nodes = new Map<string, TransformNode>();
-  private readonly blinking: { mat: StandardMaterial; base: Color3; speed: number }[] = [];
+  private readonly blinking: { mat: { emissiveColor: Color3 }; base: Color3; speed: number }[] = [];
   private readonly ghostValid: StandardMaterial;
   private readonly ghostInvalid: StandardMaterial;
   private readonly selectionRing: Mesh;
@@ -131,8 +132,9 @@ export class ItemRenderer {
     if (blink && blink !== 'none') {
       const speed = blink === 'fast' ? 6 : 2.2;
       for (const m of materialsOf(mesh.material)) {
-        if (m instanceof StandardMaterial && !m.emissiveColor.equals(Color3.Black()) && !this.blinking.some((b) => b.mat === m)) {
-          this.blinking.push({ mat: m, base: m.emissiveColor.clone(), speed });
+        const e = (m as unknown as { emissiveColor?: Color3 }).emissiveColor;
+        if (e && !e.equals(Color3.Black()) && !this.blinking.some((b) => b.mat === (m as unknown))) {
+          this.blinking.push({ mat: m as unknown as { emissiveColor: Color3 }, base: e.clone(), speed });
         }
       }
     }
@@ -229,6 +231,13 @@ export class ItemRenderer {
       node.position.set(local.x, local.y, local.z);
       node.rotation.set(0, yawFromQuat(p.rot), 0);
       node.scaling.setAll(p.scale);
+      // On a tree of another size: spirals stretch to its shape, toys shrink on small trees.
+      const host = p.parentId ? byId.get(p.parentId) : undefined;
+      const tree = host && def.placement === 'hang' ? treeShape(this.defs(host.itemDefId)) : null;
+      if (tree) {
+        if (isWrapItem(def)) node.scaling.set(tree.r / 0.8, tree.h / 2.2, tree.r / 0.8);
+        else node.scaling.setAll(p.scale * Math.min(1, 0.45 + (0.55 * tree.h) / 2.2));
+      }
     }
   }
 
@@ -305,7 +314,8 @@ export class ItemRenderer {
       if (!def || def.placement === 'hang' || ropeSpec(def)) continue;
       const t = worldTransform(p, byId, this.defs);
       if (!t) continue;
-      if (def.visual.kind === 'procedural' && def.visual.recipe === 'tree') out.push({ kind: 'tree', cx: t.pos.x, cz: t.pos.z, y0: t.pos.y });
+      const tree = treeShape(def);
+      if (tree) out.push({ kind: 'tree', cx: t.pos.x, cz: t.pos.z, y0: t.pos.y, h: tree.h, r: tree.r });
       else out.push(worldShape(def, t));
     }
     return out;
@@ -387,4 +397,12 @@ export function ropeLayout(s: RopeState): { points: RopeState['points']; slack: 
     used += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * (1 + (s.slack[i - 1] ?? 0));
   }
   return { points: s.points, slack: s.slack, tail: s.tail === false ? 0 : Math.max(0, s.length - used) };
+}
+
+/** Height and crown radius of a tree item (old cartoon tree: 2.2 × 0.8), or null. */
+export function treeShape(def: ItemDef | undefined): { h: number; r: number } | null {
+  if (!def || def.visual.kind !== 'procedural') return null;
+  if (def.visual.recipe === 'tree') return { h: 2.2, r: 0.8 };
+  if (def.visual.recipe !== 'fir') return null;
+  return { h: def.visual.params?.height ?? 2.2, r: def.visual.params?.radius ?? 0.8 };
 }

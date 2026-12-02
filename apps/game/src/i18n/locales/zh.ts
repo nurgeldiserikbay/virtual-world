@@ -289,6 +289,9 @@ const zh: Dict = {
   'rope.tailOff': '✂️ 收起末端',
   'rope.tailOn': '🪢 让末端垂下',
   'rope.left': '还剩 {left} 米',
+  'shop.from': '🪙 {price} 起',
+  'tree.heightTitle': '要多高？',
+  'tree.heightHint': '0.6 米可放在桌上。层高 2.5 米选 2.2 米。',
 };
 
 export default zh;

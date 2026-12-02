@@ -289,6 +289,9 @@ const ar: Dict = {
   'rope.tailOff': '✂️ إخفاء الطرف',
   'rope.tailOn': '🪢 دع الطرف يتدلّى',
   'rope.left': 'بقي {left} م',
+  'shop.from': 'من 🪙 {price}',
+  'tree.heightTitle': 'ما الارتفاع؟',
+  'tree.heightHint': '0.6 م توضع على الطاولة. لسقف 2.5 م اختر 2.2 م.',
 };
 
 export default ar;

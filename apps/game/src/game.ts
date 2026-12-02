@@ -1638,7 +1638,7 @@ export class Game {
     const box = $('catalog');
     box.replaceChildren();
     const activeDef = this.controller.placing && !this.controller.placing.moving ? this.controller.placing.def.id : null;
-    const card = (def: ItemDef, price: string, priceCls: string, onClick: () => void, poor: boolean): HTMLButtonElement => {
+    const card = (def: ItemDef, price: string, priceCls: string, onClick: () => void, poor: boolean, withSize = true): HTMLButtonElement => {
       const b = document.createElement('button');
       b.className = `card${def.id === activeDef ? ' active' : ''}${poor ? ' poor' : ''}`;
       b.dataset.def = def.id;
@@ -1656,7 +1656,7 @@ export class Game {
       }
       const name = document.createElement('div');
       name.className = 'name';
-      name.textContent = itemName(def, lang());
+      name.textContent = withSize ? displayName(def) : itemName(def, lang());
       const tag = document.createElement('div');
       tag.className = `price ${priceCls}`;
       tag.textContent = price;
@@ -1696,7 +1696,14 @@ export class Game {
       this.renderShopFilters();
       const l = lang();
       let shown = 0;
+      const groupsShown = new Set<string>();
       for (const def of this.manifest.catalog) {
+        // Sizes of one kind share a card; the size is chosen after the tap.
+        const v = variantOf(def);
+        if (v) {
+          if (groupsShown.has(v.group)) continue;
+          groupsShown.add(v.group);
+        }
         const owned = this.inventory[def.id] ?? 0;
         // Reward-only and retired items show up only when the player has one.
         if ((def.shopHidden || def.retired) && owned === 0) continue;
@@ -1710,6 +1717,12 @@ export class Game {
         }
         shown++;
         const poor = owned === 0 && this.coins < def.price;
+        const group = v ? this.manifest.catalog.filter((d) => variantOf(d)?.group === v.group && !d.retired && !d.shopHidden) : [];
+        if (v && group.length > 1) {
+          const from = Math.min(...group.map((d) => d.price));
+          box.append(card(def, t('shop.from', { price: from }), '', () => this.askVariant(group), this.coins < from, false));
+          continue;
+        }
         box.append(card(def, owned > 0 ? t('shop.owned', { n: owned }) : priceLabel(def), owned > 0 ? 'owned' : '', () => void this.startPlacing(def), poor));
       }
       if (shown === 0) empty(t('shop.nothing'));
@@ -1745,6 +1758,8 @@ export class Game {
     const name = document.createElement('b');
     name.textContent = itemName(def, lang());
     item.append(name);
+    $('rope-title').textContent = t('rope.lengthTitle');
+    $('rope-hint').textContent = t('rope.lengthHint');
     const box = $('rope-lengths');
     box.replaceChildren(
       ...spec.lengths.map((len) => {
@@ -1763,6 +1778,45 @@ export class Game {
       }),
     );
     $('rope-panel').hidden = false;
+    this.renderUi();
+  }
+
+  /** Picks the height of a tree (or another item sold in sizes). */
+  private askVariant(group: ItemDef[]): void {
+    const sorted = [...group].sort((a, b) => (variantOf(a)?.value ?? 0) - (variantOf(b)?.value ?? 0));
+    const first = sorted[0]!;
+    const item = $('rope-item');
+    item.replaceChildren();
+    const thumb = this.thumbs.get(first.id);
+    if (thumb) {
+      const img = document.createElement('img');
+      img.src = thumb;
+      img.alt = '';
+      item.append(img);
+    }
+    const name = document.createElement('b');
+    name.textContent = itemName(first, lang());
+    item.append(name);
+    $('rope-title').textContent = t('tree.heightTitle');
+    $('rope-hint').textContent = t('tree.heightHint');
+    $('rope-lengths').replaceChildren(
+      ...sorted.map((def) => {
+        const b = document.createElement('button');
+        b.className = 'rope-len';
+        const owned = (this.inventory[def.id] ?? 0) > 0;
+        b.disabled = !owned && this.coins < def.price;
+        b.innerHTML = '<b></b><span></span>';
+        b.querySelector('b')!.textContent = t('rope.metres', { n: formatSize(variantOf(def)!.value) });
+        b.querySelector('span')!.textContent = owned ? t('shop.owned', { n: this.inventory[def.id]! }) : `🪙 ${def.price}`;
+        b.onclick = () => {
+          $('rope-panel').hidden = true;
+          void this.startPlacing(def);
+        };
+        return b;
+      }),
+    );
+    $('rope-panel').hidden = false;
+    this.drawerOpen = false;
     this.renderUi();
   }
 
@@ -1907,4 +1961,21 @@ function shopPrice(def: ItemDef): number {
 function priceLabel(def: ItemDef): string {
   const rope = def.components?.rope as { pricePerM?: number } | undefined;
   return rope?.pricePerM ? t('shop.perMetre', { price: rope.pricePerM }) : `🪙 ${def.price}`;
+}
+
+/** Size variant of an item (e.g. the height of a tree), if it is sold in sizes. */
+function variantOf(def: ItemDef): { group: string; value: number; unit?: string } | null {
+  const v = def.components?.variant as { group?: string; value?: number; unit?: string } | undefined;
+  return v?.group && typeof v.value === 'number' ? { group: v.group, value: v.value, ...(v.unit ? { unit: v.unit } : {}) } : null;
+}
+
+function formatSize(n: number): string {
+  return n.toLocaleString(lang(), { maximumFractionDigits: 2 });
+}
+
+/** The item's name, with its size when it comes in several. */
+function displayName(def: ItemDef): string {
+  const v = variantOf(def);
+  const name = itemName(def, lang());
+  return v ? `${name} · ${t('rope.metres', { n: formatSize(v.value) })}` : name;
 }

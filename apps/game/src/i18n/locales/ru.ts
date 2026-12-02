@@ -289,6 +289,9 @@ const ru: Dict = {
   'rope.tailOff': '✂️ Спрятать хвост',
   'rope.tailOn': '🪢 Пусть свисает',
   'rope.left': 'Осталось {left} м',
+  'shop.from': 'от 🪙 {price}',
+  'tree.heightTitle': 'Какой высоты?',
+  'tree.heightHint': '0,6 м — настольная. Под потолок 2,5 м подойдёт 2,2 м.',
 };
 
 export default ru;

@@ -288,6 +288,9 @@ const en = {
   'rope.tailOff': '✂️ Hide the end',
   'rope.tailOn': '🪢 Let the end hang',
   'rope.left': '{left} m left',
+  'shop.from': 'from 🪙 {price}',
+  'tree.heightTitle': 'How tall?',
+  'tree.heightHint': '0.6 m stands on a table. For a 2.5 m ceiling, take 2.2 m.',
 };
 
 export type Key = keyof typeof en;

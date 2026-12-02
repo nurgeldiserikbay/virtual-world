@@ -289,6 +289,9 @@ const de: Dict = {
   'rope.tailOff': '✂️ Ende verstecken',
   'rope.tailOn': '🪢 Ende hängen lassen',
   'rope.left': 'Noch {left} m',
+  'shop.from': 'ab 🪙 {price}',
+  'tree.heightTitle': 'Wie hoch?',
+  'tree.heightHint': '0,6 m steht auf dem Tisch. Bei 2,5 m Deckenhöhe passt 2,2 m.',
 };
 
 export default de;

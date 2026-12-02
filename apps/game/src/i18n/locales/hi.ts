@@ -289,6 +289,9 @@ const hi: Dict = {
   'rope.tailOff': '✂️ सिरा छिपाएँ',
   'rope.tailOn': '🪢 सिरा लटकने दें',
   'rope.left': '{left} मी बाकी',
+  'shop.from': '🪙 {price} से',
+  'tree.heightTitle': 'कितना ऊँचा?',
+  'tree.heightHint': '0.6 मी मेज़ पर रखा जाता है। 2.5 मी छत के लिए 2.2 मी लें।',
 };
 
 export default hi;

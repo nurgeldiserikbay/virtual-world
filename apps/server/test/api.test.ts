@@ -93,7 +93,7 @@ describe('placing', () => {
   it('hangs ornaments, one per slot, at the slot position', async () => {
     const a = await call('POST', `/api/spaces/${spaceId}/placements`, token, hang('ny-ball-red', tree.id, 3));
     expect(a.status).toBe(200);
-    expect(a.body.placement.pos).toEqual(newyear.catalog[0]!.hangSlots![3]);
+    expect(a.body.placement.pos).toEqual(newyear.catalog.find((d) => d.id === 'ny-tree')!.hangSlots![3]);
     const b = await call('POST', `/api/spaces/${spaceId}/placements`, token, hang('ny-ball-gold', tree.id, 3));
     expect(b.body.reason).toBe('slot_taken');
   });

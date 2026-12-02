@@ -289,6 +289,9 @@ const es: Dict = {
   'rope.tailOff': '✂️ Ocultar el extremo',
   'rope.tailOn': '🪢 Dejar colgar',
   'rope.left': 'Quedan {left} m',
+  'shop.from': 'desde 🪙 {price}',
+  'tree.heightTitle': '¿Qué altura?',
+  'tree.heightHint': '0,6 m va sobre una mesa. Para un techo de 2,5 m, elige 2,2 m.',
 };
 
 export default es;

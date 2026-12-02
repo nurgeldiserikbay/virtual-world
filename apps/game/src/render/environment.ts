@@ -18,6 +18,7 @@ import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import '@babylonjs/core/Meshes/instancedMesh';
 import { ToonPlugin } from './toon';
 import { PALETTE, type MatFactory } from './recipes';
+import { buildFir } from './fir';
 
 /** Deterministic pseudo-random numbers, so the scenery is the same every time. */
 function rng(seed: number): () => number {
@@ -188,31 +189,11 @@ export class Environment {
     });
   }
 
-  private buildPine(mat: MatFactory): Mesh {
-    const parts: Mesh[] = [];
-    const trunk = CreateCylinder('pine-trunk', { height: 0.5, diameter: 0.18, tessellation: 8 }, this.scene);
-    trunk.position.y = 0.25;
-    trunk.material = mat(PALETTE.woodDark);
-    parts.push(trunk);
-    for (let i = 0; i < 3; i++) {
-      const bottom = 0.35 + i * 0.55;
-      const h = 1.1 - i * 0.15;
-      const r = 0.85 - i * 0.22;
-      const tier = CreateCylinder(`pine-t${i}`, { height: h, diameterTop: 0, diameterBottom: r * 2, tessellation: 9 }, this.scene);
-      tier.position.y = bottom + h / 2;
-      tier.material = mat(i % 2 ? '#2c7f55' : '#246b4a');
-      parts.push(tier);
-      const capH = h * 0.4;
-      const cap = CreateCylinder(`pine-c${i}`, { height: capH, diameterTop: 0, diameterBottom: r * 2 * (capH / h) * 1.12, tessellation: 9 }, this.scene);
-      cap.position.y = bottom + h - capH / 2 + 0.01;
-      cap.material = mat(PALETTE.snow);
-      parts.push(cap);
-    }
-    const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, true)!;
-    merged.name = 'pine';
-    merged.isVisible = false;
-    merged.isPickable = false;
-    return merged;
+  private buildPine(_mat: MatFactory): Mesh {
+    const pine = buildFir(this.scene, 'pine', { type: 'snowy', height: 2.6, radius: 0.95, seed: 4242 });
+    pine.isVisible = false;
+    pine.isPickable = false;
+    return pine;
   }
 
   /**

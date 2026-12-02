@@ -289,6 +289,9 @@ const fr: Dict = {
   'rope.tailOff': '✂️ Cacher le bout',
   'rope.tailOn': '🪢 Laisser pendre',
   'rope.left': 'Reste {left} m',
+  'shop.from': 'dès 🪙 {price}',
+  'tree.heightTitle': 'Quelle hauteur ?',
+  'tree.heightHint': '0,6 m se pose sur une table. Pour un plafond de 2,5 m, prends 2,2 m.',
 };
 
 export default fr;

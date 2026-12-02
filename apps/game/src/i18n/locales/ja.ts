@@ -289,6 +289,9 @@ const ja: Dict = {
   'rope.tailOff': '✂️ 端を隠す',
   'rope.tailOn': '🪢 端を垂らす',
   'rope.left': '残り {left} m',
+  'shop.from': '🪙 {price} から',
+  'tree.heightTitle': '高さは？',
+  'tree.heightHint': '0.6 m は卓上用。天井 2.5 m なら 2.2 m がおすすめ。',
 };
 
 export default ja;

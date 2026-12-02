@@ -12,15 +12,18 @@ export const TREE = {
  * Hang slots spread over the cone of the tree. Slot 0 is the top (for the star).
  * Slots sit slightly outside the cone so ornaments do not sink into branches.
  */
-export function treeSlots(): Vec3[] {
-  const slots: Vec3[] = [{ x: 0, y: TREE.height + 0.02, z: 0 }];
-  const rows = 6;
+export function treeSlots(height: number = TREE.height, radius: number = TREE.baseRadius): Vec3[] {
+  // Everything scales with the tree; the 2.2 m tree keeps exactly its old slots.
+  const k = height / TREE.height;
+  const trunk = TREE.trunkHeight * k;
+  const slots: Vec3[] = [{ x: 0, y: height + 0.02, z: 0 }];
+  const rows = Math.max(2, Math.round(6 * k));
   for (let row = 0; row < rows; row++) {
     const t = (row + 0.5) / rows; // 0 — bottom of the crown, 1 — top
-    const y = TREE.trunkHeight + 0.1 + t * (TREE.height - TREE.trunkHeight - 0.35);
-    const coneR = TREE.baseRadius * (1 - (y - TREE.trunkHeight) / (TREE.height - TREE.trunkHeight));
+    const y = trunk + 0.1 * k + t * (height - trunk - 0.35 * k);
+    const coneR = radius * (1 - (y - trunk) / (height - trunk));
     const r = coneR + 0.03;
-    const count = Math.max(3, Math.round(10 * (1 - t) + 2));
+    const count = Math.max(3, Math.round((10 * (1 - t) + 2) * (radius / TREE.baseRadius)));
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + row * 0.6;
       slots.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r });
@@ -53,7 +56,8 @@ const ball = (id: string, name: string, color: string, price: number, glow = fal
   price,
   currency: 'coins',
   placement: 'hang',
-  visual: { kind: 'procedural', recipe: 'ball', color, params: { radius: 0.055 } },
+  // Gold and silver are mirror metal, the glowing one stays glossy, the rest lacquered glass.
+  visual: { kind: 'procedural', recipe: 'ball', color, params: { radius: 0.055, finish: /glitter/.test(id) ? 3 : /gold|silver/.test(id) ? 2 : /green|matte/.test(id) ? 1 : 0 } },
   collider: { shape: 'cylinder', radius: 0.055, height: 0.11 },
   weight: 1,
   ...(glow ? { components: { light: { color, blink: 'slow' } } } : {}),
@@ -84,6 +88,66 @@ function hangItem(
     weight: recipe === 'mishura' || recipe === 'tinsel' ? 2 : 1,
     ...(light ? { components: { light } } : {}),
   };
+}
+
+/** Kinds of tree: `type` matches FIR_TYPES in the game's renderer. */
+const FIR_KINDS = [
+  { key: 'spruce', name: 'Ель обыкновенная', type: 0, price: 1, spread: 0.364 },
+  { key: 'nordmann', name: 'Пихта Нордмана', type: 1, price: 1.3, spread: 0.4 },
+  { key: 'blue', name: 'Голубая ель', type: 2, price: 1.2, spread: 0.36 },
+  { key: 'pine', name: 'Сосна', type: 3, price: 1.1, spread: 0.38 },
+  { key: 'snowy', name: 'Заснеженная ель', type: 4, price: 1.4, spread: 0.364 },
+  { key: 'white', name: 'Белая искусственная ель', type: 5, price: 1.2, spread: 0.36 },
+] as const;
+
+/** Heights on sale, metres, and the price of a common spruce of that height. */
+export const FIR_HEIGHTS: [number, number][] = [
+  [0.6, 80],
+  [1.2, 150],
+  [1.5, 200],
+  [1.8, 250],
+  [2.2, 300],
+  [2.7, 400],
+];
+
+/** Names of the tree kinds (Russian is the main `name`). */
+const FIR_NAMES: Record<string, Record<string, string>> = {
+  spruce: { en: 'Norway spruce', kk: 'Кәдімгі шырша', zh: '欧洲云杉', es: 'Abeto rojo', hi: 'नॉर्वे स्प्रूस', ar: 'شجرة التنوب', pt: 'Abeto-falso', fr: 'Épicéa', de: 'Fichte', ja: 'ドイツトウヒ' },
+  nordmann: { en: 'Nordmann fir', kk: 'Нордман самырсыны', zh: '高加索冷杉', es: 'Abeto Nordmann', hi: 'नॉर्डमैन फ़र', ar: 'تنوب نوردمان', pt: 'Abeto Nordmann', fr: 'Sapin Nordmann', de: 'Nordmanntanne', ja: 'ノルドマンモミ' },
+  blue: { en: 'Blue spruce', kk: 'Көкшіл шырша', zh: '蓝云杉', es: 'Pícea azul', hi: 'नीला स्प्रूस', ar: 'تنوب أزرق', pt: 'Pícea-azul', fr: 'Épicéa bleu', de: 'Blaufichte', ja: 'コロラドトウヒ' },
+  pine: { en: 'Pine', kk: 'Қарағай', zh: '松树', es: 'Pino', hi: 'चीड़', ar: 'صنوبر', pt: 'Pinheiro', fr: 'Pin', de: 'Kiefer', ja: '松' },
+  snowy: { en: 'Snowy spruce', kk: 'Қарлы шырша', zh: '雪覆云杉', es: 'Abeto nevado', hi: 'बर्फ़ से ढका स्प्रूस', ar: 'تنوب مغطى بالثلج', pt: 'Abeto nevado', fr: 'Sapin enneigé', de: 'Verschneite Fichte', ja: '雪化粧のトウヒ' },
+  white: { en: 'White artificial tree', kk: 'Ақ жасанды шырша', zh: '白色人造树', es: 'Árbol artificial blanco', hi: 'सफ़ेद कृत्रिम पेड़', ar: 'شجرة صناعية بيضاء', pt: 'Árvore artificial branca', fr: 'Sapin artificiel blanc', de: 'Weißer Kunstbaum', ja: '白い人工ツリー' },
+};
+
+function firs(): ItemDef[] {
+  const out: ItemDef[] = [];
+  for (const kind of FIR_KINDS) {
+    for (const [height, price] of FIR_HEIGHTS) {
+      const radius = Math.round(height * kind.spread * 1000) / 1000;
+      const original = kind.key === 'spruce' && height === 2.2;
+      const id = original ? 'ny-tree' : `ny-fir-${kind.key}-${Math.round(height * 100)}`;
+      out.push({
+        id,
+        slug: original ? 'tree' : id.replace(/^ny-/, ''),
+        module: M,
+        category: 'trees',
+        name: kind.name,
+        price: Math.round((price * kind.price) / 10) * 10,
+        currency: 'coins',
+        placement: 'floor',
+        visual: { kind: 'procedural', recipe: 'fir', params: { type: kind.type, height, radius } },
+        // Narrower than the branches: small gifts may stand under them.
+        collider: { shape: 'cylinder', radius: Math.round(radius * 0.62 * 1000) / 1000, height },
+        hangSlots: treeSlots(height, radius),
+        maxPerSpace: 3,
+        weight: 20,
+        names: { ru: kind.name, ...FIR_NAMES[kind.key]! },
+        components: { variant: { group: `ny-fir-${kind.key}`, value: height, unit: 'm' } },
+      });
+    }
+  }
+  return out;
 }
 
 /** Lengths a garland, tinsel or rain is sold in, metres. */
@@ -124,22 +188,8 @@ function spiral(id: string, name: string, color: string, price: number, light?: 
 }
 
 export const catalog: ItemDef[] = [
-  {
-    id: 'ny-tree',
-    slug: 'tree',
-    module: M,
-    category: 'trees',
-    name: 'Ёлка',
-    price: 300,
-    currency: 'coins',
-    placement: 'floor',
-    visual: { kind: 'procedural', recipe: 'tree', color: '#1f6b3a' },
-    // Narrower than the branches (0.8 m): small gifts may stand under them.
-    collider: { shape: 'cylinder', radius: 0.5, height: TREE.height },
-    hangSlots: treeSlots(),
-    maxPerSpace: 3,
-    weight: 20,
-  },
+  // Real trees: six kinds, each sold in six heights (the 2.2 m spruce is the original "ny-tree").
+  ...firs(),
   ball('ny-ball-red', 'Красный шар', '#c8102e', 10),
   ball('ny-ball-gold', 'Золотой шар', '#d4a017', 10),
   ball('ny-ball-blue', 'Синий шар', '#1e5bc6', 10),
@@ -311,6 +361,9 @@ export const catalog: ItemDef[] = [
   ...([
     ['ny-ball-silver', 'Серебряный шар', '#9aa3b0', 20],
     ['ny-ball-green', 'Зелёный шар', '#2e7d4f', 20],
+    ['ny-ball-glitter-red', 'Красный шар с блёстками', '#a3132b', 30],
+    ['ny-ball-glitter-gold', 'Золотой шар с блёстками', '#d9a63c', 30],
+    ['ny-ball-matte-white', 'Белый матовый шар', '#eef0f2', 25],
   ] as const).map(([id, name, color, price]) => ball(id, name, color, price)),
   hangItem('ny-ball-striped', 'Шар с узором', 'ballband', '#7a1f2b', 30, { radius: 0.055, band: 0 }, { r: 0.06, h: 0.13 }),
   hangItem('ny-ball-snowy', 'Снежный шар', 'ballband', '#1d3f73', 30, { radius: 0.055, band: 1 }, { r: 0.06, h: 0.13 }),
@@ -353,7 +406,6 @@ export const catalog: ItemDef[] = [
 
 /** Item names in the supported languages (Russian is the main `name`). */
 const NAMES: Record<string, Record<string, string>> = {
-  'ny-tree': { en: 'Christmas tree', kk: 'Шырша', zh: '圣诞树', es: 'Árbol', hi: 'क्रिसमस ट्री', ar: 'شجرة', pt: 'Árvore', fr: 'Sapin', de: 'Tannenbaum', ja: 'ツリー' },
   'ny-ball-red': { en: 'Red bauble', kk: 'Қызыл шар', zh: '红色彩球', es: 'Bola roja', hi: 'लाल गेंद', ar: 'كرة حمراء', pt: 'Bola vermelha', fr: 'Boule rouge', de: 'Rote Kugel', ja: '赤いボール' },
   'ny-ball-gold': { en: 'Gold bauble', kk: 'Алтын шар', zh: '金色彩球', es: 'Bola dorada', hi: 'सुनहरी गेंद', ar: 'كرة ذهبية', pt: 'Bola dourada', fr: 'Boule dorée', de: 'Goldene Kugel', ja: '金のボール' },
   'ny-ball-blue': { en: 'Blue bauble', kk: 'Көк шар', zh: '蓝色彩球', es: 'Bola azul', hi: 'नीली गेंद', ar: 'كرة زرقاء', pt: 'Bola azul', fr: 'Boule bleue', de: 'Blaue Kugel', ja: '青いボール' },
@@ -371,6 +423,9 @@ const NAMES: Record<string, Record<string, string>> = {
   'ny-gingerman': { en: 'Gingerbread man', kk: 'Пряник адам', zh: '姜饼人', es: 'Galleta de jengibre', hi: 'जिंजरब्रेड मैन', ar: 'رجل الزنجبيل', pt: 'Homem de gengibre', fr: 'Bonhomme en pain d’épices', de: 'Lebkuchenmann', ja: 'ジンジャーブレッドマン' },
   'ny-mini-gift': { en: 'Tiny present', kk: 'Кішкентай сыйлық', zh: '小礼物', es: 'Regalito', hi: 'छोटा उपहार', ar: 'هدية صغيرة', pt: 'Presentinho', fr: 'Petit cadeau', de: 'Kleines Geschenk', ja: '小さなプレゼント' },
   'ny-ball-silver': { en: 'Silver bauble', kk: 'Күміс шар', zh: '银色彩球', es: 'Bola plateada', hi: 'चाँदी की गेंद', ar: 'كرة فضية', pt: 'Bola prateada', fr: 'Boule argentée', de: 'Silberne Kugel', ja: '銀のボール' },
+  'ny-ball-glitter-red': { en: 'Red glitter bauble', kk: 'Жылтыр қызыл шар', zh: '红色闪粉彩球', es: 'Bola roja con purpurina', hi: 'लाल चमकीली गेंद', ar: 'كرة حمراء لامعة', pt: 'Bola vermelha com glitter', fr: 'Boule rouge pailletée', de: 'Rote Glitzerkugel', ja: '赤いラメのボール' },
+  'ny-ball-glitter-gold': { en: 'Gold glitter bauble', kk: 'Жылтыр алтын шар', zh: '金色闪粉彩球', es: 'Bola dorada con purpurina', hi: 'सुनहरी चमकीली गेंद', ar: 'كرة ذهبية لامعة', pt: 'Bola dourada com glitter', fr: 'Boule dorée pailletée', de: 'Goldene Glitzerkugel', ja: '金のラメのボール' },
+  'ny-ball-matte-white': { en: 'Matte white bauble', kk: 'Күңгірт ақ шар', zh: '哑光白色彩球', es: 'Bola blanca mate', hi: 'मैट सफ़ेद गेंद', ar: 'كرة بيضاء مطفأة', pt: 'Bola branca fosca', fr: 'Boule blanche mate', de: 'Matte weiße Kugel', ja: 'マットな白いボール' },
   'ny-ball-green': { en: 'Green bauble', kk: 'Жасыл шар', zh: '绿色彩球', es: 'Bola verde', hi: 'हरी गेंद', ar: 'كرة خضراء', pt: 'Bola verde', fr: 'Boule verte', de: 'Grüne Kugel', ja: '緑のボール' },
   'ny-ball-striped': { en: 'Patterned bauble', kk: 'Өрнекті шар', zh: '花纹彩球', es: 'Bola con dibujo', hi: 'नक्काशीदार गेंद', ar: 'كرة مزخرفة', pt: 'Bola decorada', fr: 'Boule décorée', de: 'Gemusterte Kugel', ja: '模様のボール' },
   'ny-ball-snowy': { en: 'Snowy bauble', kk: 'Қарлы шар', zh: '雪花彩球', es: 'Bola nevada', hi: 'बर्फ़ीली गेंद', ar: 'كرة ثلجية', pt: 'Bola nevada', fr: 'Boule enneigée', de: 'Schneekugel-Ornament', ja: '雪のボール' },
@@ -420,8 +475,8 @@ const GROW: Record<string, number> = {
   'ny-ball-gold': 1.6,
   'ny-ball-blue': 1.6,
   'ny-ball-glow': 1.6,
-  'ny-star': 1.5,
-  'ny-crystal-star': 1.5,
+  'ny-star': 1.25,
+  'ny-crystal-star': 1.25,
   'ny-sock': 1.5,
   'ny-candycane': 1.2,
   'ny-gingerman': 1.5,
@@ -431,6 +486,9 @@ const GROW: Record<string, number> = {
   'ny-gift-big': 1.25,
   'ny-ball-silver': 1.6,
   'ny-ball-green': 1.6,
+  'ny-ball-glitter-red': 1.6,
+  'ny-ball-glitter-gold': 1.6,
+  'ny-ball-matte-white': 1.6,
   'ny-ball-striped': 1.6,
   'ny-ball-snowy': 1.6,
   'ny-bell': 1.5,
@@ -467,7 +525,7 @@ export const manifest: ModuleManifest = {
   centrepieceItemId: 'ny-tree',
   limits: { maxItems: 300, radiusM: 20 },
   // Raise when item sizes or shapes change, so stored catalogues pick them up.
-  catalogRevision: 4,
+  catalogRevision: 5,
   catalog,
 };
 
