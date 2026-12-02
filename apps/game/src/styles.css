@@ -469,12 +469,13 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
   text-align: center;
 }
 .hint.bad { background: #ffe1e1; color: var(--red-d); }
+/* Notices sit high, under the guide: the middle of the screen is where you aim. */
 .toast {
   position: absolute;
-  top: 44%;
+  top: calc(118px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100% - 40px);
+  max-width: calc(100% - 132px);
   width: max-content;
   padding: 10px 18px;
   background: var(--ink);
@@ -977,8 +978,12 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
   background: #fff;
   color: var(--ink);
 }
-.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-.chips::-webkit-scrollbar { display: none; }
+.shop-tools .chips { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.shop-tools .chips::-webkit-scrollbar { display: none; }
+.shop-coins { display: none; align-items: center; gap: 4px; padding: 5px 12px; font-weight: 900; background: #fff; border: var(--bw) solid var(--line); border-radius: 999px; }
+.drawer.full .shop-coins { display: inline-flex; }
+/* Folded, the shop and storage tabs open it: no extra arrow. */
+.drawer.collapsed .drawer-fold { display: none; }
 .chip {
   flex: 0 0 auto;
   padding: 7px 12px;

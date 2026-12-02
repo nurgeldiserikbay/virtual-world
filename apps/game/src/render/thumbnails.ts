@@ -12,9 +12,37 @@ import '@babylonjs/core/Shaders/pass.fragment';
 import type { ItemDef } from '@vw/shared';
 import { buildRecipe, makeMaterialFactory } from './recipes';
 
+/** Raise to throw away every cached picture (when the look of items changes). */
+const THUMB_VERSION = 3;
+const CACHE = `thumbs-v${THUMB_VERSION}`;
+
+/** A key that changes whenever the item's look does. */
+function thumbKey(def: ItemDef, size: number): string {
+  const text = JSON.stringify([def.visual, size]);
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return `/__thumbs/${encodeURIComponent(def.id)}-${(h >>> 0).toString(36)}`;
+}
+
+async function openCache(): Promise<Cache | null> {
+  try {
+    if (!('caches' in window)) return null;
+    // Old versions go: they only take space.
+    for (const k of await caches.keys()) if (k.startsWith('thumbs-') && k !== CACHE) void caches.delete(k);
+    return await caches.open(CACHE);
+  } catch {
+    return null;
+  }
+}
+
+/** Lets the page breathe between two pictures, so the menu stays smooth. */
+const breathe = (): Promise<void> =>
+  new Promise((r) => ('requestIdleCallback' in window ? (window as Window & { requestIdleCallback(cb: () => void, o?: { timeout: number }): number }).requestIdleCallback(() => r(), { timeout: 300 }) : setTimeout(r, 16)));
+
 /**
- * Renders a small picture of every catalogue item with the same models and
- * shading as the game, for the shop cards. Runs once, in a hidden scene.
+ * Pictures of catalogue items for the shop cards, drawn with the same models
+ * and shading as the game in a hidden scene. Pictures already drawn on an
+ * earlier visit come from the browser's cache; only new ones are rendered.
  */
 export async function renderThumbnails(
   engine: AbstractEngine,
@@ -22,6 +50,19 @@ export async function renderThumbnails(
   size = 160,
   onEach?: (id: string, url: string) => void,
 ): Promise<Map<string, string>> {
+  const cache = await openCache();
+  const todo: ItemDef[] = [];
+  for (const def of defs) {
+    const hit = await cache?.match(thumbKey(def, size)).catch(() => undefined);
+    if (hit) {
+      const url = URL.createObjectURL(await hit.blob());
+      onEach?.(def.id, url);
+    } else {
+      todo.push(def);
+    }
+  }
+  const out = new Map<string, string>();
+  if (todo.length === 0) return out;
   const scene = new Scene(engine, { virtual: true });
   scene.clearColor = new Color4(0, 0, 0, 0);
   scene.ambientColor = new Color3(0.35, 0.35, 0.42);
@@ -36,9 +77,9 @@ export async function renderThumbnails(
   cam.minZ = 0.01;
   scene.activeCamera = cam;
   const mat = makeMaterialFactory(scene);
-  const out = new Map<string, string>();
 
-  for (const def of defs) {
+  for (const def of todo) {
+    await breathe();
     let mesh;
     try {
       mesh = def.visual.kind === 'glb' ? await (await import('./glb')).loadGlbModel(def, scene) : buildRecipe(def, scene, mat);
@@ -51,9 +92,12 @@ export async function renderThumbnails(
     cam.target.copyFrom(bb.centerWorld);
     cam.radius = (bb.radiusWorld / Math.sin(cam.fov / 2)) * 0.82;
     try {
-      const url = await CreateScreenshotUsingRenderTargetAsync(engine, cam, size, 'image/png', 4, false);
+      const data = await CreateScreenshotUsingRenderTargetAsync(engine, cam, size, 'image/webp', 4, false, undefined, false, false, false, 0.85);
+      const blob = await (await fetch(data)).blob();
+      const url = URL.createObjectURL(blob);
       out.set(def.id, url);
       onEach?.(def.id, url);
+      void cache?.put(thumbKey(def, size), new Response(blob, { headers: { 'content-type': blob.type } })).catch(() => undefined);
     } catch (e) {
       console.warn('thumbnail failed', def.id, e);
     }

@@ -13,15 +13,7 @@ import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
 
-export async function isArSupported(): Promise<boolean> {
-  const xr = (navigator as Navigator & { xr?: { isSessionSupported(mode: string): Promise<boolean> } }).xr;
-  if (!xr) return false;
-  try {
-    return await xr.isSessionSupported('immersive-ar');
-  } catch {
-    return false;
-  }
-}
+export { isArSupported } from './arSupport';
 
 /**
  * Real AR through WebXR (Android Chrome): the floor is found with hit-test,

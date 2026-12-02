@@ -9,6 +9,8 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import {
   catalogLookup,
   itemName,
+  isWrapItem,
+  isWrapSlot,
   quatFromYaw,
   RepoError,
   ropePrice,
@@ -41,7 +43,8 @@ import { Compass, Gps, requestOrientationPermission } from './geo/sensors';
 import type { ModeKind, ViewMode } from './modes/types';
 import { View3D } from './modes/view3d';
 import { CameraGyroMode } from './modes/cameraGyro';
-import { isArSupported, WebXrArMode } from './modes/webxrAr';
+import { isArSupported } from './modes/arSupport';
+import type { WebXrArMode } from './modes/webxrAr';
 import { requestMotionPermission, SlamMode } from './modes/slam';
 import { hintText, iconOf } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
@@ -205,17 +208,17 @@ export class Game {
         this.pops = this.pops.filter((p) => p.t < 1 && !p.mesh.isDisposed());
       }
     });
-    let last = 0;
-    this.engine.runRenderLoop(() => {
-      if (!this.scene.activeCamera) return;
-      const now = performance.now();
-      // A frame budget a little under the cap absorbs the display's timing jitter.
-      if (this.frameCap && now - last < this.frameCap - 4) return;
-      last = now;
-      this.scene.render();
-    });
-    this.engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2));
+    this.startRenderLoop();
+    this.engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, PHONE ? 1.5 : 2));
+    this.frameCap = PHONE ? 1000 / 30 : 0;
+    // Nothing reacts to the pointer just moving: don't pick meshes on every move.
+    this.scene.skipPointerMovePicking = true;
     window.addEventListener('resize', () => this.engine.resize());
+    // A hidden tab draws nothing (browsers slow it down anyway; this stops it).
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.engine.stopRenderLoop();
+      else this.startRenderLoop();
+    });
     this.bindUi();
   }
 
@@ -261,11 +264,22 @@ export class Game {
     }
     this.arSupported = await isArSupported();
     this.renderUi();
-    // Uploaded models are fetched in the background, so placing them is instant.
-    for (const def of this.manifest.catalog) if (def.visual.kind === 'glb' && !def.retired) void this.renderer.ensure(def);
-    // Shop pictures are rendered with the game's own models.
-    // Shop cards get their picture as soon as it is ready, shop order first.
-    void renderThumbnails(this.engine, this.manifest.catalog, 160, (id, url) => {
+    // Shop pictures are rendered with the game's own models (and cached), only
+    // for what the shop shows: one picture per kind of tree, owned items too.
+    const owned = new Set([...Object.keys(this.inventory), ...(this.snapshot?.placements ?? []).map((p) => p.itemDefId)]);
+    const covers = new Set<string>();
+    const wanted = this.manifest.catalog.filter((def) => {
+      if ((def.retired || def.shopHidden) && !owned.has(def.id)) return false;
+      const v = variantOf(def);
+      if (!v) return true;
+      if (covers.has(v.group)) return owned.has(def.id);
+      covers.add(v.group);
+      return true;
+    }).map((def) => {
+      const v = variantOf(def);
+      return v && !owned.has(def.id) ? groupCover(this.manifest.catalog, v.group) : def;
+    });
+    void renderThumbnails(this.engine, [...new Map(wanted.map((d) => [d.id, d])).values()], 160, (id, url) => {
       this.thumbs.set(id, url);
       const img = document.querySelector<HTMLElement>(`#catalog .card[data-def="${id}"] .icon`);
       if (img) {
@@ -319,7 +333,7 @@ export class Game {
   private demoPlacements(): Placement[] {
     if (this.demoCache) return this.demoCache;
     const cat = this.manifest.catalog.filter((d) => d.visual.kind === 'procedural' && !d.retired && !d.shopHidden);
-    const tree = cat.find((d) => (d.hangSlots?.length ?? 0) > 0);
+    const tree = cat.find((d) => d.id === this.manifest.centrepieceItemId) ?? cat.find((d) => (d.hangSlots?.length ?? 0) > 0);
     const out: Placement[] = [];
     const make = (def: ItemDef, pos: { x: number; y: number; z: number }, yaw = 0, parentId: string | null = null, slotIndex: number | null = null): string => {
       const id = `demo-${out.length}`;
@@ -343,12 +357,20 @@ export class Game {
       const treeId = make(tree, { x: 0, y: 0, z: 0 });
       const hang = cat.filter((d) => d.placement === 'hang');
       const star = hang.find((d) => /star/.test(d.id));
-      const balls = hang.filter((d) => d !== star);
+      // Toys go on branches; one spiral of lights goes round the tree.
+      const balls = hang.filter((d) => d !== star && !isWrapItem(d));
+      const spiral = hang.find((d) => isWrapItem(d) && d.components?.light);
       const slots = tree.hangSlots!;
       if (star) make(star, { ...slots[0]! }, 0, treeId, 0);
-      for (let i = 1; i < slots.length && balls.length; i += 2) make(balls[i % balls.length]!, { ...slots[i]! }, 0, treeId, i);
+      for (let i = 1; i < slots.length && balls.length; i += 2) {
+        if (isWrapSlot(slots[i]!)) continue;
+        make(balls[i % balls.length]!, { ...slots[i]! }, 0, treeId, i);
+      }
+      const wrap = slots.findIndex((s) => isWrapSlot(s));
+      if (spiral && wrap >= 0) make(spiral, { ...slots[wrap]! }, 0, treeId, wrap);
     }
-    const floor = cat.filter((d) => d.placement === 'floor' && d !== tree);
+    // Around it: presents and decorations, not more trees or garlands.
+    const floor = cat.filter((d) => d.placement === 'floor' && !d.hangSlots?.length && !d.components?.rope);
     const spots = [
       { x: 1.1, z: -0.9, yaw: 0.4 },
       { x: -1.2, z: -0.7, yaw: -0.3 },
@@ -649,12 +671,27 @@ export class Game {
     // over a camera picture; the 3D world gets up to 2.
     this.glow.isEnabled = !real;
     const dpr = window.devicePixelRatio || 1;
-    this.engine.setHardwareScalingLevel(1 / Math.min(dpr, real ? 1.3 : 2));
-    // Tracking in the page and the gyro camera run at a steady 30 fps.
-    this.frameCap = real && this.mode?.kind !== 'ar' ? 1000 / 30 : 0;
+    this.engine.setHardwareScalingLevel(1 / Math.min(dpr, real ? 1.3 : PHONE ? 1.5 : 2));
+    // Tracking in the page and the gyro camera run at a steady 30 fps; on a
+    // phone the menu scene does too (it only turns slowly) to spare the battery.
+    this.frameCap = (real && this.mode?.kind !== 'ar') || (!real && PHONE) ? 1000 / 30 : 0;
     document.body.classList.toggle('real', real);
     // Over the camera the shop starts folded, so the room stays in view.
     this.drawerOpen = false;
+  }
+
+  private lastFrame = 0;
+
+  private startRenderLoop(): void {
+    this.engine.stopRenderLoop();
+    this.engine.runRenderLoop(() => {
+      if (!this.scene.activeCamera) return;
+      const now = performance.now();
+      // A frame budget a little under the cap absorbs the display's timing jitter.
+      if (this.frameCap && now - this.lastFrame < this.frameCap - 4) return;
+      this.lastFrame = now;
+      this.scene.render();
+    });
   }
 
   /** The best real-world view this device offers, or null (desktop). */
@@ -734,6 +771,8 @@ export class Game {
       } else if (kind === 'camera') {
         this.mode = await CameraGyroMode.create(this.scene, $<HTMLVideoElement>('camera-bg'));
       } else {
+        // WebXR code is only downloaded on phones that offer it.
+        const { WebXrArMode } = await import('./modes/webxrAr');
         const ar = await WebXrArMode.create(this.scene, $('ui'));
         // Ending the session from the system UI takes the player back to the menu.
         ar.onEnded = () => {
@@ -1368,6 +1407,7 @@ export class Game {
 
   /** Coin counters in the menu and the HUD, with a bump and a floating "+/-". */
   private renderCoins(): void {
+    $('shop-coins').textContent = `🪙 ${this.coins}`;
     for (const id of ['menu-coins', 'coins']) {
       const b = $(id).querySelector('b');
       if (b) b.textContent = String(this.coins);
@@ -1437,7 +1477,7 @@ export class Game {
   /** Scanning state changes without other UI events: check it every frame (cheap). */
   private renderGuideTick(): void {
     const m = this.mode;
-    const scanning = (m instanceof WebXrArMode || m instanceof SlamMode) && !m.floorFound();
+    const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam') && !(m as unknown as { floorFound(): boolean }).floorFound();
     if (scanning !== this.wasScanning) {
       this.wasScanning = scanning;
       this.renderGuide();
@@ -1464,7 +1504,7 @@ export class Game {
     const placed = (this.snapshot?.placements ?? []).filter((p) => p.status === 'placed');
     const hasTree = placed.some((p) => (this.def(p.itemDefId)?.hangSlots?.length ?? 0) > 0);
     const decor = placed.filter((p) => this.def(p.itemDefId)?.placement === 'hang').length;
-    const scanning = (m instanceof WebXrArMode || m instanceof SlamMode) && !m.floorFound();
+    const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam') && !(m as unknown as { floorFound(): boolean }).floorFound();
     const real = m.needsAnchor;
     const st = this.controller.placing;
     const selected = this.controller.selectedId;
@@ -1521,7 +1561,9 @@ export class Game {
       ico = '🎄';
       text = t('guide.pickTree');
       step = steps - 1;
-      target = this.manifest.catalog.find((d) => (d.hangSlots?.length ?? 0) > 0)?.id ?? null;
+      const tree = this.manifest.catalog.find((d) => (d.hangSlots?.length ?? 0) > 0 && !d.retired);
+      const v = tree && variantOf(tree);
+      target = (v ? groupCover(this.manifest.catalog, v.group).id : tree?.id) ?? null;
     } else if (own && decor < DECOR_GOAL) {
       ico = '🔴';
       text = t('guide.pickOrnament');
@@ -1601,11 +1643,15 @@ export class Game {
       range.oninput = () => this.ropes.setSlack(slackFromSlider(Number(range.value) / 100));
       const label2 = document.createElement('span');
       label2.textContent = t('rope.loose');
-      const tail = document.createElement('button');
-      tail.className = 'chip';
-      tail.textContent = rs.tail ? t('rope.tailOff') : t('rope.tailOn');
-      tail.onclick = () => this.ropes.toggleTail();
-      row.append(label, range, label2, tail);
+      row.append(label, range, label2);
+      // The hanging end only matters once the garland is pinned somewhere.
+      if (rs.points.length > 0) {
+        const tail = document.createElement('button');
+        tail.className = 'chip';
+        tail.textContent = rs.tail ? t('rope.tailOff') : t('rope.tailOn');
+        tail.onclick = () => this.ropes.toggleTail();
+        row.append(tail);
+      }
       box.append(row);
       return;
     }
@@ -1734,7 +1780,7 @@ export class Game {
         const group = v ? this.manifest.catalog.filter((d) => variantOf(d)?.group === v.group && !d.retired && !d.shopHidden) : [];
         if (v && group.length > 1) {
           const from = Math.min(...group.map((d) => d.price));
-          box.append(card(def, t('shop.from', { price: from }), '', () => this.askVariant(group), this.coins < from, false));
+          box.append(card(groupCover(group, v.group), t('shop.from', { price: from }), '', () => this.askVariant(group), this.coins < from, false));
           continue;
         }
         box.append(card(def, owned > 0 ? t('shop.owned', { n: owned }) : priceLabel(def), owned > 0 ? 'owned' : '', () => void this.startPlacing(def), poor));
@@ -1798,7 +1844,7 @@ export class Game {
   /** Picks the height of a tree (or another item sold in sizes). */
   private askVariant(group: ItemDef[]): void {
     const sorted = [...group].sort((a, b) => (variantOf(a)?.value ?? 0) - (variantOf(b)?.value ?? 0));
-    const first = sorted[0]!;
+    const first = groupCover(sorted, variantOf(sorted[0]!)!.group);
     const item = $('rope-item');
     item.replaceChildren();
     const thumb = this.thumbs.get(first.id);
@@ -1993,3 +2039,12 @@ function displayName(def: ItemDef): string {
   const name = itemName(def, lang());
   return v ? `${name} · ${t('rope.metres', { n: formatSize(v.value) })}` : name;
 }
+
+/** The size shown on a kind's shop card: the one closest to a usual room tree. */
+function groupCover(defs: readonly ItemDef[], group: string): ItemDef {
+  const members = defs.filter((d) => variantOf(d)?.group === group);
+  return members.reduce((best, d) => (Math.abs(variantOf(d)!.value - 1.8) < Math.abs(variantOf(best)!.value - 1.8) ? d : best), members[0]!);
+}
+
+/** A touch screen phone or tablet (not a laptop with a touch screen and a mouse). */
+const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;

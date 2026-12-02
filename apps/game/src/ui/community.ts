@@ -199,6 +199,7 @@ export class CommunityUi {
   // ---------- leaderboard ----------
 
   private async openBoard(): Promise<void> {
+    $('board-title').textContent = t('board.title');
     $('board-panel').hidden = false;
     await this.loadBoard();
   }

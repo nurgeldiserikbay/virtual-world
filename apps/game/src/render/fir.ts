@@ -19,6 +19,16 @@ import { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 
+/**
+ * Foliage detail: weaker phones (little memory, few cores) get fewer sprigs.
+ * The silhouette stays the same; the tree is a little less dense up close.
+ */
+const LITE = (() => {
+  if (typeof navigator === 'undefined') return false;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return (mem !== undefined && mem <= 4) || (navigator.hardwareConcurrency ?? 8) <= 4;
+})();
+
 /** Kinds of tree, in the order of `params.type`. */
 export const FIR_TYPES = ['spruce', 'nordmann', 'blue', 'pine', 'snowy', 'white'] as const;
 export type FirType = (typeof FIR_TYPES)[number];
@@ -271,7 +281,7 @@ export function buildFir(scene: Scene, name: string, o: FirOptions): Mesh {
       wood.tube(base, mid, 0.012 * scale + 0.004, 0.008 * scale + 0.002, 4);
       wood.tube(mid, tip, 0.008 * scale + 0.002, 0.002, 4);
       // Sprigs along the branch: crossed cards, plus side twigs.
-      const steps = Math.max(3, Math.round(len / (0.055 * Math.sqrt(scale))));
+      const steps = Math.max(3, Math.round(len / ((LITE ? 0.075 : 0.055) * Math.sqrt(scale))));
       const cardLen = Math.min(0.26, 0.11 + len * 0.22) * (o.type === 'pine' ? 1.25 : 1);
       for (let si = 0; si < steps; si++) {
         const k = (si + 0.3) / steps;
@@ -281,7 +291,7 @@ export function buildFir(scene: Scene, name: string, o: FirOptions): Mesh {
         // Foliage normals point out of the tree: it lights like a soft volume.
         const normal = outward.scale(0.8).add(up.scale(0.45)).normalize();
         const w = cardLen * 0.4;
-        for (const twist of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
+        for (const twist of LITE ? [0, Math.PI / 2] : [0, Math.PI / 3, (2 * Math.PI) / 3]) {
           const side = Vector3.Cross(along, up).normalize();
           const sideRot = side.scale(Math.cos(twist)).add(up.scale(Math.sin(twist))).scale(w);
           needles.quad(p, along.scale(cardLen), sideRot, normal);
