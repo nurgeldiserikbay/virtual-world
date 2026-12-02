@@ -9,7 +9,8 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "dev:server": "pnpm --filter @vw/server dev"
+    "dev:server": "pnpm --filter @vw/server dev",
+    "dev:admin": "pnpm --filter @vw/admin dev"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

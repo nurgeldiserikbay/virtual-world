@@ -32,6 +32,7 @@
               <button id="btn-logout" class="btn-link" hidden>Выйти</button>
             </div>
           </div>
+          <button id="btn-board" class="btn">🏆 Рейтинг и зал славы</button>
           <button id="btn-reset" class="btn-link">Начать заново</button>
         </div>
       </section>
@@ -83,6 +84,7 @@
         <button id="btn-anchor" class="chip" hidden>📍 Якорь</button>
         <button id="btn-share" class="chip" hidden>🔗</button>
         <button id="btn-photo" class="chip" hidden>📸</button>
+        <button id="btn-rate" class="chip" hidden>⭐</button>
         <span id="presence" class="chip" hidden></span>
         <span class="spacer"></span>
         <span id="coins" class="chip coins">🪙 0</span>
@@ -125,6 +127,35 @@
         </div>
         <p class="muted small">Фото сохраняется или отправляется сразу. 3D-макет — ссылка: друг откроет вашу расстановку и сможет покрутить её, даже без аккаунта.</p>
         <input id="snapshot-link" class="share-link" readonly hidden />
+      </section>
+
+      <section id="rate-panel" class="panel share-panel" hidden data-ui-block>
+        <div class="panel-head">
+          <strong>Оценить пространство</strong>
+          <button id="btn-rate-close" class="chip">✕</button>
+        </div>
+        <p id="rate-summary" class="muted small"></p>
+        <div class="stars" id="stars">
+          <button data-star="1">★</button><button data-star="2">★</button><button data-star="3">★</button><button data-star="4">★</button><button data-star="5">★</button>
+        </div>
+        <p id="rate-status" class="small"></p>
+      </section>
+
+      <section id="board-panel" class="modal" hidden data-ui-block>
+        <div class="modal-card board-card">
+          <div class="panel-head">
+            <strong id="board-title">Рейтинг</strong>
+            <button id="btn-board-close" class="chip">✕</button>
+          </div>
+          <div class="tabs board-tabs">
+            <button data-board="global" class="tab active">Общий</button>
+            <button data-board="nearby" class="tab">Рядом</button>
+            <button data-board="friends" class="tab">Друзья</button>
+            <button data-board="new" class="tab">Новые</button>
+            <button data-board="hall" class="tab">Зал славы</button>
+          </div>
+          <div id="board-list" class="board-list"></div>
+        </div>
       </section>
 
       <footer id="bottom" class="bottom" hidden data-ui-block>

@@ -126,4 +126,75 @@ CREATE TABLE snapshots (
 
 CREATE INDEX snapshots_space_idx ON snapshots (space_id, created_at DESC)
 `,
+  `
+ALTER TABLE users ADD COLUMN is_admin boolean NOT NULL DEFAULT false;
+
+ALTER TABLE users ADD COLUMN last_geo jsonb;
+
+ALTER TABLE spaces ADD COLUMN hidden_by_admin boolean NOT NULL DEFAULT false;
+
+CREATE TABLE seasons (
+  id text PRIMARY KEY,
+  title text NOT NULL,
+  module text NOT NULL,
+  starts_at timestamptz NOT NULL,
+  ends_at timestamptz NOT NULL,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed')),
+  closed_at timestamptz
+);
+
+INSERT INTO seasons (id, title, module, starts_at, ends_at) VALUES ('newyear-2027', 'Новый год 2027', 'newyear', '2026-12-01T00:00:00+05:00', '2027-01-31T23:59:59+05:00');
+
+CREATE TABLE space_visits (
+  space_id text NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (space_id, user_id)
+);
+
+CREATE TABLE ratings (
+  space_id text NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  season_id text NOT NULL REFERENCES seasons(id),
+  score smallint NOT NULL CHECK (score BETWEEN 1 AND 5),
+  source text NOT NULL CHECK (source IN ('onsite', 'remote')),
+  weight real NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (space_id, user_id, season_id)
+);
+
+CREATE INDEX ratings_season_idx ON ratings (season_id, space_id);
+
+CREATE INDEX ratings_user_idx ON ratings (user_id, updated_at);
+
+CREATE TABLE hall_of_fame (
+  season_id text NOT NULL REFERENCES seasons(id),
+  space_id text NOT NULL,
+  owner_id text NOT NULL,
+  owner_name text NOT NULL,
+  title text NOT NULL,
+  rank integer NOT NULL,
+  score real NOT NULL,
+  votes integer NOT NULL,
+  snapshot_id text,
+  hidden boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (season_id, space_id)
+);
+
+CREATE TABLE ad_sessions (
+  ymid text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  network text NOT NULL,
+  zone_id text NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rewarded', 'rejected')),
+  reward integer NOT NULL,
+  estimated_price real,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  rewarded_at timestamptz
+);
+
+CREATE INDEX ad_sessions_user_idx ON ad_sessions (user_id, created_at)
+`,
 ];

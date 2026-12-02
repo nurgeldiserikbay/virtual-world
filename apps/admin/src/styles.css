@@ -1,0 +1,55 @@
+:root {
+  --bg: #0f1724;
+  --panel: #172234;
+  --line: #2a3a54;
+  --text: #eef3fa;
+  --muted: #9fb0c6;
+  --accent: #e8b04a;
+  --red: #ff6b6b;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 11px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: #1c1405; border-color: transparent; font-weight: 600; }
+button.danger { color: var(--red); border-color: rgba(255, 107, 107, 0.5); }
+.muted { color: var(--muted); }
+.error { color: var(--red); }
+
+.login { max-width: 340px; margin: 12vh auto; display: grid; gap: 10px; }
+.login h1 { font-size: 20px; }
+
+nav { display: flex; gap: 6px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; flex-wrap: wrap; }
+nav strong { margin-right: 12px; }
+nav button.active { border-color: var(--accent); color: var(--accent); }
+.spacer { flex: 1; }
+main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+h2 { margin: 6px 0 12px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.card .value { font-size: 26px; font-weight: 700; color: var(--accent); }
+.card .label { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { color: var(--muted); font-weight: 500; }
+.thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+.toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar input { min-width: 260px; }
+.grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; align-items: center; }
+.grid-form label { color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+
+.flash { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 16px; }
+.flash.bad { border-color: var(--red); }

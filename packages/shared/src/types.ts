@@ -70,6 +70,8 @@ export interface ItemDef {
   /** Top surface other items can stand on. */
   surface?: SurfaceDef;
   maxPerSpace?: number;
+  /** Not sold in the shop: only given as a reward (e.g. to season winners). */
+  shopHidden?: boolean;
   /** Render cost used for the per-space budget. */
   weight?: number;
   components?: ItemComponents;

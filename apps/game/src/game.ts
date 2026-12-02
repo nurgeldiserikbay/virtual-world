@@ -23,6 +23,9 @@ import type { LocalRepo } from './data/localRepo';
 import { auth, RemoteRepo } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
 import { capturePhoto, previewDataUrl, shareOrDownload, toBlob } from './ui/photo';
+import { CommunityUi } from './ui/community';
+import { watchRewardedAd } from './ads/monetag';
+import type { ClientConfig } from './data/remoteRepo';
 import { ItemRenderer } from './render/itemRenderer';
 import { Environment } from './render/environment';
 import { makeMaterialFactory } from './render/recipes';
@@ -80,6 +83,8 @@ export class Game {
   private reloadQueued = false;
   /** A frozen 3D snapshot opened by link (read-only). */
   private viewingSnapshot: { id: string; title: string; authorName: string } | null = null;
+  private readonly community: CommunityUi;
+  private config: ClientConfig | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -87,6 +92,19 @@ export class Game {
     private readonly guest: LocalRepo,
   ) {
     this.repo = guest;
+    this.community = new CommunityUi({
+      remote: () => this.remote,
+      foreignSpaceId: () =>
+        this.openSpaceId && !this.viewingSnapshot && this.role !== 'owner' ? (this.snapshot?.space.id ?? null) : null,
+      gps: this.gps,
+      toast: (m) => this.toast(m),
+      login: (note) => this.login(note),
+      openSpace: (id) => this.openSpace(id),
+      openSnapshot: async (id) => {
+        await this.openSnapshot(id);
+        await this.reload();
+      },
+    });
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, alpha: true, xrCompatible: true }, true);
     this.scene = new Scene(this.engine);
     const glow = new GlowLayer('glow', this.scene, { blurKernelSize: 32 });
@@ -131,6 +149,12 @@ export class Game {
     const snapshotId = params.get('snapshot');
     if (invite || sharedSpace || snapshotId) history.replaceState(null, '', location.pathname);
 
+    RemoteRepo.config()
+      .then((c) => {
+        this.config = c;
+        this.renderUi();
+      })
+      .catch(() => undefined);
     const token = auth.storedToken();
     if (token) {
       try {
@@ -194,6 +218,7 @@ export class Game {
     this.unsubscribe = null;
     this.subscribedTo = id;
     this.presence = [];
+    this.community.onSpaceOpened();
     if (!id || !this.repo.subscribe) return;
     this.unsubscribe = this.repo.subscribe(id, (e) => {
       if (e.type === 'presence') {
@@ -260,6 +285,45 @@ export class Game {
       };
     } catch {
       this.toast('3D-макет не найден');
+    }
+  }
+
+  /** Opens a space from the leaderboard or a link. */
+  private async openSpace(id: string): Promise<void> {
+    this.viewingSnapshot = null;
+    this.openSpaceId = id;
+    if (this.repo.kind === 'local') this.repo = RemoteRepo.anonymous();
+    try {
+      await this.reload();
+      this.toast(`Открыто: «${this.snapshot?.space.title ?? ''}»`);
+    } catch (e) {
+      this.handleLoadError(e);
+    }
+  }
+
+  private async watchAd(): Promise<void> {
+    const r = this.remote;
+    if (!r || !this.config || this.busy) return;
+    this.busy = true;
+    this.toast('Загружаем рекламу…');
+    try {
+      const res = await watchRewardedAd(r, this.config);
+      if (res.ok) {
+        this.coins = res.coins;
+        this.renderUi();
+        this.toast(`+${res.reward} 🪙 за просмотр`);
+      } else {
+        this.toast(
+          res.reason === 'daily_limit'
+            ? 'На сегодня реклама закончилась — приходите завтра'
+            : res.reason === 'not_confirmed'
+              ? 'Просмотр не подтвердился — монеты не начислены'
+              : 'Реклама сейчас недоступна',
+        );
+      }
+    } finally {
+      this.busy = false;
+      await this.reload().catch(() => undefined);
     }
   }
 
@@ -828,6 +892,7 @@ export class Game {
     const isOwnerOnline = !!this.remote && this.role === 'owner';
     $('btn-share').hidden = !(inGame && isOwnerOnline && !this.viewingSnapshot);
     $('btn-photo').hidden = !inGame;
+    this.community.showButton(inGame);
     document.querySelector<HTMLButtonElement>('[data-photo=snapshot]')!.hidden = !!this.viewingSnapshot;
     if (!inGame) $('photo-panel').hidden = true;
     if (!isOwnerOnline) $('share-panel').hidden = true;
@@ -940,8 +1005,21 @@ export class Game {
       return;
     }
     if (this.tab === 'shop') {
+      if (this.config?.ads.enabled && this.remote) {
+        const ad = document.createElement('button');
+        ad.className = 'card ad-card';
+        ad.innerHTML = '<div class="icon">🎬</div><div class="name">Смотреть рекламу</div>';
+        const price = document.createElement('div');
+        price.className = 'price';
+        price.textContent = `+${this.config.ads.reward} 🪙`;
+        ad.append(price);
+        ad.onclick = () => void this.watchAd();
+        box.append(ad);
+      }
       for (const def of this.manifest.catalog) {
         const owned = this.inventory[def.id] ?? 0;
+        // Reward-only items show up only when the player has one.
+        if (def.shopHidden && owned === 0) continue;
         const sub = owned > 0 ? `есть ×${owned}` : `🪙 ${def.price}`;
         box.append(card(def, sub, () => this.startPlacing(def), owned === 0 && this.coins < def.price));
       }

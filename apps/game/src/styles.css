@@ -243,3 +243,40 @@ button.chip { cursor: pointer; }
 .share-panel .row .btn { font-size: 13px; padding: 9px 8px; }
 .btn.selected { border-color: var(--accent); color: var(--accent); }
 .share-link { width: 100%; font-size: 13px; }
+
+/* Rating */
+.stars { display: flex; justify-content: center; gap: 6px; }
+.stars button {
+  font-size: 34px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.25);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 4px;
+}
+.stars button.on { color: var(--accent); text-shadow: 0 0 12px rgba(232, 176, 74, 0.6); }
+.stars button:disabled { cursor: default; }
+.board-card { max-width: 440px; max-height: calc(100vh - 32px); grid-template-rows: auto auto 1fr; }
+.board-tabs { flex-wrap: wrap; }
+.board-list { overflow-y: auto; display: grid; gap: 6px; align-content: start; min-height: 120px; }
+.board-row {
+  display: grid;
+  grid-template-columns: 28px 56px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 10px 6px 6px;
+  cursor: pointer;
+}
+.board-row .rank { font-weight: 700; text-align: center; color: var(--accent); }
+.board-row img, .board-row .noimg { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: #1b2a4a; display: grid; place-items: center; font-size: 26px; }
+.board-row .who { font-size: 12px; color: var(--muted); }
+.board-row .score { font-weight: 600; color: var(--accent); white-space: nowrap; }
+.board-row .votes { font-size: 11px; color: var(--muted); text-align: right; }
+.ad-card .icon { font-size: 30px; }

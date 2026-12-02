@@ -31,6 +31,35 @@ export interface SnapshotData {
   hasThumb: boolean;
 }
 
+export interface RatingInfo {
+  season: { id: string; title: string } | null;
+  score: number | null;
+  votes: number;
+  myScore: number | null;
+  canRate: boolean;
+  reason: string | null;
+  remoteAllowed: boolean;
+  hasAnchor?: boolean;
+  minVisitSeconds?: number;
+}
+
+export interface BoardEntry {
+  rank: number;
+  spaceId: string;
+  title: string;
+  ownerId: string;
+  ownerName: string;
+  score: number;
+  votes: number;
+  snapshotId: string | null;
+  seasonId?: string;
+  seasonTitle?: string;
+}
+
+export interface ClientConfig {
+  ads: { enabled: false } | { enabled: true; network: 'monetag'; zoneId: string; sdkSrc: string; reward: number; dailyLimit: number };
+}
+
 const TOKEN_KEY = 'vw:token';
 
 /** API base: same origin in production (`/api`), or VITE_API_URL. */
@@ -200,6 +229,43 @@ export class RemoteRepo implements SpaceRepository {
   /** Snapshots are public by link: no account needed. */
   static async getSnapshot(id: string): Promise<SnapshotData> {
     return request('GET', `/snapshots/${encodeURIComponent(id)}`, null);
+  }
+
+  static async config(): Promise<ClientConfig> {
+    return request('GET', '/config', null);
+  }
+
+  async rating(spaceId: string): Promise<RatingInfo> {
+    return request('GET', `/spaces/${spaceId}/rating`, this.token);
+  }
+
+  async rate(spaceId: string, score: number, geo: { lat: number; lng: number; accuracyM: number } | null): Promise<{ source: 'onsite' | 'remote'; weight: number }> {
+    return request('PUT', `/spaces/${spaceId}/rating`, this.token, { score, geo });
+  }
+
+  async visit(spaceId: string): Promise<void> {
+    await request('POST', `/spaces/${spaceId}/visit`, this.token);
+  }
+
+  async leaderboard(kind: string, geo?: { lat: number; lng: number }): Promise<{ season: { title: string } | null; entries: BoardEntry[] }> {
+    const q = new URLSearchParams({ kind, ...(geo ? { lat: String(geo.lat), lng: String(geo.lng), radiusM: '10000' } : {}) });
+    return request('GET', `/leaderboard?${q}`, this.token);
+  }
+
+  async hall(): Promise<BoardEntry[]> {
+    return (await request<{ entries: BoardEntry[] }>('GET', '/hall', this.token)).entries;
+  }
+
+  async setHallHidden(seasonId: string, spaceId: string, hidden: boolean): Promise<void> {
+    await request('PATCH', `/hall/${seasonId}/${spaceId}`, this.token, { hidden });
+  }
+
+  async startAd(): Promise<{ ymid: string; zoneId: string; reward: number; left: number }> {
+    return request('POST', '/ads/session', this.token);
+  }
+
+  async adStatus(ymid: string): Promise<{ status: string; reward: number; coins: number }> {
+    return request('GET', `/ads/session/${ymid}`, this.token);
   }
 
   async importGuest(draft: unknown): Promise<{ spaceId: string; imported: number; skipped: number }> {

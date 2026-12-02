@@ -5,7 +5,13 @@ import { z } from 'zod';
 import { catalogLookup, type ModuleManifest, type Role } from '@vw/shared';
 import type { Db } from './db.js';
 import { ApiError } from './errors.js';
-import { bearer, checkCredentials, createSession, createUser, deleteSession, userByToken, type AuthUser } from './auth.js';
+import { bearer, checkCredentials, createSession, createUser, deleteSession, syncAdmin, userByToken, type AuthUser } from './auth.js';
+import { adsConfigFromEnv, type AdsConfig } from './ads.js';
+import { ratingRoutes } from './routes/ratings.js';
+import { adRoutes } from './routes/ads.js';
+import { adminRoutes } from './routes/admin.js';
+import { parse } from './validation.js';
+import { touchVisit } from './ratings.js';
 import { SIGNUP_BONUS, SPACE_SLOT_PRICE, addEntitlement, balanceOf, changeBalance, entitlement, inventoryOf, FREE_SPACES } from './economy.js';
 import {
   acceptInvite,
@@ -72,17 +78,15 @@ const wsClientMsg = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ping') }),
 ]);
 
-function parse<T>(schema: z.ZodType<T>, data: unknown): T {
-  const r = schema.safeParse(data);
-  if (!r.success) throw new ApiError('bad_request', { issues: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
-  return r.data;
-}
 
 export interface AppOptions {
   db: Db;
   modules: ModuleManifest[];
   logger?: boolean;
   corsOrigin?: string | string[] | boolean;
+  /** Accounts that become admins on login/registration. */
+  adminEmails?: string[];
+  ads?: AdsConfig;
 }
 
 export interface App {
@@ -94,6 +98,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const { db } = opts;
   const ctx: Ctx = { modules: opts.modules, defs: catalogLookup(opts.modules) };
   const hub = new RealtimeHub();
+  const adminEmails = new Set((opts.adminEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean));
+  const ads = opts.ads ?? adsConfigFromEnv({});
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1_000_000 });
 
   await app.register(cors, { origin: opts.corsOrigin ?? true });
@@ -129,7 +135,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.post('/api/auth/register', async (req) => {
     const body = parse(registerBody, req.body);
     return db.tx(async (q) => {
-      const user = await createUser(q, body.email, body.password, body.displayName);
+      const user = await syncAdmin(q, await createUser(q, body.email, body.password, body.displayName), adminEmails);
       await changeBalance(q, user.id, SIGNUP_BONUS, 'signup_bonus', user.id);
       return { token: await createSession(q, user.id), user };
     });
@@ -137,7 +143,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   app.post('/api/auth/login', async (req) => {
     const body = parse(loginBody, req.body);
-    const user = await checkCredentials(db, body.email, body.password);
+    const user = await syncAdmin(db, await checkCredentials(db, body.email, body.password), adminEmails);
     return { token: await createSession(db, user.id), user };
   });
 
@@ -206,6 +212,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const user = await currentUser(req);
     const space = await getSpace(db, req.params.id);
     const role = await requireRole(db, space, user?.id ?? null, ['owner', 'editor', 'contributor', 'viewer']);
+    // Opening someone else's space starts the visit needed before rating it.
+    if (user && role !== 'owner') await touchVisit(db, space.id, user.id);
     return { space, placements: await getPlacements(db, space.id), role };
   });
 
@@ -297,6 +305,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const user = await requireUser(req);
     return db.tx((q) => acceptInvite(q, req.params.token, user.id));
   });
+
+  const deps = { db, currentUser, requireUser, defaultModule: opts.modules[0]!.id };
+  ratingRoutes(app, deps);
+  adRoutes(app, { ...deps, ads });
+  adminRoutes(app, deps);
 
   // ---------- snapshots ----------
 

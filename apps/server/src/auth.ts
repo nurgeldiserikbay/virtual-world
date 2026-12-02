@@ -11,6 +11,7 @@ export interface AuthUser {
   id: string;
   email: string;
   displayName: string;
+  isAdmin: boolean;
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -45,13 +46,13 @@ export async function deleteSession(q: Queryable, token: string): Promise<void> 
 
 export async function userByToken(q: Queryable, token: string | undefined): Promise<AuthUser | null> {
   if (!token) return null;
-  const { rows } = await q.query<{ id: string; email: string; display_name: string }>(
-    `SELECT u.id, u.email, u.display_name FROM sessions s JOIN users u ON u.id = s.user_id
+  const { rows } = await q.query<{ id: string; email: string; display_name: string; is_admin: boolean }>(
+    `SELECT u.id, u.email, u.display_name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash(token)],
   );
   const r = rows[0];
-  return r ? { id: r.id, email: r.email, displayName: r.display_name } : null;
+  return r ? { id: r.id, email: r.email, displayName: r.display_name, isAdmin: r.is_admin } : null;
 }
 
 export function bearer(header: string | undefined): string | undefined {
@@ -70,15 +71,22 @@ export async function createUser(q: Queryable, email: string, password: string, 
     await hashPassword(password),
     displayName.trim(),
   ]);
-  return { id, email: normalized, displayName: displayName.trim() };
+  return { id, email: normalized, displayName: displayName.trim(), isAdmin: false };
 }
 
 export async function checkCredentials(q: Queryable, email: string, password: string): Promise<AuthUser> {
-  const { rows } = await q.query<{ id: string; email: string; display_name: string; password_hash: string }>(
-    'SELECT id, email, display_name, password_hash FROM users WHERE email = $1',
+  const { rows } = await q.query<{ id: string; email: string; display_name: string; password_hash: string; is_admin: boolean }>(
+    'SELECT id, email, display_name, password_hash, is_admin FROM users WHERE email = $1',
     [email.trim().toLowerCase()],
   );
   const r = rows[0];
   if (!r || !(await verifyPassword(password, r.password_hash))) throw new ApiError('invalid_credentials');
-  return { id: r.id, email: r.email, displayName: r.display_name };
+  return { id: r.id, email: r.email, displayName: r.display_name, isAdmin: r.is_admin };
+}
+
+/** Grants the admin flag to accounts listed in ADMIN_EMAILS. */
+export async function syncAdmin(q: Queryable, user: AuthUser, adminEmails: ReadonlySet<string>): Promise<AuthUser> {
+  if (user.isAdmin || !adminEmails.has(user.email)) return user;
+  await q.query('UPDATE users SET is_admin = true WHERE id = $1', [user.id]);
+  return { ...user, isAdmin: true };
 }
