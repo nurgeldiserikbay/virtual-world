@@ -10,8 +10,19 @@ import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import '@babylonjs/core/Meshes/instancedMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { yawFromQuat, type DefLookup, type ItemDef, type Placement } from '@vw/shared';
+import {
+  ropeProblem,
+  ropeSpec,
+  worldShape,
+  worldTransform,
+  yawFromQuat,
+  type DefLookup,
+  type ItemDef,
+  type Placement,
+  type RopeState,
+} from '@vw/shared';
 import { buildRecipe, makeMaterialFactory } from './recipes';
+import { RopeView, type RopeCollider } from './rope';
 
 export interface PickInfo {
   placementId: string;
@@ -37,6 +48,11 @@ export class ItemRenderer {
   private readonly blobShadows = new Set<AbstractMesh>();
   private blobsVisible = true;
   private realWorld = false;
+  /** Hung garlands: their view and the state it was built from. */
+  private readonly ropes = new Map<string, { view: RopeView; key: string }>();
+  /** A garland being re-hung is hidden while its new points are chosen. */
+  private hiddenRope: string | null = null;
+  private colliderKey = '';
   /** Called for every new item instance (used to add shadow casters). */
   onInstance: ((mesh: AbstractMesh) => void) | null = null;
 
@@ -64,6 +80,8 @@ export class ItemRenderer {
         const k = 0.55 + 0.45 * Math.sin(t * b.speed);
         b.mat.emissiveColor.copyFromFloats(b.base.r * k, b.base.g * k, b.base.b * k);
       }
+      const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+      for (const r of this.ropes.values()) r.view.update(dt);
     });
   }
 
@@ -148,6 +166,7 @@ export class ItemRenderer {
     this.lastPlacements = placements;
     const placed = placements.filter((p) => p.status === 'placed');
     const alive = new Set(placed.map((p) => p.id));
+    this.syncRopes(placed);
     for (const [id, node] of this.nodes) {
       if (!alive.has(id)) {
         node.dispose(false, false);
@@ -168,6 +187,17 @@ export class ItemRenderer {
     for (const p of [...placed].sort((a, b) => depth(a) - depth(b))) {
       const def = this.defs(p.itemDefId);
       if (!def) continue;
+      if (ropeSpec(def)) {
+        // Drawn by its RopeView; the node only marks it for selection.
+        let node = this.nodes.get(p.id);
+        if (!node) {
+          node = new TransformNode(`node-${p.id}`, this.scene);
+          this.nodes.set(p.id, node);
+        }
+        node.parent = this.root;
+        node.position.set(p.pos.x, 0, p.pos.z);
+        continue;
+      }
       if (!this.isReady(def)) {
         // Draw it once the model has arrived (children wait for their parent).
         void this.ensure(def).then(() => this.sync(this.lastPlacements));
@@ -265,6 +295,65 @@ export class ItemRenderer {
     this.selectionRing.setEnabled(true);
   }
 
+  /** What garlands rest on: trees by their tiers, other items by their colliders. */
+  colliders(placements: readonly Placement[] = this.lastPlacements): RopeCollider[] {
+    const placed = placements.filter((p) => p.status === 'placed');
+    const byId = new Map(placed.map((p) => [p.id, p] as const));
+    const out: RopeCollider[] = [];
+    for (const p of placed) {
+      const def = this.defs(p.itemDefId);
+      if (!def || def.placement === 'hang' || ropeSpec(def)) continue;
+      const t = worldTransform(p, byId, this.defs);
+      if (!t) continue;
+      if (def.visual.kind === 'procedural' && def.visual.recipe === 'tree') out.push({ kind: 'tree', cx: t.pos.x, cz: t.pos.z, y0: t.pos.y });
+      else out.push(worldShape(def, t));
+    }
+    return out;
+  }
+
+  /** Hides a garland (while it is being re-hung), or shows them all again. */
+  hideRope(id: string | null): void {
+    this.hiddenRope = id;
+    for (const [rid, r] of this.ropes) r.view.setVisible(rid !== id);
+  }
+
+  private syncRopes(placed: Placement[]): void {
+    const colliders = this.colliders(placed);
+    const ckey = JSON.stringify(colliders);
+    const collidersChanged = ckey !== this.colliderKey;
+    this.colliderKey = ckey;
+    const alive = new Set<string>();
+    for (const p of placed) {
+      const def = this.defs(p.itemDefId);
+      const spec = ropeSpec(def);
+      if (!def || !spec || ropeProblem(def, p.state ?? null, 1e6)) continue;
+      alive.add(p.id);
+      const s = p.state as unknown as RopeState;
+      const key = JSON.stringify(s);
+      let r = this.ropes.get(p.id);
+      if (!r) {
+        const blink = def.components?.light?.blink ?? 'none';
+        r = { view: new RopeView(this.scene, this.root, spec, colliders, p.id, blink), key: '' };
+        this.ropes.set(p.id, r);
+      }
+      if (r.key !== key) {
+        r.key = key;
+        r.view.setLayout(ropeLayout(s));
+      }
+      if (collidersChanged) {
+        r.view.sim.colliders = colliders;
+        r.view.sim.wake();
+      }
+      r.view.setVisible(p.id !== this.hiddenRope);
+    }
+    for (const [id, r] of this.ropes) {
+      if (!alive.has(id)) {
+        r.view.dispose();
+        this.ropes.delete(id);
+      }
+    }
+  }
+
   /** Placement id of a picked mesh, if it is an item. */
   static placementIdOf(mesh: AbstractMesh | null | undefined): string | null {
     const info = mesh?.metadata as PickInfo | undefined;
@@ -287,4 +376,15 @@ function ghostMaterial(scene: Scene, hex: string): StandardMaterial {
   m.specularColor = Color3.Black();
   m.backFaceCulling = false;
   return m;
+}
+
+/** Points, sag and the hanging end of a stored garland. */
+export function ropeLayout(s: RopeState): { points: RopeState['points']; slack: number[]; tail: number } {
+  let used = 0;
+  for (let i = 1; i < s.points.length; i++) {
+    const a = s.points[i - 1]!;
+    const b = s.points[i]!;
+    used += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * (1 + (s.slack[i - 1] ?? 0));
+  }
+  return { points: s.points, slack: s.slack, tail: s.tail === false ? 0 : Math.max(0, s.length - used) };
 }

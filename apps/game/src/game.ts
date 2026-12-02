@@ -11,6 +11,8 @@ import {
   itemName,
   quatFromYaw,
   RepoError,
+  ropePrice,
+  ropeSpec,
   type DefLookup,
   type ItemDef,
   type ModuleManifest,
@@ -33,6 +35,7 @@ import { makeMaterialFactory, setOutlineStyle } from './render/recipes';
 import { ToonPlugin } from './render/toon';
 import { renderThumbnails } from './render/thumbnails';
 import { PlacementController } from './interaction/placementController';
+import { RopePlacer, sliderFromSlack, slackFromSlider } from './interaction/ropePlacer';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
 import { Compass, Gps, requestOrientationPermission } from './geo/sensors';
 import type { ModeKind, ViewMode } from './modes/types';
@@ -69,6 +72,7 @@ export class Game {
   private readonly root: TransformNode;
   private readonly renderer: ItemRenderer;
   private readonly controller: PlacementController;
+  private readonly ropes: RopePlacer;
   private readonly defs: DefLookup;
   private readonly environment: Environment;
   private thumbs = new Map<string, string>();
@@ -102,7 +106,11 @@ export class Game {
   /** Minimum ms between frames (0 = every display frame). */
   private frameCap = 0;
   /** The shop's item row is shown (it folds away over the camera). */
-  private drawerOpen = true;
+  private drawerOpen = false;
+  /** Shop filters. */
+  private shopCat = 'all';
+  private shopPrice: 'any' | 'low' | 'mid' | 'high' = 'any';
+  private shopQuery = '';
   /** Session point the space's centre is put on when the player is near it. */
   private originAhead: { x: number; z: number } | null = null;
   /** The player put the space where they aimed: GPS no longer moves it this session. */
@@ -153,6 +161,15 @@ export class Game {
       mode: () => this.mode,
     });
     this.controller.onChange = () => this.renderUi();
+    this.ropes = new RopePlacer({
+      scene: this.scene,
+      root: this.root,
+      renderer: this.renderer,
+      defs: this.defs,
+      mode: () => this.mode,
+      placements: () => this.snapshot?.placements ?? [],
+    });
+    this.ropes.onChange = () => this.renderUi();
     this.controller.onSnap = () => haptic(6);
 
     this.menuCam = new ArcRotateCamera('menu-cam', -Math.PI / 2.3, 1.2, 9.5, new Vector3(0, 1.0, 0), this.scene);
@@ -169,6 +186,7 @@ export class Game {
       if (this.mode?.kind === 'ar') this.root.position.y = this.mode.floorY();
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
+      if (this.ropes.state) this.ropes.update(Math.min(dt, 0.1));
       this.renderGuideTick();
       if (DEBUG) this.renderDebug();
       if (this.pops.length) {
@@ -622,7 +640,7 @@ export class Game {
     this.frameCap = real && this.mode?.kind !== 'ar' ? 1000 / 30 : 0;
     document.body.classList.toggle('real', real);
     // Over the camera the shop starts folded, so the room stays in view.
-    this.drawerOpen = !real;
+    this.drawerOpen = false;
   }
 
   /** The best real-world view this device offers, or null (desktop). */
@@ -749,6 +767,7 @@ export class Game {
   }
 
   private async exit(): Promise<void> {
+    this.ropes.cancel();
     this.controller.cancel();
     this.controller.select(null);
     this.rememberSlamPlacement();
@@ -962,6 +981,10 @@ export class Game {
   // ---------- actions ----------
 
   private async handleTap(): Promise<void> {
+    if (this.ropes.state) {
+      this.attachRope();
+      return;
+    }
     if (this.controller.placing) {
       await this.confirmPlacing();
       return;
@@ -992,8 +1015,17 @@ export class Game {
       return;
     }
     sfx.play('tap');
-    // While placing over the camera, the shop gets out of the way.
-    if (this.mode?.needsAnchor) this.drawerOpen = false;
+    // The shop covers the screen: close it so the player sees where the item goes.
+    this.drawerOpen = false;
+    const spec = ropeSpec(def);
+    if (spec) {
+      this.controller.cancel();
+      const had = (moving?.state as { length?: number } | undefined)?.length;
+      if (moving && had) this.startRope(def, had, moving);
+      else this.askRopeLength(def);
+      return;
+    }
+    this.ropes.cancel();
     this.controller.start(def, moving);
   }
 
@@ -1091,6 +1123,10 @@ export class Game {
       void this.exit();
     };
     $('btn-camera-retry').onclick = () => void this.play();
+    $<HTMLInputElement>('shop-search').oninput = (e) => {
+      this.shopQuery = (e.target as HTMLInputElement).value.trim().toLowerCase();
+      this.renderCatalog((this.snapshot?.placements ?? []).filter((p) => p.status === 'stored'));
+    };
     $('drawer-fold').onclick = () => {
       this.drawerOpen = !this.drawerOpen;
       sfx.play('tap');
@@ -1122,6 +1158,7 @@ export class Game {
       $('lang-panel').hidden = false;
     };
     $('btn-lang-close').onclick = () => ($('lang-panel').hidden = true);
+    $('btn-rope-close').onclick = () => ($('rope-panel').hidden = true);
     $('btn-logout').onclick = () => {
       $('profile-panel').hidden = true;
       void this.logout();
@@ -1299,7 +1336,9 @@ export class Game {
     this.renderCoins();
     document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
     $('bottom').classList.toggle('collapsed', !this.drawerOpen);
-    $('drawer-fold').textContent = this.drawerOpen ? '▾' : '▴';
+    $('bottom').classList.toggle('full', this.drawerOpen);
+    $('drawer-fold').textContent = this.drawerOpen ? '✕' : '▴';
+    $('shop-tools').hidden = !(this.drawerOpen && this.tab === 'shop' && this.canPlace);
     const stored = (this.snapshot?.placements ?? []).filter((p) => p.status === 'stored');
     $('storage-count').textContent = stored.length ? String(stored.length) : '';
     this.renderActions();
@@ -1431,10 +1470,22 @@ export class Game {
     let target: string | null = null;
     const steps = real ? 3 : 2;
     let step = 0;
+    const rs = this.ropes.state;
     if (scanning) {
       ico = '📱';
       text = t('scan.floor');
       step = 1;
+    } else if (rs) {
+      ico = rs.spec.kind === 'lights' ? '💡' : '✨';
+      const left = Math.max(0, rs.left).toFixed(1);
+      if (rs.aim && !rs.valid && rs.left < 0) {
+        text = t('rope.tooFar');
+        tone = 'bad';
+      } else {
+        text = rs.points.length === 0 ? t('rope.first') : t('rope.next');
+        tone = rs.valid ? 'good' : '';
+      }
+      sub = rs.points.length === 0 ? t('rope.left', { left: rs.length }) : rs.tail && rs.points.length >= 2 ? t('rope.tail', { left }) : t('rope.left', { left });
     } else if (st) {
       const hang = st.def.placement === 'hang';
       if (st.valid) {
@@ -1516,6 +1567,34 @@ export class Game {
       b.onclick = fn;
       box.append(b);
     };
+    box.classList.toggle('rope', !!this.ropes.state);
+    const rs = this.ropes.state;
+    if (rs) {
+      add('✕', 'round x', () => this.ropes.cancel(), false, t('act.cancel'));
+      add('↩︎', 'round', () => this.ropes.undo(), rs.points.length === 0, t('rope.undo'));
+      add(t('rope.attach'), 'btn-blue btn-main', () => this.attachRope(), !rs.valid);
+      if (rs.points.length >= 2) add(t('rope.done'), 'btn-green', () => void this.finishRope());
+      const row = document.createElement('div');
+      row.className = 'rope-row';
+      const label = document.createElement('span');
+      label.textContent = t('rope.tight');
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = '0';
+      range.max = '100';
+      range.value = String(Math.round(sliderFromSlack(rs.next) * 100));
+      range.setAttribute('aria-label', t('rope.slack'));
+      range.oninput = () => this.ropes.setSlack(slackFromSlider(Number(range.value) / 100));
+      const label2 = document.createElement('span');
+      label2.textContent = t('rope.loose');
+      const tail = document.createElement('button');
+      tail.className = 'chip';
+      tail.textContent = rs.tail ? t('rope.tailOff') : t('rope.tailOn');
+      tail.onclick = () => this.ropes.toggleTail();
+      row.append(label, range, label2, tail);
+      box.append(row);
+      return;
+    }
     const st = this.controller.placing;
     if (st) {
       const rotatable = st.def.placement !== 'hang';
@@ -1550,7 +1629,7 @@ export class Game {
     if (selected) {
       const def = this.def(selected.itemDefId);
       add('✕', 'round x', () => this.controller.select(null), false, t('common.close'));
-      add(def?.placement === 'hang' ? t('act.rehang') : t('act.move'), 'btn-blue', () => this.moveSelected());
+      add(def?.placement === 'hang' || ropeSpec(def) ? t('act.rehang') : t('act.move'), 'btn-blue', () => this.moveSelected());
       add(t('act.store'), 'btn-gold', () => void this.storeSelected());
     }
   }
@@ -1614,13 +1693,26 @@ export class Game {
         ad.onclick = () => void this.watchAd();
         box.append(ad);
       }
+      this.renderShopFilters();
+      const l = lang();
+      let shown = 0;
       for (const def of this.manifest.catalog) {
         const owned = this.inventory[def.id] ?? 0;
         // Reward-only and retired items show up only when the player has one.
         if ((def.shopHidden || def.retired) && owned === 0) continue;
+        if (this.drawerOpen) {
+          if (this.shopCat !== 'all' && shopGroup(def) !== this.shopCat) continue;
+          const price = shopPrice(def);
+          if (this.shopPrice === 'low' && price > 25) continue;
+          if (this.shopPrice === 'mid' && (price <= 25 || price > 100)) continue;
+          if (this.shopPrice === 'high' && price <= 100) continue;
+          if (this.shopQuery && !`${itemName(def, l)} ${def.name}`.toLowerCase().includes(this.shopQuery)) continue;
+        }
+        shown++;
         const poor = owned === 0 && this.coins < def.price;
-        box.append(card(def, owned > 0 ? t('shop.owned', { n: owned }) : `🪙 ${def.price}`, owned > 0 ? 'owned' : '', () => void this.startPlacing(def), poor));
+        box.append(card(def, owned > 0 ? t('shop.owned', { n: owned }) : priceLabel(def), owned > 0 ? 'owned' : '', () => void this.startPlacing(def), poor));
       }
+      if (shown === 0) empty(t('shop.nothing'));
       return;
     }
     const mine = stored.filter((x) => this.canChange(x));
@@ -1634,6 +1726,120 @@ export class Game {
       const def = this.def(defId);
       if (def) box.append(card(def, `×${items.length}`, 'owned', () => void this.startPlacing(def, items[0]!), false));
     }
+  }
+
+  // ---------- garlands by the metre ----------
+
+  /** Asks which length to buy, then starts hanging. */
+  private askRopeLength(def: ItemDef): void {
+    const spec = ropeSpec(def)!;
+    const item = $('rope-item');
+    item.replaceChildren();
+    const thumb = this.thumbs.get(def.id);
+    if (thumb) {
+      const img = document.createElement('img');
+      img.src = thumb;
+      img.alt = '';
+      item.append(img);
+    }
+    const name = document.createElement('b');
+    name.textContent = itemName(def, lang());
+    item.append(name);
+    const box = $('rope-lengths');
+    box.replaceChildren(
+      ...spec.lengths.map((len) => {
+        const price = ropePrice(def, len);
+        const b = document.createElement('button');
+        b.className = 'rope-len';
+        b.disabled = this.coins < price && (this.inventory[def.id] ?? 0) === 0;
+        b.innerHTML = '<b></b><span></span>';
+        b.querySelector('b')!.textContent = t('rope.metres', { n: len });
+        b.querySelector('span')!.textContent = `🪙 ${price}`;
+        b.onclick = () => {
+          $('rope-panel').hidden = true;
+          this.startRope(def, len, null);
+        };
+        return b;
+      }),
+    );
+    $('rope-panel').hidden = false;
+    this.renderUi();
+  }
+
+  private startRope(def: ItemDef, length: number, moving: Placement | null): void {
+    this.controller.select(null);
+    this.ropes.start(def, ropeSpec(def)!, length, moving);
+    this.renderUi();
+  }
+
+  private attachRope(): void {
+    if (this.ropes.attach()) {
+      sfx.play('pop');
+      haptic(12);
+    } else {
+      this.nudgeGuide();
+    }
+  }
+
+  private async finishRope(): Promise<void> {
+    const rs = this.ropes.state;
+    const state = this.ropes.result();
+    if (!rs || !state || !this.snapshot || this.busy) return;
+    this.busy = true;
+    const p0 = state.points[0]!;
+    const where = { pos: { x: p0.x, y: 0, z: p0.z }, rot: quatFromYaw(0), parentId: null, slotIndex: null };
+    try {
+      if (rs.moving) {
+        await this.repo.move(this.snapshot.space.id, rs.moving.id, { ...where, state: state as unknown as Record<string, unknown> }, rs.moving.version);
+      } else {
+        await this.repo.place(
+          this.snapshot.space.id,
+          { itemDefId: rs.def.id, ...where, scale: 1, status: 'placed', placedBy: this.repo.userId, state: state as unknown as Record<string, unknown> },
+          ropePrice(rs.def, rs.length),
+        );
+      }
+      this.ropes.cancel();
+      sfx.play('reward');
+      haptic(18);
+      await this.reload();
+      if (this.mode?.needsAnchor && this.snapshot && !this.snapshot.space.anchor && this.canSetAnchor && this.gps.supported) {
+        void this.setAnchorHere(true);
+      }
+    } catch (e) {
+      await this.onWriteError(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Category and price chips of the full-screen shop. */
+  private renderShopFilters(): void {
+    const present = new Set(this.manifest.catalog.filter((d) => !d.shopHidden && !d.retired).map(shopGroup));
+    const cats = ['all', ...SHOP_GROUPS.filter((g) => present.has(g))];
+    const chips = (boxId: string, items: { key: string; label: string; on: boolean; pick: () => void }[]): void => {
+      const box = $(boxId);
+      box.replaceChildren(
+        ...items.map((it) => {
+          const b = document.createElement('button');
+          b.className = `chip${it.on ? ' on' : ''}`;
+          b.textContent = it.label;
+          b.onclick = () => {
+            sfx.play('tap');
+            it.pick();
+            this.renderCatalog((this.snapshot?.placements ?? []).filter((p) => p.status === 'stored'));
+          };
+          return b;
+        }),
+      );
+    };
+    chips(
+      'shop-cats',
+      cats.map((c) => ({ key: c, label: t(`cat.${c}` as Key), on: this.shopCat === c, pick: () => (this.shopCat = c) })),
+    );
+    chips(
+      'shop-prices',
+      (['any', 'low', 'mid', 'high'] as const).map((p) => ({ key: p, label: t(`shop.price.${p}`), on: this.shopPrice === p, pick: () => (this.shopPrice = p) })),
+    );
   }
 
   private toast(msg: string, sound?: 'error' | 'reward'): void {
@@ -1676,4 +1882,29 @@ function flash(): void {
   f.className = 'flash';
   document.body.append(f);
   window.setTimeout(() => f.remove(), 450);
+}
+
+/** Shop categories, in the order the chips show them. */
+const SHOP_GROUPS = ['trees', 'ornaments', 'garlands', 'tinsel', 'gifts', 'decor', 'furniture', 'other'] as const;
+
+/** The shop category of an item: garlands and tinsel get their own, whatever is stored. */
+function shopGroup(def: ItemDef): string {
+  const rope = def.components?.rope as { kind?: string } | undefined;
+  if (rope) return rope.kind === 'lights' ? 'garlands' : 'tinsel';
+  const recipe = def.visual.kind === 'procedural' ? def.visual.recipe : '';
+  if (recipe === 'garland' || recipe === 'spiral') return 'garlands';
+  if (recipe === 'tinsel' || recipe === 'mishura' || recipe === 'spiralMishura') return 'tinsel';
+  return (SHOP_GROUPS as readonly string[]).includes(def.category) ? def.category : 'other';
+}
+
+/** Lowest price of an item (garlands sold by the metre start at their shortest length). */
+function shopPrice(def: ItemDef): number {
+  const rope = def.components?.rope as { lengths?: number[]; pricePerM?: number } | undefined;
+  if (rope?.lengths?.length && rope.pricePerM) return Math.ceil(rope.pricePerM * Math.min(...rope.lengths));
+  return def.price;
+}
+
+function priceLabel(def: ItemDef): string {
+  const rope = def.components?.rope as { pricePerM?: number } | undefined;
+  return rope?.pricePerM ? t('shop.perMetre', { price: rope.pricePerM }) : `🪙 ${def.price}`;
 }

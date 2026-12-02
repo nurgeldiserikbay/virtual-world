@@ -1,5 +1,8 @@
 import type { Anchor, Placement, Role, Space } from './types.js';
 
+/** A move: where the item goes; garlands also send their new points. */
+export type MovePatch = Pick<Placement, 'pos' | 'rot' | 'parentId' | 'slotIndex'> & { state?: Record<string, unknown> };
+
 export interface Wallet {
   coins: number;
 }
@@ -33,7 +36,7 @@ export interface SpaceRepository {
   /** Places a new item. Buys it first when the inventory has none. */
   place(spaceId: string, placement: Omit<Placement, 'id' | 'version' | 'updatedAt' | 'spaceId'>, price: number): Promise<Placement>;
   /** Moves an existing item. Fails when `version` is stale. */
-  move(spaceId: string, id: string, patch: Pick<Placement, 'pos' | 'rot' | 'parentId' | 'slotIndex'>, version: number): Promise<Placement>;
+  move(spaceId: string, id: string, patch: MovePatch, version: number): Promise<Placement>;
   /** Detaches an item (and everything on it) into the space storage. */
   store(spaceId: string, id: string): Promise<void>;
   wallet(): Promise<Wallet>;

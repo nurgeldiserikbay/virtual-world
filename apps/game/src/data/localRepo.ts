@@ -8,6 +8,7 @@ import {
   type SpaceRepository,
   type SpaceSnapshot,
   type Wallet,
+  type MovePatch,
 } from '@vw/shared';
 
 /** Starting coins for a guest (and the cap carried over on sign-up). */
@@ -117,7 +118,7 @@ export class LocalRepo implements SpaceRepository {
   async move(
     _spaceId: string,
     id: string,
-    patch: Pick<Placement, 'pos' | 'rot' | 'parentId' | 'slotIndex'>,
+    patch: MovePatch,
     version: number,
   ): Promise<Placement> {
     const s = this.require();
@@ -174,14 +175,14 @@ export class LocalRepo implements SpaceRepository {
   }
 
   /** The draft in the form the server's import endpoint expects. */
-  draft(): { module: string; anchor: Anchor | null; placements: Pick<Placement, 'id' | 'itemDefId' | 'parentId' | 'slotIndex' | 'pos' | 'rot' | 'status'>[] } | null {
+  draft(): { module: string; anchor: Anchor | null; placements: Pick<Placement, 'id' | 'itemDefId' | 'parentId' | 'slotIndex' | 'pos' | 'rot' | 'status' | 'state'>[] } | null {
     const raw = this.storage.getItem(this.key);
     if (!raw) return null;
     const s = JSON.parse(raw) as GuestState;
     return {
       module: s.space.module,
       anchor: s.space.anchor,
-      placements: s.placements.map(({ id, itemDefId, parentId, slotIndex, pos, rot, status }) => ({ id, itemDefId, parentId, slotIndex, pos, rot, status })),
+      placements: s.placements.map(({ id, itemDefId, parentId, slotIndex, pos, rot, status, state }) => ({ id, itemDefId, parentId, slotIndex, pos, rot, status, ...(state ? { state } : {}) })),
     };
   }
 

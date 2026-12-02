@@ -9,6 +9,7 @@ import {
   type SpaceSnapshot,
   type SpaceVisibility,
   type Wallet,
+  type MovePatch,
 } from '@vw/shared';
 
 export interface Me {
@@ -189,11 +190,12 @@ export class RemoteRepo implements SpaceRepository {
       slotIndex: p.slotIndex,
       pos: p.pos,
       rot: p.rot,
+      ...(p.state ? { state: p.state } : {}),
     });
     return r.placement;
   }
 
-  async move(spaceId: string, id: string, patch: Pick<Placement, 'pos' | 'rot' | 'parentId' | 'slotIndex'>, version: number): Promise<Placement> {
+  async move(spaceId: string, id: string, patch: MovePatch, version: number): Promise<Placement> {
     const r = await request<{ placement: Placement }>('PATCH', `/spaces/${spaceId}/placements/${id}`, this.token, { ...patch, version });
     return r.placement;
   }

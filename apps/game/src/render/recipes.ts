@@ -153,7 +153,7 @@ class Model {
 }
 
 /** Outer radius of the tree's tiers at height y (matches the 'tree' recipe). */
-function treeRadiusAt(y: number): number {
+export function treeRadiusAt(y: number): number {
   let r = 0;
   const tiers = 4;
   for (let i = 0; i < tiers; i++) {
@@ -541,6 +541,13 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
         });
       }
       return m.build(name);
+    }
+
+    case 'rope': {
+      // Shop picture and fallback: a short swag of the right kind.
+      const spec = def.components?.rope as { kind?: string } | undefined;
+      const recipe = spec?.kind === 'lights' ? 'garland' : spec?.kind === 'rain' ? 'tinsel' : 'mishura';
+      return buildRecipeRaw({ ...def, components: { ...def.components, light: def.components?.light ?? { color, blink: 'none' } }, visual: { kind: 'procedural', recipe, color } }, scene, mat);
     }
 
     case 'spiral':

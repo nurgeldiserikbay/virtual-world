@@ -1,4 +1,4 @@
-import type { ItemDef } from '@vw/shared';
+import { ropePrice, type ItemDef } from '@vw/shared';
 import type { Queryable } from './db.js';
 import { ApiError } from './errors.js';
 
@@ -72,6 +72,17 @@ export async function takeOrBuy(q: Queryable, userId: string, def: ItemDef): Pro
   if (def.shopHidden || def.retired) throw new ApiError('rejected', { reason: 'not_for_sale' });
   await changeBalance(q, userId, -def.price, 'purchase', null);
   return 'purchase';
+}
+
+/** Garlands are paid by the metre; a reward copy in the inventory covers any length. */
+export async function buyRope(q: Queryable, userId: string, def: ItemDef, length: number): Promise<void> {
+  const { rows } = await q.query<{ qty: number }>(
+    'UPDATE inventory SET qty = qty - 1 WHERE user_id = $1 AND item_def_id = $2 AND qty > 0 RETURNING qty',
+    [userId, def.id],
+  );
+  if (rows.length) return;
+  if (def.shopHidden || def.retired) throw new ApiError('rejected', { reason: 'not_for_sale' });
+  await changeBalance(q, userId, -ropePrice(def, length), 'purchase', null);
 }
 
 export async function entitlement(q: Queryable, userId: string, kind: string): Promise<number> {

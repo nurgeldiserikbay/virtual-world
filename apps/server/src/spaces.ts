@@ -1,6 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   canPlace,
+  cleanRopeState,
+  isRopeItem,
+  ropeProblem,
+  type RopeState,
   type Anchor,
   type CandidatePlacement,
   type DefLookup,
@@ -14,7 +18,7 @@ import {
 } from '@vw/shared';
 import type { Queryable } from './db.js';
 import { ApiError } from './errors.js';
-import { FREE_SPACES, entitlement, giveItems, takeOrBuy } from './economy.js';
+import { FREE_SPACES, buyRope, entitlement, giveItems, takeOrBuy } from './economy.js';
 
 interface SpaceRow {
   id: string;
@@ -156,6 +160,17 @@ export interface PlaceInput {
   slotIndex: number | null;
   pos: Vec3;
   rot: Quat;
+  /** Garlands hung by points: their length and points (see rope.ts). */
+  state?: Record<string, unknown> | undefined;
+}
+
+/** A rope's state checked against the space, or null for other items. */
+function ropeStateOf(ctx: Ctx, space: Space, input: PlaceInput): RopeState | null {
+  const def = ctx.defs(input.itemDefId);
+  if (!isRopeItem(def)) return null;
+  const problem = ropeProblem(def!, input.state ?? null, space.radiusM);
+  if (problem) throw new ApiError('rejected', { reason: problem });
+  return cleanRopeState(input.state as unknown as RopeState);
 }
 
 function check(ctx: Ctx, space: Space, placements: Placement[], candidate: CandidatePlacement, movingId?: string): void {
@@ -200,12 +215,15 @@ export async function placeItem(q: Queryable, ctx: Ctx, spaceId: string, userId:
   const placements = await getPlacements(q, spaceId);
   const input = normalise(ctx, placements, raw);
   check(ctx, space, placements, input);
-  await takeOrBuy(q, userId, ctx.defs(input.itemDefId)!);
+  const def = ctx.defs(input.itemDefId)!;
+  const rope = ropeStateOf(ctx, space, raw);
+  if (rope) await buyRope(q, userId, def, rope.length);
+  else await takeOrBuy(q, userId, def);
   const id = randomUUID();
   const { rows } = await q.query<PlacementRow>(
-    `INSERT INTO placements (id, space_id, item_def_id, parent_id, slot_index, pos, rot, status, placed_by)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, 'placed', $8) RETURNING ${PLACEMENT_COLS}`,
-    [id, spaceId, input.itemDefId, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), userId],
+    `INSERT INTO placements (id, space_id, item_def_id, parent_id, slot_index, pos, rot, status, state, placed_by)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, 'placed', $8::jsonb, $9) RETURNING ${PLACEMENT_COLS}`,
+    [id, spaceId, input.itemDefId, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), rope ? JSON.stringify(rope) : null, userId],
   );
   return { placement: toPlacement(rows[0]!), spaceVersion: await bumpVersion(q, spaceId) };
 }
@@ -232,10 +250,17 @@ export async function moveItem(
   if (cur.version !== raw.version) throw new ApiError('version_conflict', { placement: cur });
   const input = normalise(ctx, placements, { ...raw, itemDefId: cur.itemDefId });
   check(ctx, space, placements, input, id);
+  // A garland is re-hung with new points but keeps the length it was bought with.
+  let rope: RopeState | null = null;
+  if (isRopeItem(ctx.defs(cur.itemDefId))) {
+    const had = (cur.state as { length?: number } | undefined)?.length;
+    rope = ropeStateOf(ctx, space, { ...raw, itemDefId: cur.itemDefId, state: raw.state ?? cur.state });
+    if (rope && had !== undefined && rope.length !== had) throw new ApiError('rejected', { reason: 'bad_length' });
+  }
   const { rows } = await q.query<PlacementRow>(
     `UPDATE placements SET parent_id = $2, slot_index = $3, pos = $4::jsonb, rot = $5::jsonb, status = 'placed',
-       version = version + 1, updated_at = now() WHERE id = $1 RETURNING ${PLACEMENT_COLS}`,
-    [id, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot)],
+       state = COALESCE($6::jsonb, state), version = version + 1, updated_at = now() WHERE id = $1 RETURNING ${PLACEMENT_COLS}`,
+    [id, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), rope ? JSON.stringify(rope) : null],
   );
   return { placement: toPlacement(rows[0]!), spaceVersion: await bumpVersion(q, spaceId) };
 }

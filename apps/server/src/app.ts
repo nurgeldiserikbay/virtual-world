@@ -50,7 +50,20 @@ const anchor = z.object({
 });
 const registerBody = z.object({ email: z.string().email().max(200), password: z.string().min(6).max(200), displayName: z.string().trim().min(1).max(40) });
 const loginBody = z.object({ email: z.string().max(200), password: z.string().max(200) });
-const placeBody = z.object({ itemDefId: z.string().max(100), parentId: z.string().max(100).nullable(), slotIndex: z.number().int().min(0).max(1000).nullable(), pos: vec3, rot: quat });
+const ropeState = z.object({
+  length: z.number().positive().max(100),
+  points: z.array(vec3).min(2).max(24),
+  slack: z.array(z.number()).max(23),
+  tail: z.boolean().optional(),
+});
+const placeBody = z.object({
+  itemDefId: z.string().max(100),
+  parentId: z.string().max(100).nullable(),
+  slotIndex: z.number().int().min(0).max(1000).nullable(),
+  pos: vec3,
+  rot: quat,
+  state: ropeState.optional(),
+});
 const moveBody = placeBody.omit({ itemDefId: true }).extend({ version: z.number().int().min(1) });
 const spacePatch = z.object({ title: z.string().trim().min(1).max(60).optional(), visibility: z.enum(['private', 'link', 'public']).optional() });
 const inviteBody = z.object({
@@ -71,6 +84,7 @@ const guestDraft = z.object({
         pos: vec3,
         rot: quat,
         status: z.enum(['placed', 'stored']),
+        state: ropeState.optional(),
       }),
     )
     .max(1000),

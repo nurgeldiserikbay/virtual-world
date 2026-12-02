@@ -303,3 +303,38 @@ describe('snapshots', () => {
     expect((await call('POST', `/api/spaces/${spaceId}/snapshots`, owner, { thumb: 'javascript:alert(1)' })).status).toBe(400);
   });
 });
+
+describe('garlands by the metre', () => {
+  it('charges by length, checks the points and keeps the length when re-hung', async () => {
+    const token = await register('Мира');
+    const spaceId = (await call('POST', '/api/me/space', token)).body.space.id as string;
+    const pts = [{ x: 0, y: 1.5, z: 0 }, { x: 1, y: 1.5, z: 0 }, { x: 2, y: 1.2, z: 0.5 }];
+    const body = (state: unknown) => ({ ...floor('ny-lights-warm', 0, 0), state });
+
+    // 3 m bought, the spans take about 2.3 m with sag: fine; 12 coins a metre.
+    const ok = await call('POST', `/api/spaces/${spaceId}/placements`, token, body({ length: 3, points: pts, slack: [0.1, 0.1] }));
+    expect(ok.status).toBe(200);
+    expect(ok.body.placement.state.length).toBe(3);
+    expect((await call('GET', '/api/me', token)).body.wallet.coins).toBe(1000 - 36);
+
+    // Not enough length, a length not on sale, a missing point.
+    const short = await call('POST', `/api/spaces/${spaceId}/placements`, token, body({ length: 1, points: pts, slack: [0.1, 0.1] }));
+    expect(short.body.reason).toBe('too_short');
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, token, body({ length: 4, points: pts.slice(0, 2), slack: [0.1] }))).body.reason).toBe('bad_length');
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, token, body(undefined))).body.reason).toBe('bad_rope');
+
+    // Re-hanging with other points works; changing the length does not.
+    const p = ok.body.placement as Placement;
+    const moved = await call('PATCH', `/api/spaces/${spaceId}/placements/${p.id}`, token, {
+      parentId: null, slotIndex: null, pos: { x: 0, y: 0, z: 0 }, rot: rot0, version: p.version,
+      state: { length: 3, points: [pts[0], pts[1]], slack: [0.3] },
+    });
+    expect(moved.status).toBe(200);
+    expect(moved.body.placement.state.points).toHaveLength(2);
+    const longer = await call('PATCH', `/api/spaces/${spaceId}/placements/${p.id}`, token, {
+      parentId: null, slotIndex: null, pos: { x: 0, y: 0, z: 0 }, rot: rot0, version: moved.body.placement.version,
+      state: { length: 10, points: [pts[0], pts[1]], slack: [0.3] },
+    });
+    expect(longer.body.reason).toBe('bad_length');
+  });
+});

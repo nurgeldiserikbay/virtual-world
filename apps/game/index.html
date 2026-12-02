@@ -110,6 +110,19 @@
         </div>
       </section>
 
+      <!-- ============ Garland length ============ -->
+      <section id="rope-panel" class="modal" hidden data-ui-block>
+        <div class="sheet">
+          <div class="sheet-head">
+            <span class="sheet-title" data-i18n="rope.lengthTitle"></span>
+            <button id="btn-rope-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+          </div>
+          <div id="rope-item" class="rope-item"></div>
+          <p class="sheet-note" data-i18n="rope.lengthHint"></p>
+          <div id="rope-lengths" class="rope-lengths"></div>
+        </div>
+      </section>
+
       <!-- ============ Login ============ -->
       <section id="auth-panel" class="modal" hidden data-ui-block>
         <form id="auth-form" class="sheet">
@@ -264,6 +277,11 @@
             <button data-tab="storage" class="drawer-tab"><span data-i18n="shop.storage"></span> <span id="storage-count" class="badge"></span></button>
             <span class="spacer"></span>
             <button id="drawer-fold" class="drawer-fold" data-i18n-aria="common.close">▾</button>
+          </div>
+          <div id="shop-tools" class="shop-tools">
+            <input id="shop-search" class="shop-search" type="search" autocomplete="off" data-i18n-ph="shop.search" />
+            <div id="shop-cats" class="chips"></div>
+            <div id="shop-prices" class="chips small"></div>
           </div>
           <div id="catalog" class="catalog"></div>
         </div>

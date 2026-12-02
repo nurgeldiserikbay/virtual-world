@@ -948,3 +948,97 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 }
 .flash { position: fixed; inset: 0; z-index: 50; background: #fff; pointer-events: none; animation: flash 0.45s ease-out forwards; }
 @keyframes flash { from { opacity: 0.9; } to { opacity: 0; } }
+
+/* ---------- Full-screen shop ---------- */
+.drawer.full { top: 0; z-index: 30; display: flex; flex-direction: column; }
+.drawer.full .actions { display: none; }
+.drawer.full .drawer-box {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  background: rgba(255, 250, 242, 0.97);
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
+.drawer.full .drawer-tabs { transform: none; margin-bottom: 10px; padding: 0 4px; }
+.drawer.full .drawer-fold { font-size: 20px; }
+.shop-tools { display: grid; gap: 8px; margin-bottom: 10px; }
+.shop-tools[hidden] { display: none; }
+.shop-search {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border: var(--bw) solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+}
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: #fff;
+  border: 2px solid var(--cream-2);
+  border-radius: 999px;
+}
+.chip.on { color: #fff; background: var(--ink); border-color: var(--ink); }
+.chips.small .chip { font-size: 12px; padding: 5px 10px; }
+.drawer.full .catalog {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  align-content: start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-snap-type: none;
+  padding-bottom: 20px;
+}
+.drawer.full .card { width: auto; }
+.drawer.full .empty { grid-column: 1 / -1; }
+.drawer.full .card .icon { height: 76px; }
+.drawer.full .card .icon img { width: 74px; height: 74px; }
+.drawer.full .card .name { font-size: 12px; }
+
+/* ---------- Garlands by the metre ---------- */
+.rope-item { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; font-size: 17px; }
+.rope-item img { width: 64px; height: 64px; object-fit: contain; }
+.rope-lengths { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 10px; }
+.rope-len {
+  display: grid;
+  gap: 2px;
+  padding: 10px 6px;
+  font: inherit;
+  background: #fff;
+  border: var(--bw) solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 3px 0 var(--cream-2);
+}
+.rope-len b { font-size: 20px; }
+.rope-len span { font-size: 13px; font-weight: 800; color: var(--ink-soft); }
+.rope-len:disabled { opacity: 0.45; }
+.actions.rope { flex-wrap: wrap; row-gap: 8px; }
+.rope-row {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+.rope-row input[type='range'] { flex: 1; min-width: 80px; accent-color: var(--red); }
+.rope-row .chip { font-size: 12px; padding: 5px 8px; }
+.sheet-note { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--ink-soft); }

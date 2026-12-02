@@ -84,9 +84,11 @@ export class CatalogStore {
         // New geometry from the module (sizes, colliders, slots) replaces the
         // stored one; names, prices and the rest stay as the admin left them.
         // An uploaded model that replaced a built-in one is kept.
-        const geom: Record<string, unknown> = { collider: def.collider };
+        const geom: Record<string, unknown> = { collider: def.collider, category: def.category };
         if (def.surface) geom.surface = def.surface;
         if (def.hangSlots) geom.hangSlots = def.hangSlots;
+        // Taking an item off sale is part of the module's design too.
+        if (def.retired) geom.retired = true;
         await this.db.query(
           `UPDATE catalog_items
               SET data = (data - 'collider' - 'surface' - 'hangSlots') || $2::jsonb

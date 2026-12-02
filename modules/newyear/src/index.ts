@@ -86,6 +86,37 @@ function hangItem(
   };
 }
 
+/** Lengths a garland, tinsel or rain is sold in, metres. */
+export const ROPE_LENGTHS = [1, 2, 3, 5, 10];
+
+/** Sold by the metre and hung point by point. */
+function rope(
+  id: string,
+  name: string,
+  kind: 'lights' | 'tinsel' | 'rain',
+  colors: string[],
+  pricePerM: number,
+  blink?: 'slow' | 'fast',
+): ItemDef {
+  return {
+    id,
+    slug: id.replace(/^ny-/, ''),
+    module: M,
+    category: kind === 'lights' ? 'garlands' : 'tinsel',
+    name,
+    price: pricePerM,
+    currency: 'coins',
+    placement: 'floor',
+    visual: { kind: 'procedural', recipe: 'rope', color: colors.join(',') },
+    collider: { shape: 'cylinder', radius: 0.02, height: 0.02 },
+    weight: 3,
+    components: {
+      rope: { kind, colors, lengths: ROPE_LENGTHS, pricePerM },
+      ...(blink ? { light: { color: colors[0]!, blink } } : {}),
+    },
+  };
+}
+
 /** A garland that spirals round the whole tree; takes one of its wrap slots. */
 function spiral(id: string, name: string, color: string, price: number, light?: { color: string; blink: 'none' | 'slow' | 'fast' }): ItemDef {
   const base = hangItem(id, name, light ? 'spiral' : 'spiralMishura', color, price, {}, { r: 0.05, h: 0.05 }, light);
@@ -289,23 +320,35 @@ export const catalog: ItemDef[] = [
   hangItem('ny-pinecone', 'Золотая шишка', 'pinecone', '#c8a04a', 25, {}, { r: 0.045, h: 0.14 }),
   hangItem('ny-drop', 'Игрушка-капля', 'drop', '#a3203a', 30, {}, { r: 0.04, h: 0.17 }),
   hangItem('ny-drop-blue', 'Синяя капля', 'drop', '#2a5aa8', 30, {}, { r: 0.04, h: 0.17 }),
+  // ——— Sold by the metre, hung point by point ———
+  rope('ny-lights-warm', 'Гирлянда тёплая', 'lights', ['#ffd48a'], 12, 'slow'),
+  rope('ny-lights-color', 'Гирлянда разноцветная', 'lights', ['#ff5a5a', '#ffd04a', '#4ad06a', '#4aa0ff'], 14, 'fast'),
+  rope('ny-lights-blue', 'Гирлянда холодная', 'lights', ['#bfe2ff'], 12, 'slow'),
+  rope('ny-tinsel-silver', 'Мишура серебряная', 'tinsel', ['#dfe3ea', '#b9c0cc'], 8),
+  rope('ny-tinsel-gold', 'Мишура золотая', 'tinsel', ['#e9c46a', '#c9993a'], 8),
+  rope('ny-tinsel-red', 'Мишура красная', 'tinsel', ['#c8323c', '#e9c46a'], 8),
+  rope('ny-tinsel-green', 'Мишура зелёная', 'tinsel', ['#2f8f4e', '#9fd3a8'], 8),
+  rope('ny-rope-rain-silver', 'Дождик серебряный', 'rain', ['#e6e9ef'], 6),
+  rope('ny-rope-rain-gold', 'Дождик золотой', 'rain', ['#e9c46a'], 6),
+  rope('ny-rope-rain-color', 'Дождик разноцветный', 'rain', ['#e6e9ef', '#e05a5a', '#5aa0e0', '#e9c46a', '#6cc28a'], 7),
+  // ——— Older fixed pieces: no longer sold, ones already hung stay ———
   // ——— Tinsel "rain" ———
-  hangItem('ny-rain-silver', 'Серебряный дождик', 'tinsel', '#e6e9ef', 15, {}, { r: 0.05, h: 0.35 }),
-  hangItem('ny-rain-gold', 'Золотой дождик', 'tinsel', '#e9c46a', 15, {}, { r: 0.05, h: 0.35 }),
-  hangItem('ny-rain-color', 'Цветной дождик', 'tinsel', '#e6e9ef,#e05a5a,#5aa0e0,#e9c46a,#6cc28a', 20, {}, { r: 0.05, h: 0.35 }),
+  { ...hangItem('ny-rain-silver', 'Серебряный дождик', 'tinsel', '#e6e9ef', 15, {}, { r: 0.05, h: 0.35 }), retired: true },
+  { ...hangItem('ny-rain-gold', 'Золотой дождик', 'tinsel', '#e9c46a', 15, {}, { r: 0.05, h: 0.35 }), retired: true },
+  { ...hangItem('ny-rain-color', 'Цветной дождик', 'tinsel', '#e6e9ef,#e05a5a,#5aa0e0,#e9c46a,#6cc28a', 20, {}, { r: 0.05, h: 0.35 }), retired: true },
   // ——— Garlands ———
-  hangItem('ny-garland-warm', 'Гирлянда тёплая', 'garland', '#ffd48a', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd48a', blink: 'slow' }),
-  hangItem('ny-garland-color', 'Гирлянда разноцветная', 'garland', '#ff5a5a,#ffd04a,#4ad06a,#4aa0ff', 45, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd04a', blink: 'fast' }),
-  hangItem('ny-garland-blue', 'Гирлянда холодная', 'garland', '#bfe2ff', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#bfe2ff', blink: 'slow' }),
+  { ...hangItem('ny-garland-warm', 'Гирлянда тёплая', 'garland', '#ffd48a', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd48a', blink: 'slow' }), retired: true },
+  { ...hangItem('ny-garland-color', 'Гирлянда разноцветная', 'garland', '#ff5a5a,#ffd04a,#4ad06a,#4aa0ff', 45, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd04a', blink: 'fast' }), retired: true },
+  { ...hangItem('ny-garland-blue', 'Гирлянда холодная', 'garland', '#bfe2ff', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#bfe2ff', blink: 'slow' }), retired: true },
   // ——— Spiral garlands round the whole tree ———
   spiral('ny-spiral-warm', 'Гирлянда на всю ёлку, тёплая', '#ffd48a', 120, { color: '#ffd48a', blink: 'slow' }),
   spiral('ny-spiral-color', 'Гирлянда на всю ёлку, разноцветная', '#ff5a5a,#ffd04a,#4ad06a,#4aa0ff', 140, { color: '#ffd04a', blink: 'fast' }),
   spiral('ny-spiral-blue', 'Гирлянда на всю ёлку, холодная', '#bfe2ff', 120, { color: '#bfe2ff', blink: 'slow' }),
   spiral('ny-spiral-mishura', 'Мишура на всю ёлку, золотая', '#e9c46a,#c9993a', 90),
   // ——— Tinsel ropes ———
-  hangItem('ny-mishura-silver', 'Серебряная мишура', 'mishura', '#dfe3ea,#b9c0cc', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
-  hangItem('ny-mishura-gold', 'Золотая мишура', 'mishura', '#e9c46a,#c9993a', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
-  hangItem('ny-mishura-red', 'Красная мишура', 'mishura', '#c8323c,#e9c46a', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
+  { ...hangItem('ny-mishura-silver', 'Серебряная мишура', 'mishura', '#dfe3ea,#b9c0cc', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }), retired: true },
+  { ...hangItem('ny-mishura-gold', 'Золотая мишура', 'mishura', '#e9c46a,#c9993a', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }), retired: true },
+  { ...hangItem('ny-mishura-red', 'Красная мишура', 'mishura', '#c8323c,#e9c46a', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }), retired: true },
 ];
 
 /** Item names in the supported languages (Russian is the main `name`). */
@@ -347,10 +390,20 @@ const NAMES: Record<string, Record<string, string>> = {
   'ny-spiral-color': { en: 'Tree-wrap lights, colourful', kk: 'Шыршаға толық гирлянда, түрлі түсті', zh: '整树彩色灯串', es: 'Luces para todo el árbol, de colores', hi: 'पूरे पेड़ की रंगीन रोशनी', ar: 'أضواء ملونة للشجرة كلها', pt: 'Luzes para a árvore toda, coloridas', fr: 'Guirlande pour tout le sapin, multicolore', de: 'Lichterkette für den ganzen Baum, bunt', ja: 'ツリー全体のイルミネーション（カラフル）' },
   'ny-spiral-blue': { en: 'Tree-wrap lights, cool', kk: 'Шыршаға толық гирлянда, салқын', zh: '整树冷光灯串', es: 'Luces para todo el árbol, frías', hi: 'पूरे पेड़ की ठंडी रोशनी', ar: 'أضواء باردة للشجرة كلها', pt: 'Luzes para a árvore toda, frias', fr: 'Guirlande pour tout le sapin, froide', de: 'Lichterkette für den ganzen Baum, kaltweiß', ja: 'ツリー全体のイルミネーション（寒色）' },
   'ny-spiral-mishura': { en: 'Tree-wrap gold tinsel', kk: 'Шыршаға толық алтын мишура', zh: '整树金色彩带', es: 'Espumillón dorado para todo el árbol', hi: 'पूरे पेड़ का सुनहरा टिनसेल', ar: 'زينة ذهبية للشجرة كلها', pt: 'Festão dourado para a árvore toda', fr: 'Guirlande dorée pour tout le sapin', de: 'Goldgirlande für den ganzen Baum', ja: 'ツリー全体の金のモール' },
+  'ny-tinsel-green': { en: 'Green tinsel', kk: 'Жасыл мишура', zh: '绿色彩带', es: 'Espumillón verde', hi: 'हरा टिनसेल', ar: 'زينة خضراء', pt: 'Festão verde', fr: 'Guirlande verte', de: 'Grüne Girlande', ja: '緑のモール' },
   'ny-mishura-silver': { en: 'Silver tinsel', kk: 'Күміс мишура', zh: '银色彩带', es: 'Espumillón plateado', hi: 'चाँदी का टिनसेल', ar: 'زينة فضية', pt: 'Festão prateado', fr: 'Guirlande argentée', de: 'Silbergirlande', ja: '銀のモール' },
   'ny-mishura-gold': { en: 'Gold tinsel', kk: 'Алтын мишура', zh: '金色彩带', es: 'Espumillón dorado', hi: 'सुनहरा टिनसेल', ar: 'زينة ذهبية', pt: 'Festão dourado', fr: 'Guirlande dorée', de: 'Goldgirlande', ja: '金のモール' },
   'ny-mishura-red': { en: 'Red tinsel', kk: 'Қызыл мишура', zh: '红色彩带', es: 'Espumillón rojo', hi: 'लाल टिनसेल', ar: 'زينة حمراء', pt: 'Festão vermelho', fr: 'Guirlande rouge', de: 'Rote Girlande', ja: '赤いモール' },
 };
+NAMES['ny-lights-warm'] = NAMES['ny-garland-warm']!;
+NAMES['ny-lights-color'] = NAMES['ny-garland-color']!;
+NAMES['ny-lights-blue'] = NAMES['ny-garland-blue']!;
+NAMES['ny-tinsel-silver'] = NAMES['ny-mishura-silver']!;
+NAMES['ny-tinsel-gold'] = NAMES['ny-mishura-gold']!;
+NAMES['ny-tinsel-red'] = NAMES['ny-mishura-red']!;
+NAMES['ny-rope-rain-silver'] = NAMES['ny-rain-silver']!;
+NAMES['ny-rope-rain-gold'] = NAMES['ny-rain-gold']!;
+NAMES['ny-rope-rain-color'] = NAMES['ny-rain-color']!;
 for (const def of catalog) {
   const n = NAMES[def.id];
   if (n) def.names = { ru: def.name, ...n };
@@ -414,7 +467,7 @@ export const manifest: ModuleManifest = {
   centrepieceItemId: 'ny-tree',
   limits: { maxItems: 300, radiusM: 20 },
   // Raise when item sizes or shapes change, so stored catalogues pick them up.
-  catalogRevision: 3,
+  catalogRevision: 4,
   catalog,
 };
 

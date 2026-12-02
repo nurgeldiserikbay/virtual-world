@@ -276,6 +276,8 @@ export function canPlace(input: PlaceCheckInput): PlaceResult {
   const shape = worldShape(def, t);
 
   if (horizontalLength(t.pos) > limits.radiusM) return { ok: false, reason: 'out_of_radius' };
+  // Garlands hung by points go over and around things: their points are checked separately.
+  if (def.components?.rope) return { ok: true };
 
   if (def.placement === 'surface' && candidate.parentId !== null) {
     const parent = byId.get(candidate.parentId)!;
@@ -309,7 +311,7 @@ export function canPlace(input: PlaceCheckInput): PlaceResult {
   for (const other of others) {
     if (ignore.has(other.id) || other.slotIndex !== null) continue;
     const otherDef = defs(other.itemDefId);
-    if (!otherDef || otherDef.placement === 'hang') continue;
+    if (!otherDef || otherDef.placement === 'hang' || otherDef.components?.rope) continue;
     const ot = worldTransform(other, byId, defs);
     if (!ot) continue;
     if (shapesOverlap(shape, worldShape(otherDef, ot))) conflicts.push(other.id);

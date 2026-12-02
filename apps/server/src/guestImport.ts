@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { Anchor, Placement } from '@vw/shared';
+import { isRopeItem, ropeSpec, type Anchor, type Placement } from '@vw/shared';
 import type { Queryable } from './db.js';
 import { ApiError } from './errors.js';
-import { takeOrBuy } from './economy.js';
+import { buyRope, takeOrBuy } from './economy.js';
 import { getSpace, mySpace, placeItem, setAnchor, type Ctx } from './spaces.js';
 
 export interface GuestDraft {
   module: string;
   anchor: Anchor | null;
-  placements: Pick<Placement, 'id' | 'itemDefId' | 'parentId' | 'slotIndex' | 'pos' | 'rot' | 'status'>[];
+  placements: (Pick<Placement, 'id' | 'itemDefId' | 'parentId' | 'slotIndex' | 'pos' | 'rot' | 'status'> & { state?: Record<string, unknown> | undefined })[];
 }
 
 export interface ImportResult {
@@ -55,11 +55,14 @@ export async function importGuest(q: Queryable, ctx: Ctx, userId: string, draft:
     }
     try {
       if (p.status === 'stored') {
-        await takeOrBuy(q, userId, def);
+        const rope = isRopeItem(def) ? (p.state as { length?: number } | undefined) : undefined;
+        if (rope && !ropeSpec(def)!.lengths.includes(rope.length ?? -1)) throw new ApiError('rejected', { reason: 'bad_length' });
+        if (rope) await buyRope(q, userId, def, rope.length!);
+        else await takeOrBuy(q, userId, def);
         const id = randomUUID();
         await q.query(
-          `INSERT INTO placements (id, space_id, item_def_id, pos, rot, status, placed_by) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, 'stored', $6)`,
-          [id, space.id, def.id, JSON.stringify(p.pos), JSON.stringify(p.rot), userId],
+          `INSERT INTO placements (id, space_id, item_def_id, pos, rot, status, state, placed_by) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, 'stored', $6::jsonb, $7)`,
+          [id, space.id, def.id, JSON.stringify(p.pos), JSON.stringify(p.rot), rope ? JSON.stringify(p.state) : null, userId],
         );
         newIds.set(p.id, id);
       } else {
@@ -71,6 +74,7 @@ export async function importGuest(q: Queryable, ctx: Ctx, userId: string, draft:
           slotIndex: p.slotIndex,
           pos: p.pos,
           rot: p.rot,
+          state: p.state,
         });
         newIds.set(p.id, placement.id);
       }

@@ -53,6 +53,16 @@ export type VisualDef =
     };
 
 /** Data-driven behaviour, extended by modules (see architecture doc, "components"). */
+/** A garland, tinsel or "rain" bought by length. */
+export interface RopeSpec {
+  kind: 'lights' | 'tinsel' | 'rain';
+  /** Bulb / strand colours, repeated along the length. */
+  colors: string[];
+  /** Lengths on sale, metres. */
+  lengths: number[];
+  pricePerM: number;
+}
+
 export interface ItemComponents {
   light?: { color: string; blink?: 'none' | 'slow' | 'fast' };
   /**
@@ -60,6 +70,8 @@ export interface ItemComponents {
    * of hanging at one spot: it takes one of the host's wrap slots.
    */
   wrap?: boolean;
+  /** Sold by length and hung point by point (see rope.ts). */
+  rope?: RopeSpec;
   animated?: { clip: string };
   interactive?: { action: string };
   variants?: { colors: string[] };
