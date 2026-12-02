@@ -49,6 +49,15 @@ pnpm build
 | `ASSETS_PUBLIC_URL` | публичный адрес бакета; тогда модели отдаёт CDN Cloudflare, а сервер только перенаправляет |
 | `S3_PREFIX`, `S3_REGION` | папка внутри бакета (например `assets/`) и регион (`auto` для R2) |
 
+### База в Neon
+
+Проект Neon `virtual-world` (регион Frankfurt, PostgreSQL 17, база `vw`) уже создан, миграции накатаны.
+
+- В `DATABASE_URL` сервера кладите строку подключения **с пулером** (хост с `-pooler`) из Neon → Connect, например `postgresql://vw_owner:<пароль>@ep-…-pooler.c-10.eu-central-1.aws.neon.tech/vw?sslmode=require`.
+- Сервер сам применяет новые миграции при старте. Вручную: `DATABASE_URL=… pnpm --filter @vw/server migrate`.
+- Бесплатная база засыпает через 5 минут без запросов и просыпается за долю секунды. Сервер в простое не ходит в базу (каталог обновляется только по запросам игроков), поэтому бесплатных часов хватает.
+- Для экспериментов делайте ветку (branch) в Neon, а не правьте `main`.
+
 ### Cloudflare R2 для моделей
 
 1. Cloudflare → R2 → Create bucket, например `vw-assets`.

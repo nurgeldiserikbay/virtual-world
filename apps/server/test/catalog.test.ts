@@ -139,3 +139,28 @@ describe('catalogue in the database', () => {
     expect(clash.body.reason).toBe('collision');
   });
 });
+
+describe('catalogue refresh without a timer', () => {
+  it('reloads only when a request comes after the cache went stale', async () => {
+    const { CatalogStore } = await import('../src/catalog.js');
+    let selects = 0;
+    const counting = {
+      query: async (sql: string, params?: unknown[]) => {
+        if (sql.startsWith('SELECT id, module')) selects++;
+        return db.query(sql, params as never);
+      },
+      tx: db.tx.bind(db),
+    } as unknown as Db;
+    const store = new CatalogStore(counting, [newyear]);
+    await store.init(50);
+    expect(selects).toBe(1);
+    store.refreshIfStale();
+    expect(selects).toBe(1); // still fresh
+    await new Promise((r) => setTimeout(r, 120));
+    expect(selects).toBe(1); // idle: nothing happens on its own
+    store.refreshIfStale();
+    store.refreshIfStale(); // a burst of requests loads once
+    await new Promise((r) => setTimeout(r, 50));
+    expect(selects).toBe(2);
+  });
+});

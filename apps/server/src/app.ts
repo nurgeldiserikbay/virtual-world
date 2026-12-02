@@ -113,7 +113,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1_000_000 });
 
   await app.register(cors, { origin: opts.corsOrigin ?? true });
-  app.addHook('onClose', async () => catalog.stop());
+  app.addHook('onRequest', async () => {
+    catalog.refreshIfStale();
+  });
   // Raw uploads (models, images) for the admin asset endpoint.
   app.addContentTypeParser(['model/gltf-binary', 'image/png', 'image/jpeg', 'image/webp'], { parseAs: 'buffer', bodyLimit: 16 * 1024 * 1024 }, (_req, body, done) => done(null, body));
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });

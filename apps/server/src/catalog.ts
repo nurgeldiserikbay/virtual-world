@@ -62,7 +62,9 @@ export interface AdminCatalogItem {
 export class CatalogStore {
   private items = new Map<string, ItemDef>();
   private rows: Row[] = [];
-  private timer: NodeJS.Timeout | null = null;
+  private refreshMs = 30_000;
+  private loadedAt = 0;
+  private loading: Promise<void> | null = null;
   version = 0;
 
   constructor(
@@ -79,21 +81,29 @@ export class CatalogStore {
         );
       }
     }
+    this.refreshMs = refreshMs;
     await this.load();
-    if (refreshMs > 0) {
-      this.timer = setInterval(() => void this.load().catch(() => undefined), refreshMs);
-      this.timer.unref();
-    }
   }
 
-  stop(): void {
-    if (this.timer) clearInterval(this.timer);
+  /**
+   * Picks up edits made through other server instances. Called on incoming
+   * requests rather than on a timer, so an idle server sends no queries and a
+   * serverless database (Neon) can scale to zero.
+   */
+  refreshIfStale(): void {
+    if (this.refreshMs <= 0 || this.loading || Date.now() - this.loadedAt < this.refreshMs) return;
+    this.loading = this.load()
+      .catch(() => undefined)
+      .finally(() => {
+        this.loading = null;
+      });
   }
 
   async load(): Promise<void> {
     const { rows } = await this.db.query<Row>('SELECT id, module, data, enabled, sort FROM catalog_items ORDER BY module, sort, id');
     this.rows = rows;
     this.items = new Map(rows.map((r) => [r.id, this.toDef(r)]));
+    this.loadedAt = Date.now();
     this.version++;
   }
 
