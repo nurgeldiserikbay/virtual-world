@@ -12,7 +12,7 @@ import { adRoutes } from './routes/ads.js';
 import { adminRoutes } from './routes/admin.js';
 import { parse } from './validation.js';
 import { CatalogStore } from './catalog.js';
-import { LocalAssetStore, type AssetStore } from './assets.js';
+import { assetStoreFromEnv, type AssetStore } from './assets.js';
 import { touchVisit } from './ratings.js';
 import { SIGNUP_BONUS, SPACE_SLOT_PRICE, addEntitlement, balanceOf, changeBalance, entitlement, inventoryOf, FREE_SPACES } from './economy.js';
 import {
@@ -105,7 +105,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const { db } = opts;
   const catalog = new CatalogStore(db, opts.modules);
   await catalog.init(opts.catalogRefreshMs ?? 30_000);
-  const assets = opts.assets ?? new LocalAssetStore(process.env.ASSETS_DIR ?? './data/assets');
+  const assets = opts.assets ?? assetStoreFromEnv();
   const ctx: Ctx = { modules: opts.modules, defs: catalog.defs };
   const hub = new RealtimeHub();
   const adminEmails = new Set((opts.adminEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean));
@@ -140,6 +140,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.get<{ Params: { module: string } }>('/api/catalog/:module', async (req) => catalog.manifest(req.params.module));
 
   app.get<{ Params: { key: string } }>('/api/assets/:key', async (req, reply) => {
+    // With a CDN in front of the bucket, send the browser there.
+    const cdn = assets.publicUrl?.(req.params.key);
+    if (cdn) return reply.header('cache-control', 'public, max-age=31536000, immutable').redirect(cdn, 301);
     const a = await assets.get(req.params.key);
     return reply.header('content-type', a.mime).header('cache-control', 'public, max-age=31536000, immutable').send(a.bytes);
   });

@@ -44,7 +44,23 @@ pnpm build
 | `ADMIN_EMAILS` | email-адреса администраторов через запятую |
 | `MONETAG_ZONE_ID`, `MONETAG_SDK_SRC`, `MONETAG_POSTBACK_SECRET` | реклама за монеты; включается, когда заданы все три |
 | `AD_REWARD_COINS`, `AD_DAILY_LIMIT` | награда за просмотр (50) и лимит в сутки (10) |
-| `ASSETS_DIR` | папка для загруженных моделей и картинок (по умолчанию `./data/assets`) |
+| `ASSETS_DIR` | папка для загруженных моделей и картинок, если R2 не настроен (по умолчанию `./data/assets`) |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | хранение моделей в Cloudflare R2 (или любом S3); если заданы все четыре, диск не используется |
+| `ASSETS_PUBLIC_URL` | публичный адрес бакета; тогда модели отдаёт CDN Cloudflare, а сервер только перенаправляет |
+| `S3_PREFIX`, `S3_REGION` | папка внутри бакета (например `assets/`) и регион (`auto` для R2) |
+
+### Cloudflare R2 для моделей
+
+1. Cloudflare → R2 → Create bucket, например `vw-assets`.
+2. R2 → Manage API tokens → Create token с правом **Object Read & Write** только на этот бакет. Из него берутся `S3_ACCESS_KEY_ID` и `S3_SECRET_ACCESS_KEY`. `S3_ENDPOINT` — это `https://<account-id>.r2.cloudflarestorage.com`.
+3. Чтобы модели шли через CDN, в настройках бакета включите публичный доступ: свой домен (например `assets.virtual-world.kz`, рекомендуется) или `r2.dev` для проверки. Этот адрес — `ASSETS_PUBLIC_URL`.
+4. В бакете → Settings → CORS policy разрешите игре скачивать модели:
+
+```json
+[{ "AllowedOrigins": ["https://virtual-world.kz"], "AllowedMethods": ["GET", "HEAD"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 86400 }]
+```
+
+Ссылки в каталоге не меняются (`/api/assets/<sha256>.glb`): сервер отвечает 301 на CDN, а файлы помечены как неизменяемые и кешируются навсегда. Без `ASSETS_PUBLIC_URL` сервер сам читает файлы из бакета и отдаёт их. Модели, уже загруженные на диск, переносятся простым копированием файлов в бакет с теми же именами.
 
 ### Monetag
 
