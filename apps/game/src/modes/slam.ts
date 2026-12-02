@@ -24,10 +24,14 @@ import { rayFloorIntersection, type LightReading, type ViewMode } from './types'
 interface XR8Like {
   Babylonjs: { xrCameraBehavior: (opts?: object, cfg?: object) => object };
   XrConfig: { device: () => { ANY: string; MOBILE: string } };
-  XrController: { recenter: () => void };
+  XrController?: { recenter: () => void; configure: (o: object) => void };
+  loadChunk?: (name: string) => Promise<unknown>;
+  version?: () => string;
   addCameraPipelineModule: (m: object) => void;
   removeCameraPipelineModule: (name: string) => void;
   stop: () => void;
+  pause: () => void;
+  resume: () => void;
 }
 
 declare global {
@@ -39,9 +43,23 @@ declare global {
 
 const ENGINE_URL = '/xr/xr.js';
 let loading: Promise<XR8Like> | null = null;
+/**
+ * One tracking session per page. Leaving the mode pauses it instead of
+ * stopping it: the engine keeps its map of the room, so the tree is where it
+ * was when the player comes back (and restarting the engine is unreliable).
+ */
+let shared: SlamMode | null = null;
 
 /** Loads the engine script once; it announces itself with the `xrloaded` event. */
-function loadEngine(): Promise<XR8Like> {
+async function loadEngine(): Promise<XR8Like> {
+  const xr = await loadScript();
+  // World tracking lives in a separate chunk; make sure it is in before starting.
+  if (!xr.XrController) await xr.loadChunk?.('slam');
+  if (!xr.XrController) throw new Error('world tracking chunk missing');
+  return xr;
+}
+
+function loadScript(): Promise<XR8Like> {
   if (window.XR8) return Promise.resolve(window.XR8);
   if (loading) return loading;
   // The engine's Babylon bridge looks these up on a global BABYLON object.
@@ -81,8 +99,13 @@ export class SlamMode implements ViewMode {
   onTap: (() => void) | null = null;
   private readonly obs;
   private tracking = false;
+  /** What the engine reports, for the on-screen diagnostics (?debug). */
+  private status = { camera: '-', tracking: '-', reason: '-', frames: 0, poses: 0 };
   private exposure: number | null = null;
   private disposed = false;
+  private paused = false;
+  /** True when create() returned a paused session rather than a new one. */
+  resumed = false;
 
   private constructor(
     private readonly scene: Scene,
@@ -96,21 +119,35 @@ export class SlamMode implements ViewMode {
     scene.activeCamera = cam;
     this.camera = cam;
     this.obs = scene.onPointerObservable.add((info) => {
-      if (info.type === PointerEventTypes.POINTERTAP) this.onTap?.();
+      if (!this.paused && info.type === PointerEventTypes.POINTERTAP) this.onTap?.();
     });
   }
 
   /** Starts the camera and tracking; rejects (e.g. camera blocked) if they don't start. */
   static async create(scene: Scene): Promise<SlamMode> {
+    if (shared && !shared.disposed) {
+      shared.resume();
+      return shared;
+    }
     const xr = await loadEngine();
     const mode = new SlamMode(scene, xr);
     try {
       await mode.start();
     } catch (e) {
-      mode.dispose();
+      mode.destroy();
       throw e;
     }
+    shared = mode;
     return mode;
+  }
+
+  private resume(): void {
+    this.paused = false;
+    this.resumed = true;
+    this.onTap = null;
+    this.xr.resume();
+    this.scene.autoClear = false;
+    this.scene.activeCamera = this.camera;
   }
 
   private start(): Promise<void> {
@@ -119,6 +156,7 @@ export class SlamMode implements ViewMode {
       this.xr.addCameraPipelineModule({
         name: 'vw-status',
         onCameraStatusChange: ({ status }: { status: string }) => {
+          this.status.camera = status;
           if (status === 'hasVideo') {
             window.clearTimeout(timer);
             resolve();
@@ -133,14 +171,22 @@ export class SlamMode implements ViewMode {
           console.warn('[slam] engine error', e instanceof Error ? e : JSON.stringify(e));
           reject(e instanceof Error ? e : Object.assign(new Error('engine error'), { detail: e }));
         },
-        onUpdate: ({ processCpuResult }: { processCpuResult?: { reality?: { lighting?: { exposure?: number } } } }) => {
+        onUpdate: ({
+          processCpuResult,
+        }: {
+          processCpuResult?: { reality?: { position?: unknown; lighting?: { exposure?: number } } };
+        }) => {
+          this.status.frames++;
+          if (processCpuResult?.reality?.position) this.status.poses++;
           const ex = processCpuResult?.reality?.lighting?.exposure;
           if (typeof ex === 'number') this.exposure = ex;
         },
         listeners: [
           {
             event: 'reality.trackingstatus',
-            process: ({ detail }: { detail: { status: string } }) => {
+            process: ({ detail }: { detail: { status: string; reason?: string } }) => {
+              this.status.tracking = detail.status;
+              this.status.reason = detail.reason ?? '-';
               this.tracking = detail.status === 'NORMAL';
             },
           },
@@ -151,6 +197,18 @@ export class SlamMode implements ViewMode {
         true,
       );
     });
+  }
+
+  /** One line for the on-screen diagnostics. */
+  debugInfo(): string {
+    const p = this.camera.position;
+    const s = this.status;
+    return [
+      `8w ${this.xr.version?.() ?? '?'} ctrl:${this.xr.XrController ? 'yes' : 'NO'}`,
+      `camera:${s.camera} tracking:${s.tracking}/${s.reason}`,
+      `frames:${s.frames} poses:${s.poses}`,
+      `cam ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}`,
+    ].join('\n');
   }
 
   aimRay(): Ray {
@@ -176,9 +234,24 @@ export class SlamMode implements ViewMode {
     return { color: Color3.White(), brightness: Math.max(0, Math.min(1, 0.5 + this.exposure / 2)) };
   }
 
+  /** Leaving the mode: the session is paused and kept for the next time. */
   dispose(): void {
+    if (this.disposed || this.paused) return;
+    this.paused = true;
+    this.onTap = null;
+    try {
+      this.xr.pause();
+    } catch {
+      /* engine already stopped */
+    }
+    this.scene.autoClear = true;
+  }
+
+  /** Stops the engine for good (it failed to start). */
+  private destroy(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (shared === this) shared = null;
     this.scene.onPointerObservable.remove(this.obs);
     try {
       this.xr.removeCameraPipelineModule('vw-status');

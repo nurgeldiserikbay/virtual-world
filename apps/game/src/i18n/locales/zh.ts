@@ -250,6 +250,8 @@ const zh: Dict = {
   'scan.camera': "把手机举在面前，看向地面",
   'anchor.autoSaved': "📍 已记住圣诞树的位置——朋友们会在这里看到它",
   'toast.loadingAr': '正在加载 AR… 📷',
+  'anchor.here': "🎯 把树放到我瞄准的地方",
+  'anchor.movedHere': "好了！圣诞树已移到你瞄准的地方 🎄",
 };
 
 export default zh;

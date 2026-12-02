@@ -250,6 +250,8 @@ const kk: Dict = {
   'scan.camera': "Телефонды алдыңда ұстап, еденге қара",
   'anchor.autoSaved': "📍 Шыршаның орны сақталды — достарың оны дәл осы жерден көреді",
   'toast.loadingAr': 'AR жүктеліп жатыр… 📷',
+  'anchor.here': "🎯 Шырша мен қараған жерде",
+  'anchor.movedHere': "Дайын! Шырша сен қараған жерде 🎄",
 };
 
 export default kk;

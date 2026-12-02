@@ -250,6 +250,8 @@ const ar: Dict = {
   'scan.camera': "أمسك الهاتف أمامك وانظر إلى الأرض",
   'anchor.autoSaved': "📍 تم حفظ مكان الشجرة — سيراها أصدقاؤك هنا تمامًا",
   'toast.loadingAr': 'جارٍ تحميل الواقع المعزز… 📷',
+  'anchor.here': "🎯 الشجرة حيث أصوّب",
+  'anchor.movedHere': "تم! الشجرة حيث صوّبت 🎄",
 };
 
 export default ar;

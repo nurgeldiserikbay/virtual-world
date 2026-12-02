@@ -250,6 +250,8 @@ const ru: Dict = {
   'scan.camera': "Держи телефон перед собой и смотри на пол",
   'anchor.autoSaved': "📍 Место ёлки запомнили — друзья увидят её именно здесь",
   'toast.loadingAr': 'Загружаем AR… 📷',
+  'anchor.here': "🎯 Ёлка там, куда я смотрю",
+  'anchor.movedHere': "Готово! Ёлка там, куда ты смотрел 🎄",
 };
 
 export default ru;

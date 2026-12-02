@@ -52,6 +52,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 
 const ROTATE_STEP = Math.PI / 12; // 15°
 
+/** How far in front of the player the space's centre is put when they stand near it. */
+const AHEAD_M = 2.2;
+const DEBUG = new URLSearchParams(location.search).has('debug');
+
 const ROLE_KEYS: Record<Role, Key> = { owner: 'info.owner', editor: 'share.editor', contributor: 'share.contributor', viewer: 'share.viewer' };
 
 /**
@@ -93,6 +97,12 @@ export class Game {
   /** Slowly circles the player's space behind the main menu. */
   private readonly menuCam: ArcRotateCamera;
   private arSupported = false;
+  /** Session point the space's centre is put on when the player is near it. */
+  private originAhead: { x: number; z: number } | null = null;
+  /** The player put the space where they aimed: GPS no longer moves it this session. */
+  private pinnedHere = false;
+  private slamPlacement: { x: number; y: number; z: number; rotY: number; originAhead: { x: number; z: number } | null; pinned: boolean } | null =
+    null;
   private glow!: GlowLayer;
   private shownCoins: number | null = null;
   /** Items that just appeared and are still "popping" in. */
@@ -153,6 +163,7 @@ export class Game {
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
       this.renderScan();
+      if (DEBUG) this.renderDebug();
       if (this.pops.length) {
         for (const p of this.pops) {
           p.t = Math.min(1, p.t + dt / 0.38);
@@ -634,7 +645,8 @@ export class Game {
         const [ok] = await Promise.all([requestOrientationPermission(), kind === 'ar' ? true : requestMotionPermission()]);
         if (!ok && kind === 'camera') this.toast(t('sensors.denied'));
       }
-      this.mode?.dispose();
+      this.rememberSlamPlacement();
+    this.mode?.dispose();
       this.mode = null;
       if (kind === '3d') {
         this.mode = new View3D(this.scene, this.canvas);
@@ -664,13 +676,24 @@ export class Game {
     this.setRealWorldLook(real);
     this.root.position.setAll(0);
     this.root.rotation.setAll(0);
+    this.originAhead = null;
+    this.pinnedHere = false;
     this.aligned = false;
     this.manual = { ...NO_MANUAL };
+    const back = this.mode instanceof SlamMode && this.mode.resumed ? this.slamPlacement : null;
+    if (back) {
+      // Same tracking session as before: the space goes back exactly where it was.
+      this.root.position.set(back.x, back.y, back.z);
+      this.root.rotation.set(0, back.rotY, 0);
+      this.originAhead = back.originAhead;
+      this.pinnedHere = back.pinned;
+      this.aligned = true;
+    }
     if (real) {
       this.compass.start();
       this.gps.start();
       // Give the compass and GPS a moment, then line the space up.
-      window.setTimeout(() => this.align(false), 1500);
+      if (!back) window.setTimeout(() => this.align(false), 1500);
       // No modal over the camera: the tree's spot is saved with the first item.
       if (kind === 'camera') this.toast(t('scan.camera'));
     }
@@ -682,6 +705,7 @@ export class Game {
   private async exit(): Promise<void> {
     this.controller.cancel();
     this.controller.select(null);
+    this.rememberSlamPlacement();
     const m = this.mode;
     this.mode = null;
     m?.dispose();
@@ -710,10 +734,26 @@ export class Game {
     const camYaw = Math.atan2(forward.x, forward.z);
     const cam = mode.camera.globalPosition;
     const offset = anchor ? playerOffset(anchor, this.gps.last) : { x: 0, z: 0, distanceM: null };
+    // GPS can't tell where exactly the player stands near the tree (metres of
+    // error), and the space's centre on the player's feet puts the tree inside
+    // them. So near the anchor, the centre goes a couple of metres in front of
+    // where the phone looked first, and stays there for this session.
+    let camPos = { x: cam.x, z: cam.z };
+    if (this.pinnedHere && this.originAhead) {
+      camPos = this.originAhead;
+      offset.x = 0;
+      offset.z = 0;
+    } else if (offset.x === 0 && offset.z === 0) {
+      if (!this.originAhead) {
+        const len = Math.hypot(forward.x, forward.z) || 1;
+        this.originAhead = { x: cam.x + (forward.x / len) * AHEAD_M, z: cam.z + (forward.z / len) * AHEAD_M };
+      }
+      camPos = this.originAhead;
+    }
     const tr = computeRootTransform({
       camYaw,
       headingDeg: heading ?? camYaw * (180 / Math.PI),
-      camPos: { x: cam.x, z: cam.z },
+      camPos,
       playerEnu: offset,
       floorY: mode.floorY(),
       manual: this.manual,
@@ -795,6 +835,36 @@ export class Game {
 
   private get canSetAnchor(): boolean {
     return this.role === 'owner' || this.role === 'editor';
+  }
+
+  /** Leaving world tracking: remember where the space sits in the engine's map of the room. */
+  private rememberSlamPlacement(): void {
+    if (!(this.mode instanceof SlamMode)) return;
+    this.slamPlacement = {
+      x: this.root.position.x,
+      y: this.root.position.y,
+      z: this.root.position.z,
+      rotY: this.root.rotation.y,
+      originAhead: this.originAhead,
+      pinned: this.pinnedHere,
+    };
+  }
+
+  /** Puts the whole space (the tree's spot) where the player aims on the floor. */
+  private moveSpaceToAim(): void {
+    const p = this.mode?.needsAnchor ? this.mode.floorPoint() : null;
+    if (!p) {
+      this.toast(t('hint.aim_floor'), 'error');
+      return;
+    }
+    this.originAhead = { x: p.x, z: p.z };
+    this.pinnedHere = true;
+    this.manual = { ...NO_MANUAL };
+    this.align(false);
+    $('anchor-panel').hidden = true;
+    sfx.play('pop');
+    haptic(15);
+    this.toast(t('anchor.movedHere'));
   }
 
   private async setAnchorHere(auto = false): Promise<void> {
@@ -1068,6 +1138,7 @@ export class Game {
     $('btn-anchor').onclick = () => this.openAnchorPanel();
     $('btn-anchor-close').onclick = () => ($('anchor-panel').hidden = true);
     $('btn-anchor-set').onclick = () => void this.setAnchorHere();
+    $('btn-anchor-here').onclick = () => this.moveSpaceToAim();
     $('btn-anchor-align').onclick = () => {
       this.manual = { ...NO_MANUAL };
       this.align(true);
@@ -1247,6 +1318,32 @@ export class Game {
     coach.hidden = !text;
     coach.textContent = text;
     document.querySelectorAll<HTMLElement>('#catalog .card').forEach((c) => c.classList.toggle('coach-target', !!target && c.dataset.def === target));
+  }
+
+  private lastDebug = 0;
+
+  /** ?debug=1 shows what the tracking engine reports, to diagnose phones remotely. */
+  private renderDebug(): void {
+    const now = performance.now();
+    if (now - this.lastDebug < 400) return;
+    this.lastDebug = now;
+    let el = document.getElementById('debug');
+    if (!el) {
+      el = document.createElement('pre');
+      el.id = 'debug';
+      el.style.cssText =
+        'position:fixed;left:6px;top:70px;z-index:9;margin:0;padding:6px 8px;font:11px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.7);border-radius:8px;pointer-events:none;white-space:pre';
+      document.body.append(el);
+    }
+    const m = this.mode;
+    const lines = [`mode:${m?.kind ?? 'menu'} ar:${this.arSupported} ua:${navigator.userAgent.slice(0, 60)}`];
+    if (m instanceof SlamMode) lines.push(m.debugInfo());
+    if (m) {
+      const c = m.camera.globalPosition;
+      lines.push(`root ${this.root.position.x.toFixed(2)} ${this.root.position.z.toFixed(2)} rot ${this.root.rotation.y.toFixed(2)}`);
+      lines.push(`camG ${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.z.toFixed(2)} gps:${this.gps.last ? Math.round(this.gps.last.accuracyM) + 'm' : '-'} hdg:${this.compass.heading()?.toFixed(0) ?? '-'}`);
+    }
+    el.textContent = lines.join('\n');
   }
 
   /** In AR, until a surface is found the player is shown how to look around. */

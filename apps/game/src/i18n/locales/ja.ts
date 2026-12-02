@@ -250,6 +250,8 @@ const ja: Dict = {
   'scan.camera': "スマホを前に持って床を見てね",
   'anchor.autoSaved': "📍 ツリーの場所を保存しました — 友だちもここで見られます",
   'toast.loadingAr': 'ARを読み込み中… 📷',
+  'anchor.here': "🎯 ねらった場所にツリーを置く",
+  'anchor.movedHere': "できた！ ねらった場所にツリーを移しました 🎄",
 };
 
 export default ja;

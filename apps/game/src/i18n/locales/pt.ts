@@ -250,6 +250,8 @@ const pt: Dict = {
   'scan.camera': "Segure o celular à sua frente e olhe para o chão",
   'anchor.autoSaved': "📍 Lugar da árvore salvo — seus amigos a verão bem aqui",
   'toast.loadingAr': 'Carregando AR… 📷',
+  'anchor.here': "🎯 A árvore vai para onde estou mirando",
+  'anchor.movedHere': "Pronto! A árvore está onde você mirou 🎄",
 };
 
 export default pt;

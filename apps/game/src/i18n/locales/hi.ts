@@ -250,6 +250,8 @@ const hi: Dict = {
   'scan.camera': "फ़ोन को सामने रखें और ज़मीन की ओर देखें",
   'anchor.autoSaved': "📍 पेड़ की जगह सहेज ली — दोस्त इसे यहीं देखेंगे",
   'toast.loadingAr': 'AR लोड हो रहा है… 📷',
+  'anchor.here': "🎯 पेड़ वहीं जहाँ मैं निशाना लगा रहा हूँ",
+  'anchor.movedHere': "हो गया! पेड़ वहीं है जहाँ आपने निशाना लगाया 🎄",
 };
 
 export default hi;
