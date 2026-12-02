@@ -105,7 +105,7 @@ export class Gps {
         this.last = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy, at: Date.now() };
         this.onUpdate?.(this.last);
       },
-      (err) => this.onError?.(err.code === err.PERMISSION_DENIED ? 'Нет доступа к геолокации' : 'GPS недоступен'),
+      (err) => this.onError?.(err.code === err.PERMISSION_DENIED ? 'Разреши доступ к местоположению 📍' : 'Не видим спутники — выйди на открытое место 🛰️'),
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
     );
   }

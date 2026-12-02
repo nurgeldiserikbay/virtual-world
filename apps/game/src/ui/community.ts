@@ -5,13 +5,13 @@ import type { Gps } from '../geo/sensors';
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const RATE_ERRORS: Record<string, string> = {
-  too_early: 'Сначала посмотрите пространство хотя бы 10 секунд',
-  need_onsite: 'Оценить можно на месте: подойдите к ёлке. Удалённо — когда владелец опубликует 3D-макет',
-  daily_limit: 'На сегодня лимит оценок исчерпан',
+  too_early: 'Сначала полюбуйся ёлкой хотя бы 10 секунд 👀',
+  need_onsite: 'Подойди к ёлке, чтобы оценить. Издалека — когда хозяин поделится 3D-ёлкой',
+  daily_limit: 'На сегодня оценки закончились — приходи завтра',
   gps_suspicious: 'GPS выглядит недостоверно. Попробуйте позже',
-  own_space: 'Свои пространства оценивать нельзя',
-  season_closed: 'Сезон закрыт — оценки не принимаются',
-  forbidden: 'Нет доступа к этому пространству',
+  own_space: 'Свою ёлку оценивать нельзя 😉',
+  season_closed: 'Сезон закончился — оценки больше не принимаются',
+  forbidden: 'Нет доступа к этой ёлке',
 };
 
 export interface CommunityContext {
@@ -67,7 +67,7 @@ export class CommunityUi {
   private async openRate(): Promise<void> {
     const id = this.ctx.foreignSpaceId();
     if (!id) return;
-    if (!this.ctx.remote() && !(await this.ctx.login('Войдите, чтобы оценивать'))) return;
+    if (!this.ctx.remote() && !(await this.ctx.login('Войди, чтобы ставить оценки ⭐'))) return;
     $('rate-panel').hidden = false;
     this.ctx.gps.start();
     try {
@@ -83,12 +83,12 @@ export class CommunityUi {
     const summary = $('rate-summary');
     const status = $('rate-status');
     if (!i?.season) {
-      summary.textContent = 'Сейчас нет активного сезона.';
+      summary.textContent = 'Сейчас сезон не идёт.';
       status.textContent = '';
       this.paintStars(0, true);
       return;
     }
-    summary.textContent = i.score === null ? `${i.season.title}: оценок пока нет.` : `${i.season.title}: ★ ${i.score.toFixed(2)} · голосов: ${i.votes}`;
+    summary.textContent = i.score === null ? 'Ещё никто не оценил — будь первым!' : `★ ${i.score.toFixed(1)} · оценили ${i.votes}`;
     this.paintStars(i.myScore ?? 0, !i.canRate);
     if (!i.canRate) {
       status.textContent = RATE_ERRORS[i.reason ?? ''] ?? 'Оценка недоступна';
@@ -96,12 +96,12 @@ export class CommunityUi {
     }
     const near = this.ctx.gps.last;
     status.textContent = i.myScore
-      ? 'Вы уже оценили. Можно изменить оценку до конца сезона.'
+      ? 'Ты уже оценил — можно передумать до конца сезона'
       : near
-        ? 'Рядом с ёлкой оценка считается полностью, издалека — наполовину.'
+        ? 'Ты рядом — твоя оценка весит больше всего!'
         : i.remoteAllowed
-          ? 'Можно оценить и удалённо (засчитается наполовину).'
-          : 'Оценить можно, находясь рядом с ёлкой.';
+          ? 'Можно оценить и издалека'
+          : 'Подойди к ёлке, чтобы оценить';
   }
 
   private paintStars(value: number, disabled: boolean): void {
@@ -117,7 +117,7 @@ export class CommunityUi {
     if (!id || !r) return;
     const wait = (this.info?.minVisitSeconds ?? 10) * 1000 - (Date.now() - this.openedAt);
     if (wait > 0) {
-      $('rate-status').textContent = `Посмотрите пространство ещё ${Math.ceil(wait / 1000)} с`;
+      $('rate-status').textContent = `Полюбуйся ещё ${Math.ceil(wait / 1000)} с…`;
       return;
     }
     if (!this.info?.canRate) return;
@@ -127,7 +127,7 @@ export class CommunityUi {
       const res = await r.rate(id, score, geo);
       this.info = await r.rating(id);
       this.renderRate();
-      $('rate-status').textContent = res.source === 'onsite' ? 'Оценка учтена: вы рядом с ёлкой' : 'Оценка учтена удалённо (вес меньше)';
+      $('rate-status').textContent = res.source === 'onsite' ? 'Спасибо! Оценка засчитана ⭐' : 'Спасибо! Оценка засчитана издалека ⭐';
     } catch (e) {
       const reason = e instanceof RepoError ? (e.reason ?? e.message) : '';
       $('rate-status').textContent = RATE_ERRORS[reason] ?? 'Не получилось оценить';
@@ -144,12 +144,12 @@ export class CommunityUi {
   private async loadBoard(): Promise<void> {
     document.querySelectorAll<HTMLButtonElement>('[data-board]').forEach((b) => b.classList.toggle('active', b.dataset.board === this.boardKind));
     const list = $('board-list');
-    list.replaceChildren(note('Загружаем…'));
+    list.replaceChildren(note('Загружаем… ❄️'));
     const repo = this.ctx.remote() ?? (await import('../data/remoteRepo')).RemoteRepo.anonymous();
     try {
       if (this.boardKind === 'hall') {
         const entries = await repo.hall();
-        $('board-title').textContent = 'Зал славы';
+        $('board-title').textContent = '👑 Зал славы';
         this.renderEntries(entries, true);
         return;
       }
@@ -157,27 +157,27 @@ export class CommunityUi {
       if (this.boardKind === 'nearby') {
         const fix = await currentPosition();
         if (!fix) {
-          list.replaceChildren(note('Нужен доступ к геолокации, чтобы показать ёлки рядом.'));
+          list.replaceChildren(note('Разреши доступ к местоположению — покажем ёлки рядом 📍'));
           return;
         }
         geo = fix;
       }
       if (this.boardKind === 'friends' && !this.ctx.remote()) {
-        list.replaceChildren(note('Войдите, чтобы видеть ёлки друзей.'));
+        list.replaceChildren(note('Войди, чтобы видеть ёлки друзей'));
         return;
       }
       const res = await repo.leaderboard(this.boardKind, geo);
-      $('board-title').textContent = res.season ? `Рейтинг · ${res.season.title}` : 'Рейтинг';
+      $('board-title').textContent = '🏆 Рейтинг';
       this.renderEntries(res.entries, false);
     } catch (e) {
-      list.replaceChildren(note(e instanceof RepoError && e.code === 'network' ? 'Нет связи с сервером' : 'Не удалось загрузить рейтинг'));
+      list.replaceChildren(note(e instanceof RepoError && e.code === 'network' ? 'Нет интернета 📡' : 'Не удалось загрузить рейтинг'));
     }
   }
 
   private renderEntries(entries: BoardEntry[], hall: boolean): void {
     const list = $('board-list');
     if (!entries.length) {
-      list.replaceChildren(note(hall ? 'Пока пусто: победители появятся после завершения сезона.' : 'Пока никто не оценён. Станьте первым!'));
+      list.replaceChildren(note(hall ? 'Победители появятся, когда закончится сезон 👑' : 'Пока пусто — стань первым! ⭐'));
       return;
     }
     const me = this.ctx.remote()?.userId;
@@ -199,7 +199,7 @@ export class CommunityUi {
         const text = document.createElement('div');
         text.append(span('', e.title), document.createElement('br'), span('who', hall ? `${e.ownerName} · ${e.seasonTitle ?? ''}` : e.ownerName));
         const right = document.createElement('div');
-        right.append(span('score', `★ ${e.score.toFixed(2)}`), document.createElement('br'), span('votes', `${e.votes} гол.`));
+        right.append(span('score', `★ ${e.score.toFixed(2)}`), document.createElement('br'), span('votes', `${e.votes} оцен.`));
         row.append(rank, pic, text, right);
         row.onclick = () => {
           $('board-panel').hidden = true;

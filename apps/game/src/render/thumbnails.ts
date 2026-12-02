@@ -16,7 +16,12 @@ import { buildRecipe, makeMaterialFactory } from './recipes';
  * Renders a small picture of every catalogue item with the same models and
  * shading as the game, for the shop cards. Runs once, in a hidden scene.
  */
-export async function renderThumbnails(engine: AbstractEngine, defs: ItemDef[], size = 160): Promise<Map<string, string>> {
+export async function renderThumbnails(
+  engine: AbstractEngine,
+  defs: ItemDef[],
+  size = 160,
+  onEach?: (id: string, url: string) => void,
+): Promise<Map<string, string>> {
   const scene = new Scene(engine, { virtual: true });
   scene.clearColor = new Color4(0, 0, 0, 0);
   scene.ambientColor = new Color3(0.35, 0.35, 0.42);
@@ -46,7 +51,9 @@ export async function renderThumbnails(engine: AbstractEngine, defs: ItemDef[], 
     cam.target.copyFrom(bb.centerWorld);
     cam.radius = (bb.radiusWorld / Math.sin(cam.fov / 2)) * 0.82;
     try {
-      out.set(def.id, await CreateScreenshotUsingRenderTargetAsync(engine, cam, size, 'image/png', 4, false));
+      const url = await CreateScreenshotUsingRenderTargetAsync(engine, cam, size, 'image/png', 4, false);
+      out.set(def.id, url);
+      onEach?.(def.id, url);
     } catch (e) {
       console.warn('thumbnail failed', def.id, e);
     }

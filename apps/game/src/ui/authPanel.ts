@@ -22,8 +22,8 @@ export function openAuth(note?: string): Promise<string | null> {
 
   const setMode = (m: 'login' | 'register'): void => {
     mode = m;
-    $('auth-title').textContent = m === 'login' ? 'Вход' : 'Регистрация';
-    $('btn-auth-submit').textContent = m === 'login' ? 'Войти' : 'Создать аккаунт';
+    $('auth-title').textContent = m === 'login' ? 'С возвращением! 👋' : 'Новый игрок 🎅';
+    $('btn-auth-submit').textContent = m === 'login' ? 'Войти' : 'Начать играть';
     $('field-name').hidden = m === 'login';
     $<HTMLInputElement>('auth-password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
     document.querySelectorAll<HTMLButtonElement>('[data-auth]').forEach((b) => b.classList.toggle('active', b.dataset.auth === m));

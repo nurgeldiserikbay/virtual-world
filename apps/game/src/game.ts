@@ -4,12 +4,12 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import {
-  canPlace,
   catalogLookup,
   quatFromYaw,
   RepoError,
-  yawFromQuat,
   type DefLookup,
   type ItemDef,
   type ModuleManifest,
@@ -37,7 +37,8 @@ import type { ModeKind, ViewMode } from './modes/types';
 import { View3D } from './modes/view3d';
 import { CameraGyroMode } from './modes/cameraGyro';
 import { isArSupported, WebXrArMode } from './modes/webxrAr';
-import { hintText, iconOf, MODE_LABELS } from './ui/texts';
+import { hintText, iconOf } from './ui/texts';
+import { haptic, sfx } from './ui/sfx';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -85,6 +86,12 @@ export class Game {
   private viewingSnapshot: { id: string; title: string; authorName: string } | null = null;
   private readonly community: CommunityUi;
   private config: ClientConfig | null = null;
+  /** Slowly circles the player's space behind the main menu. */
+  private readonly menuCam: ArcRotateCamera;
+  private arSupported = false;
+  private shownCoins: number | null = null;
+  /** Items that just appeared and are still "popping" in. */
+  private pops: { mesh: AbstractMesh; t: number }[] = [];
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -125,12 +132,31 @@ export class Game {
     });
     this.controller.onChange = () => this.renderUi();
 
+    this.menuCam = new ArcRotateCamera('menu-cam', -Math.PI / 2.3, 1.2, 9.5, new Vector3(0, 1.0, 0), this.scene);
+    this.menuCam.minZ = 0.05;
+    this.scene.activeCamera = this.menuCam;
+    this.renderer.onInstance = (mesh) => {
+      mesh.scaling.setAll(0.01);
+      this.pops.push({ mesh, t: 0 });
+    };
+
     this.scene.onBeforeRenderObservable.add(() => {
+      const dt = this.engine.getDeltaTime() / 1000;
       // In AR the floor height becomes known only after the first hit-tests.
       if (this.mode?.kind === 'ar') this.root.position.y = this.mode.floorY();
+      if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
+      if (this.pops.length) {
+        for (const p of this.pops) {
+          p.t = Math.min(1, p.t + dt / 0.38);
+          // easeOutBack: a little overshoot, like a cartoon pop.
+          const k = 1.9;
+          const x = p.t - 1;
+          p.mesh.scaling.setAll(Math.max(0.01, 1 + (k + 1) * x * x * x + k * x * x));
+        }
+        this.pops = this.pops.filter((p) => p.t < 1 && !p.mesh.isDisposed());
+      }
     });
     this.engine.runRenderLoop(() => {
-      // No camera on the start screen: nothing to draw yet.
       if (this.scene.activeCamera) this.scene.render();
     });
     window.addEventListener('resize', () => this.engine.resize());
@@ -177,15 +203,24 @@ export class Game {
     } catch (e) {
       this.handleLoadError(e);
     }
-    if (await isArSupported()) $('btn-mode-ar').hidden = false;
+    this.arSupported = await isArSupported();
+    this.renderUi();
     // Uploaded models are fetched in the background, so placing them is instant.
     for (const def of this.manifest.catalog) if (def.visual.kind === 'glb' && !def.retired) void this.renderer.ensure(def);
     // Shop pictures are rendered with the game's own models.
-    void renderThumbnails(this.engine, this.manifest.catalog)
-      .then((t) => {
-        this.thumbs = t;
-        this.renderUi();
-      })
+    // Shop cards get their picture as soon as it is ready, shop order first.
+    void renderThumbnails(this.engine, this.manifest.catalog, 160, (id, url) => {
+      this.thumbs.set(id, url);
+      const img = document.querySelector<HTMLElement>(`#catalog .card[data-def="${id}"] .icon`);
+      if (img) {
+        const pic = document.createElement('img');
+        pic.src = url;
+        pic.alt = '';
+        img.style.color = '';
+        img.replaceChildren(pic);
+      }
+    })
+      .then(() => this.renderUi())
       .catch((e) => console.warn(e));
   }
 
@@ -193,7 +228,7 @@ export class Game {
 
   private async reload(): Promise<void> {
     if (this.viewingSnapshot && this.snapshot) {
-      this.renderer.sync(this.snapshot.placements);
+      this.syncScene();
       this.resubscribe();
       this.renderUi();
       return;
@@ -204,12 +239,73 @@ export class Game {
     this.role = snap.role;
     this.coins = this.repo.kind === 'remote' && this.repo.userId === 'anon' ? 0 : (await this.repo.wallet()).coins;
     this.inventory = await this.repo.inventory();
-    this.renderer.sync(snap.placements);
+    this.syncScene();
     if (this.controller.selectedId && !snap.placements.some((p) => p.id === this.controller.selectedId && p.status === 'placed')) {
       this.controller.select(null);
     }
     this.resubscribe();
     this.renderUi();
+  }
+
+  /**
+   * Draws the space. Behind the menu an empty space shows a decorated example
+   * tree instead, so a new player sees what they can build; it is never saved.
+   */
+  private syncScene(): void {
+    const real = this.snapshot?.placements ?? [];
+    const empty = !real.some((p) => p.status === 'placed');
+    const showDemo = !this.mode && empty && !this.viewingSnapshot && !this.openSpaceId;
+    this.renderer.sync(showDemo ? this.demoPlacements() : real);
+  }
+
+  private demoCache: Placement[] | null = null;
+
+  private demoPlacements(): Placement[] {
+    if (this.demoCache) return this.demoCache;
+    const cat = this.manifest.catalog.filter((d) => d.visual.kind === 'procedural' && !d.retired && !d.shopHidden);
+    const tree = cat.find((d) => (d.hangSlots?.length ?? 0) > 0);
+    const out: Placement[] = [];
+    const make = (def: ItemDef, pos: { x: number; y: number; z: number }, yaw = 0, parentId: string | null = null, slotIndex: number | null = null): string => {
+      const id = `demo-${out.length}`;
+      out.push({
+        id,
+        spaceId: 'demo',
+        itemDefId: def.id,
+        parentId,
+        slotIndex,
+        pos,
+        rot: quatFromYaw(yaw),
+        scale: 1,
+        status: 'placed',
+        placedBy: 'demo',
+        version: 1,
+        updatedAt: '',
+      });
+      return id;
+    };
+    if (tree) {
+      const treeId = make(tree, { x: 0, y: 0, z: 0 });
+      const hang = cat.filter((d) => d.placement === 'hang');
+      const star = hang.find((d) => /star/.test(d.id));
+      const balls = hang.filter((d) => d !== star);
+      const slots = tree.hangSlots!;
+      if (star) make(star, { ...slots[0]! }, 0, treeId, 0);
+      for (let i = 1; i < slots.length && balls.length; i += 2) make(balls[i % balls.length]!, { ...slots[i]! }, 0, treeId, i);
+    }
+    const floor = cat.filter((d) => d.placement === 'floor' && d !== tree);
+    const spots = [
+      { x: 1.1, z: -0.9, yaw: 0.4 },
+      { x: -1.2, z: -0.7, yaw: -0.3 },
+      { x: 2.3, z: 0.4, yaw: -0.8 },
+      { x: -2.2, z: 0.6, yaw: 0.9 },
+      { x: 0.3, z: -1.6, yaw: 0.1 },
+    ];
+    spots.forEach((s, i) => {
+      const d = floor[i];
+      if (d) make(d, { x: s.x, y: 0, z: s.z }, s.yaw);
+    });
+    this.demoCache = out;
+    return out;
   }
 
   /** Live updates from other players: reload the space when it changes. */
@@ -307,13 +403,13 @@ export class Game {
     const r = this.remote;
     if (!r || !this.config || this.busy) return;
     this.busy = true;
-    this.toast('Загружаем рекламу…');
+    this.toast('Включаем ролик… 🎬');
     try {
       const res = await watchRewardedAd(r, this.config);
       if (res.ok) {
         this.coins = res.coins;
         this.renderUi();
-        this.toast(`+${res.reward} 🪙 за просмотр`);
+        this.toast(`+${res.reward} монеток! 🪙`, 'reward');
       } else {
         this.toast(
           res.reason === 'daily_limit'
@@ -452,6 +548,23 @@ export class Game {
 
   // ---------- modes ----------
 
+  /** The best real-world view this device offers, or null (desktop). */
+  private realKind(): ModeKind | null {
+    if (this.arSupported) return 'ar';
+    const touch = matchMedia('(pointer: coarse)').matches;
+    if (touch && !!navigator.mediaDevices?.getUserMedia && 'DeviceOrientationEvent' in window) return 'camera';
+    return null;
+  }
+
+  /** One button for everyone: the game picks AR, the camera or 3D by itself. */
+  private async play(): Promise<void> {
+    sfx.unlock();
+    sfx.play('start');
+    // A frozen 3D snapshot is for turning around, not for walking around.
+    const kind = this.viewingSnapshot ? '3d' : (this.realKind() ?? '3d');
+    await this.enter(kind);
+  }
+
   private async enter(kind: ModeKind): Promise<void> {
     try {
       if (kind !== '3d') {
@@ -467,16 +580,27 @@ export class Game {
         this.mode = await CameraGyroMode.create(this.scene, $<HTMLVideoElement>('camera-bg'));
       } else {
         const ar = await WebXrArMode.create(this.scene, $('ui'));
-        ar.onEnded = () => void this.exit();
+        // Ending the session from the system UI takes the player back to the menu.
+        ar.onEnded = () => {
+          if (this.mode === ar) void this.exit();
+        };
         this.mode = ar;
       }
     } catch (e) {
       console.error(e);
-      this.toast(e instanceof Error ? e.message : 'Не удалось запустить режим');
       this.mode = null;
+      if (kind !== '3d') {
+        // No camera permission or no AR after all: the game still works in 3D.
+        this.toast('Камера не открылась — играем в 3D 🎄');
+        await this.enter('3d');
+        return;
+      }
+      this.scene.activeCamera = this.menuCam;
+      this.toast('Не получилось запустить игру');
       return;
     }
     this.mode.onTap = () => void this.handleTap();
+    this.syncScene();
     const real = this.mode.needsAnchor;
     this.environment.setRealWorld(real);
     this.root.position.setAll(0);
@@ -488,7 +612,7 @@ export class Game {
       this.gps.start();
       // Give the compass and GPS a moment, then line the space up.
       window.setTimeout(() => this.align(false), 1500);
-      if (!this.snapshot?.space.anchor) this.openAnchorPanel();
+      if (!this.snapshot?.space.anchor && this.canSetAnchor) this.openAnchorPanel();
     }
     $('start').hidden = true;
     this.renderUi();
@@ -503,8 +627,13 @@ export class Game {
     this.compass.dispose();
     this.gps.dispose();
     $('anchor-panel').hidden = true;
+    for (const id of ['photo-panel', 'share-panel', 'rate-panel']) $(id).hidden = true;
     $('start').hidden = false;
     this.environment.setRealWorld(false);
+    this.root.position.setAll(0);
+    this.root.rotation.setAll(0);
+    this.scene.activeCamera = this.menuCam;
+    this.syncScene();
     this.renderUi();
   }
 
@@ -532,7 +661,7 @@ export class Game {
     this.root.rotation.set(0, t.rotY, 0);
     this.aligned = true;
     if (announce) {
-      this.toast(heading === null ? 'Компас недоступен — подстройте поворот вручную' : 'Сцена выровнена по компасу');
+      this.toast(heading === null ? 'Компас спит — подвинь ёлку стрелками' : 'Готово, ёлка на месте! 🎄');
     }
     this.renderAnchorStatus();
     this.renderUi();
@@ -576,28 +705,46 @@ export class Game {
     const anchor = this.snapshot?.space.anchor;
     const fix = this.gps.last;
     const heading = this.compass.heading();
-    const parts: string[] = [];
     if (!anchor) {
-      parts.push('Якоря ещё нет. Встаньте в центр своего места, направьте телефон туда, где будет ёлка, и нажмите «Поставить якорь здесь».');
+      $('anchor-status').textContent =
+        'Встань туда, где будет стоять ёлка, и нажми зелёную кнопку. Мы запомним это место — друзья увидят ёлку здесь же!';
     } else {
       const off = playerOffset(anchor, fix);
-      parts.push(off.distanceM === null ? 'Якорь стоит. Ждём GPS…' : `Якорь стоит. До него ≈ ${Math.round(off.distanceM)} м.`);
+      $('anchor-status').textContent =
+        off.distanceM === null
+          ? 'Место ёлки отмечено. Ищем тебя на карте…'
+          : off.distanceM < 15
+            ? 'Ты рядом с ёлкой! Если она стоит криво — нажми «Подогнать».'
+            : `До твоей ёлки ≈ ${Math.round(off.distanceM)} м. Подойди поближе!`;
     }
-    parts.push(fix ? `GPS ±${Math.round(fix.accuracyM)} м.` : 'GPS: нет данных.');
-    parts.push(heading === null ? 'Компас: нет данных.' : `Компас: ${Math.round(heading)}°.`);
-    $('anchor-status').textContent = parts.join(' ');
-    $<HTMLButtonElement>('btn-anchor-align').disabled = !anchor;
-    $<HTMLButtonElement>('btn-anchor-set').hidden = this.role !== 'owner' && this.role !== 'editor';
+    const chip = (text: string, ok: boolean): HTMLSpanElement => {
+      const c = document.createElement('span');
+      c.className = ok ? 'ok' : 'wait';
+      c.textContent = text;
+      return c;
+    };
+    $('anchor-chips').replaceChildren(
+      chip(fix ? `🛰️ точность ${Math.round(fix.accuracyM)} м` : '🛰️ ищем спутники…', !!fix && fix.accuracyM < 25),
+      chip(heading === null ? '🧭 компас спит' : '🧭 компас ✓', heading !== null),
+    );
+    $<HTMLButtonElement>('btn-anchor-align').hidden = !anchor;
+    const set = $<HTMLButtonElement>('btn-anchor-set');
+    set.hidden = !this.canSetAnchor;
+    set.textContent = anchor ? '📍 Перенести ёлку сюда' : '📍 Ёлка будет здесь!';
+  }
+
+  private get canSetAnchor(): boolean {
+    return this.role === 'owner' || this.role === 'editor';
   }
 
   private async setAnchorHere(): Promise<void> {
     if (!this.snapshot || this.busy) return;
     if (this.role !== 'owner' && this.role !== 'editor') {
-      this.toast('Якорь ставит владелец или редактор');
+      this.toast('Место выбирает хозяин ёлки');
       return;
     }
     if (!this.gps.supported) {
-      this.toast('GPS недоступен на этом устройстве');
+      this.toast('Телефон не даёт узнать, где ты 🛰️');
       return;
     }
     this.busy = true;
@@ -607,10 +754,10 @@ export class Game {
     try {
       const avg = await this.gps.sample(6000, (p, acc) => {
         fill.style.width = `${Math.round(p * 100)}%`;
-        $('anchor-status').textContent = `Определяем точку… ${acc ? `точность ±${Math.round(acc)} м` : 'ждём GPS'}`;
+        $('anchor-status').textContent = `Запоминаем место… ${acc ? `точность ${Math.round(acc)} м` : 'ищем спутники'}`;
       });
       if (!avg) {
-        this.toast('Не удалось получить координаты');
+        this.toast('Не нашли тебя на карте — попробуй на улице 🛰️', 'error');
         return;
       }
       const heading = this.compass.heading();
@@ -624,7 +771,8 @@ export class Game {
       this.snapshot = { ...this.snapshot, space };
       this.manual = { ...NO_MANUAL };
       this.align(false);
-      this.toast(`Якорь поставлен (±${Math.round(avg.accuracyM)} м)`);
+      this.toast('Место ёлки запомнили! 📍', 'reward');
+      $('anchor-panel').hidden = true;
     } catch (e) {
       this.toast(this.errorText(e));
     } finally {
@@ -643,24 +791,30 @@ export class Game {
       return;
     }
     const id = this.controller.pickAtAim();
-    this.controller.select(id === this.controller.selectedId ? null : id);
+    const next = id === this.controller.selectedId ? null : id;
+    if (next) {
+      sfx.play('select');
+      haptic(8);
+    }
+    this.controller.select(next);
   }
 
   private async startPlacing(def: ItemDef, moving: Placement | null = null): Promise<void> {
     if (!this.mode) return;
     if (!this.renderer.isReady(def)) {
-      this.toast('Загружаем модель…');
+      this.toast('Достаём из коробки… 📦');
       await this.renderer.ensure(def);
       if (!this.mode) return;
     }
     if (!this.canPlace) {
-      this.toast(this.repo.userId === 'anon' ? 'Войдите, чтобы украшать' : 'У вас доступ только на просмотр');
+      this.toast(this.repo.userId === 'anon' ? 'Войди, чтобы украшать 🎄' : 'Эту ёлку можно только смотреть 👀', 'error');
       return;
     }
     if (!moving && this.coins < def.price && (this.inventory[def.id] ?? 0) === 0) {
-      this.toast('Не хватает монет');
+      this.toast('Не хватает монеток 🪙', 'error');
       return;
     }
+    sfx.play('tap');
     this.controller.start(def, moving);
   }
 
@@ -668,7 +822,7 @@ export class Game {
     const st = this.controller.placing;
     if (!st || !this.snapshot || this.busy) return;
     if (!st.valid || !st.candidate) {
-      this.toast(hintText(st.hint) || 'Сюда поставить нельзя');
+      this.toast(hintText(st.hint) || 'Сюда поставить нельзя', 'error');
       return;
     }
     this.busy = true;
@@ -686,6 +840,8 @@ export class Game {
         // Ornaments and small decor are usually placed in series.
         if (st.def.placement === 'floor') this.controller.cancel();
       }
+      sfx.play('pop');
+      haptic(18);
       await this.reload();
       if (this.controller.placing && !this.controller.placing.moving && this.coins < st.def.price && (this.inventory[st.def.id] ?? 0) === 0) {
         this.controller.cancel();
@@ -700,12 +856,12 @@ export class Game {
   private errorText(e: unknown): string {
     if (!(e instanceof RepoError)) return 'Не получилось сохранить';
     switch (e.code) {
-      case 'not_enough_coins': return 'Не хватает монет';
-      case 'version_conflict': return 'Этот предмет только что изменил другой игрок';
+      case 'not_enough_coins': return 'Не хватает монеток 🪙';
+      case 'version_conflict': return 'Кто-то из друзей только что это поменял';
       case 'rejected': return hintText(e.reason) || 'Сервер не принял изменение';
       case 'forbidden': return 'Нет прав на это действие';
       case 'unauthorized': return 'Войдите заново';
-      case 'network': return 'Нет связи с сервером';
+      case 'network': return 'Нет интернета 📡';
       default: return 'Не получилось сохранить';
     }
   }
@@ -713,40 +869,10 @@ export class Game {
   /** Shows the reason and, when our copy is stale, reloads the space. */
   private async onWriteError(e: unknown): Promise<void> {
     console.error(e);
-    this.toast(this.errorText(e));
+    this.toast(this.errorText(e), 'error');
     if (e instanceof RepoError && (e.code === 'version_conflict' || e.code === 'rejected')) {
       if (e.code === 'version_conflict') this.controller.cancel();
       await this.reload().catch(() => undefined);
-    }
-  }
-
-  private async rotateSelected(delta: number): Promise<void> {
-    const id = this.controller.selectedId;
-    const p = this.snapshot?.placements.find((x) => x.id === id);
-    if (!p || !this.snapshot || this.busy) return;
-    const def = this.def(p.itemDefId);
-    if (!def || def.placement === 'hang') return;
-    const rot = quatFromYaw(yawFromQuat(p.rot) + delta);
-    const check = canPlace({
-      candidate: { itemDefId: p.itemDefId, parentId: p.parentId, slotIndex: p.slotIndex, pos: p.pos, rot },
-      movingId: p.id,
-      placements: this.snapshot.placements,
-      defs: this.defs,
-      limits: { radiusM: this.snapshot.space.radiusM, maxItems: this.snapshot.space.maxItems },
-    });
-    if (!check.ok) {
-      this.toast(hintText(check.reason));
-      return;
-    }
-    this.busy = true;
-    try {
-      await this.repo.move(this.snapshot.space.id, p.id, { pos: p.pos, rot, parentId: p.parentId, slotIndex: p.slotIndex }, p.version);
-      await this.reload();
-      this.controller.select(p.id);
-    } catch (e) {
-      await this.onWriteError(e);
-    } finally {
-      this.busy = false;
     }
   }
 
@@ -758,7 +884,8 @@ export class Game {
       await this.repo.store(this.snapshot.space.id, id);
       this.controller.select(null);
       await this.reload();
-      this.toast('Убрано на склад');
+      sfx.play('whoosh');
+      this.toast('Убрали на склад 📦');
     } catch (e) {
       await this.onWriteError(e);
     } finally {
@@ -775,18 +902,45 @@ export class Game {
   // ---------- UI ----------
 
   private bindUi(): void {
-    $('btn-mode-ar').onclick = () => void this.enter('ar');
-    $('btn-mode-camera').onclick = () => void this.enter('camera');
-    $('btn-mode-3d').onclick = () => void this.enter('3d');
-    $('btn-exit').onclick = () => void this.exit();
+    $('btn-play').onclick = () => void this.play();
+    $('btn-exit').onclick = () => {
+      sfx.play('tap');
+      void this.exit();
+    };
+    $('btn-view').onclick = () => {
+      sfx.play('tap');
+      const real = this.realKind();
+      if (!this.mode || !real) return;
+      void this.enter(this.mode.kind === '3d' ? real : '3d');
+    };
+    $('btn-sound').onclick = () => {
+      sfx.setMuted(!sfx.muted);
+      sfx.play('tap');
+      this.renderUi();
+    };
     $('btn-reset').onclick = async () => {
-      if (!confirm('Удалить временную расстановку и начать заново?')) return;
+      if (!confirm('Убрать все украшения и начать заново?')) return;
       this.guest.reset();
       await this.reload();
-      this.toast('Начинаем заново');
+      this.toast('Начинаем с чистого листа ✨');
     };
-    $('btn-login').onclick = () => void this.login().catch((e) => this.toast(this.errorText(e)));
-    $('btn-logout').onclick = () => void this.logout();
+    $('btn-login').onclick = () => {
+      sfx.play('tap');
+      if (this.remote) $('profile-panel').hidden = false;
+      else void this.login().catch((e) => this.toast(this.errorText(e), 'error'));
+    };
+    $('btn-profile-close').onclick = () => ($('profile-panel').hidden = true);
+    $('btn-logout').onclick = () => {
+      $('profile-panel').hidden = true;
+      void this.logout();
+    };
+    $('coins').onclick = () => {
+      if (this.config?.ads.enabled && this.remote) void this.watchAd();
+      else if (!this.remote) this.toast('Войди, чтобы получать монетки 🪙');
+    };
+    document.querySelectorAll<HTMLButtonElement>('#ui button').forEach((b) =>
+      b.addEventListener('pointerdown', () => sfx.unlock(), { passive: true }),
+    );
     $('btn-my-space').onclick = () => void this.closeSnapshot();
     $('btn-photo').onclick = () => {
       $('photo-panel').hidden = false;
@@ -869,25 +1023,33 @@ export class Game {
   }
 
   private renderAccount(): void {
-    const r = this.remote;
-    const me = r?.me;
-    $('account-status').textContent = me
-      ? `Вы вошли как ${me.user.displayName}. Всё сохраняется в аккаунте.`
-      : 'Гостевой режим: расстановка временная и пропадёт, когда закроешь вкладку.';
-    $('btn-login').hidden = !!me;
-    $('btn-logout').hidden = !me;
-    $('btn-reset').hidden = this.repo !== this.guest;
+    const me = this.remote?.me;
+    $('profile-name').textContent = me ? me.user.displayName : 'Гость';
+    $('profile-sub').textContent = me ? 'Профиль ›' : 'Войти ›';
+    $('avatar').textContent = me ? (me.user.displayName.trim()[0] ?? '🎅').toUpperCase() : '👤';
+    $('profile-big-name').textContent = me?.user.displayName ?? '';
+    $('account-status').hidden = !!me || !!this.viewingSnapshot || !!this.openSpaceId;
+    $('btn-reset').hidden = this.repo !== this.guest || !this.guest.hasDraft();
     $('btn-my-space').hidden = !this.openSpaceId && !this.viewingSnapshot;
+    $('sound-ico').textContent = sfx.muted ? '🔇' : '🔊';
     const info = $('space-info');
     if (this.viewingSnapshot) {
       info.hidden = false;
-      info.textContent = `3D-макет «${this.viewingSnapshot.title}» от ${this.viewingSnapshot.authorName}. Только просмотр — покрутите его в 3D или поставьте вокруг себя в AR.`;
+      info.textContent = `🧊 3D-ёлка игрока ${this.viewingSnapshot.authorName}: «${this.viewingSnapshot.title}». Покрути и полюбуйся!`;
     } else if (this.openSpaceId && this.snapshot) {
       info.hidden = false;
-      info.textContent = `Открыто пространство «${this.snapshot.space.title}». Ваша роль: ${ROLE_LABELS[this.role]}.`;
+      const how: Record<Role, string> = {
+        owner: 'это твоя ёлка',
+        editor: 'ты украшаешь вместе с хозяином',
+        contributor: 'ты можешь дарить игрушки',
+        viewer: 'можно смотреть и оценивать',
+      };
+      info.textContent = `🎄 Ёлка «${this.snapshot.space.title}» — ${how[this.role]}`;
     } else {
       info.hidden = true;
     }
+    const watching = !!this.viewingSnapshot || (!!this.openSpaceId && !this.canPlace);
+    $('play-label').textContent = watching ? 'Смотреть' : 'Играть';
     document.querySelectorAll<HTMLButtonElement>('[data-visibility]').forEach((b) =>
       b.classList.toggle('selected', b.dataset.visibility === this.snapshot?.space.visibility),
     );
@@ -905,19 +1067,85 @@ export class Game {
     if (!isOwnerOnline) $('share-panel').hidden = true;
     const others = this.presence.filter((u) => u.userId !== this.repo.userId).length;
     $('presence').hidden = !(inGame && others > 0);
-    $('presence').textContent = `👥 ${others + 1}`;
+    $('presence').textContent = `👥 ${others + 1} тут`;
     $('topbar').hidden = !inGame;
+    $('side').hidden = !inGame;
     $('bottom').hidden = !inGame;
     $('crosshair').hidden = !(inGame && this.mode?.aimsWithCentre);
-    $('btn-anchor').hidden = !(inGame && this.mode?.needsAnchor);
-    $('mode-label').textContent = this.mode ? MODE_LABELS[this.mode.kind] + (this.mode.needsAnchor && !this.aligned ? ' · ⏳' : '') : '';
-    $('coins').textContent = `🪙 ${this.coins}`;
+
+    const real = this.realKind();
+    const view = $('btn-view');
+    view.hidden = !(inGame && real && !this.viewingSnapshot);
+    if (this.mode) {
+      const to3d = this.mode.kind !== '3d';
+      $('view-ico').textContent = to3d ? '🧊' : real === 'ar' ? '🪄' : '📷';
+      $('view-cap').textContent = to3d ? '3D' : real === 'ar' ? 'AR' : 'Камера';
+    }
+    const anchorBtn = $('btn-anchor');
+    anchorBtn.hidden = !(inGame && this.mode?.needsAnchor);
+    // Nudge the owner to mark the tree's place on the map.
+    anchorBtn.classList.toggle('attn', !this.snapshot?.space.anchor && this.canSetAnchor);
+
+    $('mode-label').textContent = this.spaceTitle();
+    this.renderCoins();
     document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
     const stored = (this.snapshot?.placements ?? []).filter((p) => p.status === 'stored');
-    $('storage-count').textContent = stored.length ? `(${stored.length})` : '';
+    $('storage-count').textContent = stored.length ? String(stored.length) : '';
     this.renderHint();
     this.renderActions();
     this.renderCatalog(stored);
+    this.renderCoach();
+  }
+
+  private spaceTitle(): string {
+    if (this.viewingSnapshot) return `🧊 ${this.viewingSnapshot.title}`;
+    if (this.openSpaceId && this.snapshot) return `🎄 ${this.snapshot.space.title}`;
+    return '';
+  }
+
+  /** Coin counters in the menu and the HUD, with a bump and a floating "+/-". */
+  private renderCoins(): void {
+    for (const id of ['menu-coins', 'coins']) {
+      const b = $(id).querySelector('b');
+      if (b) b.textContent = String(this.coins);
+    }
+    $('coins-plus').hidden = !(this.config?.ads.enabled && this.remote);
+    const prev = this.shownCoins;
+    this.shownCoins = this.coins;
+    if (prev === null || prev === this.coins || this.mode === null) return;
+    const diff = this.coins - prev;
+    const pill = $('coins');
+    pill.classList.remove('bump');
+    void pill.offsetWidth;
+    pill.classList.add('bump');
+    const fx = document.createElement('span');
+    fx.className = diff > 0 ? 'gain' : 'minus';
+    fx.textContent = diff > 0 ? `+${diff}` : `−${-diff}`;
+    $('coin-fx').append(fx);
+    window.setTimeout(() => fx.remove(), 1200);
+    sfx.play(diff > 0 ? 'reward' : 'coin');
+  }
+
+  /** First steps for a new player: tree first, then ornaments. */
+  private renderCoach(): void {
+    const coach = $('coach');
+    const own = this.canPlace && !this.viewingSnapshot && (this.role === 'owner' || this.role === 'editor');
+    const placed = (this.snapshot?.placements ?? []).filter((p) => p.status === 'placed');
+    const hasTree = placed.some((p) => (this.def(p.itemDefId)?.hangSlots?.length ?? 0) > 0);
+    let text = '';
+    let target: string | null = null;
+    if (own && this.mode && !this.controller.placing && !this.controller.selectedId && this.tab === 'shop') {
+      if (!hasTree) {
+        text = 'Начни с ёлки! 👇';
+        target = this.manifest.catalog.find((d) => (d.hangSlots?.length ?? 0) > 0)?.id ?? null;
+      } else if (placed.length < 4) {
+        text = 'А теперь повесь шарики на ёлку 👇';
+        target = this.manifest.catalog.find((d) => d.placement === 'hang')?.id ?? null;
+      }
+    }
+    coach.hidden = !text;
+    coach.textContent = text;
+    document.querySelectorAll<HTMLElement>('#catalog .card').forEach((c) => c.classList.toggle('coach-target', !!target && c.dataset.def === target));
   }
 
   private renderHint(): void {
@@ -929,44 +1157,42 @@ export class Game {
     }
     el.hidden = false;
     el.classList.toggle('bad', !st.valid);
-    const how = this.mode?.aimsWithCentre ? 'Коснитесь экрана или нажмите «Поставить»' : 'Кликните, чтобы поставить';
-    el.textContent = st.valid ? `${st.def.name}: ${how}` : hintText(st.hint) || 'Наведите на место';
+    const how = this.mode?.aimsWithCentre ? 'коснись экрана' : 'нажми на место';
+    el.textContent = st.valid ? `👍 Отлично! ${how[0]!.toUpperCase()}${how.slice(1)} или «Поставить»` : `✋ ${hintText(st.hint) || 'Наведи на свободное место'}`;
   }
 
   private renderActions(): void {
     const box = $('actions');
     box.replaceChildren();
-    const add = (label: string, cls: string, fn: () => void, disabled = false): void => {
+    const add = (label: string, cls: string, fn: () => void, disabled = false, title = ''): void => {
       const b = document.createElement('button');
       b.className = `btn ${cls}`;
       b.textContent = label;
       b.disabled = disabled;
+      if (title) b.setAttribute('aria-label', title);
       b.onclick = fn;
       box.append(b);
     };
     const st = this.controller.placing;
     if (st) {
       const rotatable = st.def.placement !== 'hang';
-      if (rotatable) add('⟲', '', () => this.controller.rotate(-ROTATE_STEP));
-      add(st.moving ? 'Сюда' : `Поставить · ${st.def.price}`, 'btn-ok', () => void this.confirmPlacing(), !st.valid);
-      if (rotatable) add('⟳', '', () => this.controller.rotate(ROTATE_STEP));
-      add(st.moving ? 'Отмена' : 'Готово', '', () => this.controller.cancel());
+      const owned = (this.inventory[st.def.id] ?? 0) > 0;
+      add('✕', 'round x', () => this.controller.cancel(), false, st.moving ? 'Отмена' : 'Готово');
+      if (rotatable) add('⟲', 'round', () => this.controller.rotate(-ROTATE_STEP), false, 'Повернуть');
+      add(st.moving ? '✔ Сюда' : owned ? '✔ Поставить' : `✔ Поставить · 🪙${st.def.price}`, 'btn-green', () => void this.confirmPlacing(), !st.valid);
+      if (rotatable) add('⟳', 'round', () => this.controller.rotate(ROTATE_STEP), false, 'Повернуть');
       return;
     }
     const selected = this.snapshot?.placements.find((p) => p.id === this.controller.selectedId);
     if (selected && !this.canChange(selected)) {
-      add(`Нельзя менять: ${this.role === 'viewer' ? 'вы зритель' : 'это чужой предмет'}`, '', () => this.controller.select(null));
+      add(this.role === 'viewer' ? '👀 Можно только смотреть' : '🎁 Это подарок другого игрока', 'note', () => this.controller.select(null));
       return;
     }
     if (selected) {
       const def = this.def(selected.itemDefId);
-      add('Переместить', '', () => this.moveSelected());
-      if (def && def.placement !== 'hang') {
-        add('⟲', '', () => void this.rotateSelected(-ROTATE_STEP));
-        add('⟳', '', () => void this.rotateSelected(ROTATE_STEP));
-      }
-      add('На склад', 'btn-danger', () => void this.storeSelected());
-      add('✕', '', () => this.controller.select(null));
+      add('✕', 'round x', () => this.controller.select(null), false, 'Закрыть');
+      add(def?.placement === 'hang' ? '✋ Перевесить' : '✋ Двигать', 'btn-blue', () => this.moveSelected());
+      add('📦 Убрать', 'btn-gold', () => void this.storeSelected());
     }
   }
 
@@ -974,10 +1200,10 @@ export class Game {
     const box = $('catalog');
     box.replaceChildren();
     const activeDef = this.controller.placing && !this.controller.placing.moving ? this.controller.placing.def.id : null;
-    const card = (def: ItemDef, sub: string, onClick: () => void, disabled: boolean): HTMLButtonElement => {
+    const card = (def: ItemDef, price: string, priceCls: string, onClick: () => void, poor: boolean): HTMLButtonElement => {
       const b = document.createElement('button');
-      b.className = `card${def.id === activeDef ? ' active' : ''}`;
-      b.disabled = disabled;
+      b.className = `card${def.id === activeDef ? ' active' : ''}${poor ? ' poor' : ''}`;
+      b.dataset.def = def.id;
       const icon = document.createElement('div');
       icon.className = 'icon';
       const thumb = this.thumbs.get(def.id);
@@ -993,31 +1219,36 @@ export class Game {
       const name = document.createElement('div');
       name.className = 'name';
       name.textContent = def.name;
-      const price = document.createElement('div');
-      price.className = 'price';
-      price.textContent = sub;
-      b.append(icon, name, price);
+      const tag = document.createElement('div');
+      tag.className = `price ${priceCls}`;
+      tag.textContent = price;
+      b.append(icon, name, tag);
       b.onclick = onClick;
       return b;
     };
-    if (!this.canPlace) {
+    const empty = (text: string): void => {
       const e = document.createElement('div');
       e.className = 'empty';
-      e.textContent = this.viewingSnapshot
-        ? 'Это 3D-макет: только просмотр. Нажмите «Моё пространство» на главном экране, чтобы украсить своё.'
-        : this.repo.userId === 'anon'
-          ? 'Режим просмотра. Войдите, чтобы украшать своё пространство.'
-          : 'У вас доступ только на просмотр.';
+      e.textContent = text;
       box.append(e);
+    };
+    if (!this.canPlace) {
+      empty(
+        this.viewingSnapshot
+          ? '🧊 Это 3D-ёлка друга — её можно крутить и разглядывать'
+          : this.repo.userId === 'anon'
+            ? '👀 Ты в гостях. Войди, чтобы украсить свою ёлку!'
+            : '👀 Эту ёлку можно только смотреть',
+      );
       return;
     }
     if (this.tab === 'shop') {
       if (this.config?.ads.enabled && this.remote) {
         const ad = document.createElement('button');
         ad.className = 'card ad-card';
-        ad.innerHTML = '<div class="icon">🎬</div><div class="name">Смотреть рекламу</div>';
+        ad.innerHTML = '<div class="icon">🎬</div><div class="name">Бесплатные монетки</div>';
         const price = document.createElement('div');
-        price.className = 'price';
+        price.className = 'price owned';
         price.textContent = `+${this.config.ads.reward} 🪙`;
         ad.append(price);
         ad.onclick = () => void this.watchAd();
@@ -1027,27 +1258,26 @@ export class Game {
         const owned = this.inventory[def.id] ?? 0;
         // Reward-only and retired items show up only when the player has one.
         if ((def.shopHidden || def.retired) && owned === 0) continue;
-        const sub = owned > 0 ? `есть ×${owned}` : `🪙 ${def.price}`;
-        box.append(card(def, sub, () => this.startPlacing(def), owned === 0 && this.coins < def.price));
+        const poor = owned === 0 && this.coins < def.price;
+        box.append(card(def, owned > 0 ? `есть ×${owned}` : `🪙 ${def.price}`, owned > 0 ? 'owned' : '', () => void this.startPlacing(def), poor));
       }
       return;
     }
-    if (stored.length === 0) {
-      const e = document.createElement('div');
-      e.className = 'empty';
-      e.textContent = 'Склад пуст. Выберите предмет в сцене и нажмите «На склад».';
-      box.append(e);
+    const mine = stored.filter((x) => this.canChange(x));
+    if (mine.length === 0) {
+      empty('📦 Тут пусто. Нажми на украшение в сцене и выбери «Убрать».');
       return;
     }
     const groups = new Map<string, Placement[]>();
-    for (const p of stored.filter((x) => this.canChange(x))) groups.set(p.itemDefId, [...(groups.get(p.itemDefId) ?? []), p]);
+    for (const p of mine) groups.set(p.itemDefId, [...(groups.get(p.itemDefId) ?? []), p]);
     for (const [defId, items] of groups) {
       const def = this.def(defId);
-      if (def) box.append(card(def, `×${items.length}`, () => this.startPlacing(def, items[0]!), false));
+      if (def) box.append(card(def, `×${items.length}`, 'owned', () => void this.startPlacing(def, items[0]!), false));
     }
   }
 
-  private toast(msg: string): void {
+  private toast(msg: string, sound?: 'error' | 'reward'): void {
+    if (sound) sfx.play(sound);
     const el = $('toast');
     el.textContent = msg;
     el.hidden = false;
