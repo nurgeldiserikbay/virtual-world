@@ -34,7 +34,13 @@ export async function renderThumbnails(engine: AbstractEngine, defs: ItemDef[], 
   const out = new Map<string, string>();
 
   for (const def of defs) {
-    const mesh = buildRecipe(def, scene, mat);
+    let mesh;
+    try {
+      mesh = def.visual.kind === 'glb' ? await (await import('./glb')).loadGlbModel(def, scene) : buildRecipe(def, scene, mat);
+    } catch (e) {
+      console.warn('thumbnail model failed', def.id, e);
+      continue;
+    }
     mesh.computeWorldMatrix(true);
     const bb = mesh.getBoundingInfo().boundingSphere;
     cam.target.copyFrom(bb.centerWorld);

@@ -178,6 +178,8 @@ export class Game {
       this.handleLoadError(e);
     }
     if (await isArSupported()) $('btn-mode-ar').hidden = false;
+    // Uploaded models are fetched in the background, so placing them is instant.
+    for (const def of this.manifest.catalog) if (def.visual.kind === 'glb' && !def.retired) void this.renderer.ensure(def);
     // Shop pictures are rendered with the game's own models.
     void renderThumbnails(this.engine, this.manifest.catalog)
       .then((t) => {
@@ -644,8 +646,13 @@ export class Game {
     this.controller.select(id === this.controller.selectedId ? null : id);
   }
 
-  private startPlacing(def: ItemDef, moving: Placement | null = null): void {
+  private async startPlacing(def: ItemDef, moving: Placement | null = null): Promise<void> {
     if (!this.mode) return;
+    if (!this.renderer.isReady(def)) {
+      this.toast('Загружаем модель…');
+      await this.renderer.ensure(def);
+      if (!this.mode) return;
+    }
     if (!this.canPlace) {
       this.toast(this.repo.userId === 'anon' ? 'Войдите, чтобы украшать' : 'У вас доступ только на просмотр');
       return;
@@ -1018,8 +1025,8 @@ export class Game {
       }
       for (const def of this.manifest.catalog) {
         const owned = this.inventory[def.id] ?? 0;
-        // Reward-only items show up only when the player has one.
-        if (def.shopHidden && owned === 0) continue;
+        // Reward-only and retired items show up only when the player has one.
+        if ((def.shopHidden || def.retired) && owned === 0) continue;
         const sub = owned > 0 ? `есть ×${owned}` : `🪙 ${def.price}`;
         box.append(card(def, sub, () => this.startPlacing(def), owned === 0 && this.coins < def.price));
       }

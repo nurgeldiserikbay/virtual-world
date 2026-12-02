@@ -81,6 +81,27 @@ function outlineMaterial(scene: Scene): StandardMaterial {
   return m;
 }
 
+/**
+ * Inflated inside-out copy of a mesh: only its far side is drawn, so it shows
+ * as a dark line around the silhouette.
+ */
+export function outlineHull(part: Mesh, thickness: number, scene: Scene): Mesh {
+  const h = part.clone(`${part.name}-hull`)!;
+  h.makeGeometryUnique();
+  const pos = h.getVerticesData(VertexBuffer.PositionKind)!;
+  const nor = h.getVerticesData(VertexBuffer.NormalKind)!;
+  const s = part.scaling;
+  for (let i = 0; i < pos.length; i += 3) {
+    pos[i]! += (nor[i]! * thickness) / s.x;
+    pos[i + 1]! += (nor[i + 1]! * thickness) / s.y;
+    pos[i + 2]! += (nor[i + 2]! * thickness) / s.z;
+  }
+  h.setVerticesData(VertexBuffer.PositionKind, pos);
+  h.flipFaces(false);
+  h.material = outlineMaterial(scene);
+  return h;
+}
+
 interface PartOpts {
   pos?: [number, number, number];
   rot?: [number, number, number];
@@ -110,26 +131,8 @@ class Model {
     return mesh;
   }
 
-  /** Inflated inside-out copy of a part: only its far side is drawn, around the silhouette. */
-  private hull(part: Mesh): Mesh {
-    const h = part.clone(`${part.name}-hull`)!;
-    h.makeGeometryUnique();
-    const pos = h.getVerticesData(VertexBuffer.PositionKind)!;
-    const nor = h.getVerticesData(VertexBuffer.NormalKind)!;
-    const s = part.scaling;
-    for (let i = 0; i < pos.length; i += 3) {
-      pos[i]! += (nor[i]! * this.thickness) / s.x;
-      pos[i + 1]! += (nor[i + 1]! * this.thickness) / s.y;
-      pos[i + 2]! += (nor[i + 2]! * this.thickness) / s.z;
-    }
-    h.setVerticesData(VertexBuffer.PositionKind, pos);
-    h.flipFaces(false);
-    h.material = outlineMaterial(this.scene);
-    return h;
-  }
-
   build(name: string): Mesh {
-    const all = [...this.parts, ...this.outlined.map((p) => this.hull(p))];
+    const all = [...this.parts, ...this.outlined.map((p) => outlineHull(p, this.thickness, this.scene))];
     const merged = Mesh.MergeMeshes(all, true, true, undefined, false, true);
     if (!merged) throw new Error(`Failed to build ${name}`);
     merged.name = name;

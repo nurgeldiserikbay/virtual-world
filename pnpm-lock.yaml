@@ -26,6 +26,9 @@ importers:
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
+      '@babylonjs/loaders':
+        specifier: 9.38.1
+        version: 9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.1)
       '@babylonjs/materials':
         specifier: ^9.38.1
         version: 9.38.1(@babylonjs/core@9.38.1)
@@ -121,6 +124,12 @@ packages:
 
   '@babylonjs/core@9.38.1':
     resolution: {integrity: sha512-IMzIzPi2MgDmj673WZTEyXIN7M4Q/m5A/+A1w9ls68bUDa3Julj834ceaalw56J5xC+/p31bjQJAb7JtzxHL2g==}
+
+  '@babylonjs/loaders@9.38.1':
+    resolution: {integrity: sha512-FukCHigF+/9xIQdh91jUejcqp4G4MaFRVD8G4tsh3EjLIb2iZmdY0+9Id8G9GJ+3Zs9MlPLGg9oH+1P+DQEjdQ==}
+    peerDependencies:
+      '@babylonjs/core': ^9.0.0
+      babylonjs-gltf2interface: ^9.0.0
 
   '@babylonjs/materials@9.38.1':
     resolution: {integrity: sha512-ltqEwzRQ8uwYFNguJXHkU5+kOlSe03Qwmf1M8CAS17pmO3l7wDea1YAMxhbMlC+JMlt/oWvZG8Ipscqx5mU8Tw==}
@@ -760,6 +769,9 @@ packages:
   avvio@9.3.1:
     resolution: {integrity: sha512-QyTKW61/qlba+cUQBm/sT9X8lri4UdomqSDwCnrnj1IvLVDRRiXRkz4CgBRWB+/cmfC7SK5WQc8T1vSdGvaUcQ==}
 
+  babylonjs-gltf2interface@9.38.1:
+    resolution: {integrity: sha512-IDUfOcByzysakmNRQE4FohtSLDxmf3aqdayfW7NL6++qkq5skivUVw4/Nms+ZQxP+4dNy5AQFFHMmlrsYiMj3Q==}
+
   cac@6.7.14:
     resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
     engines: {node: '>=8'}
@@ -1329,6 +1341,11 @@ snapshots:
 
   '@babylonjs/core@9.38.1': {}
 
+  '@babylonjs/loaders@9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.1)':
+    dependencies:
+      '@babylonjs/core': 9.38.1
+      babylonjs-gltf2interface: 9.38.1
+
   '@babylonjs/materials@9.38.1(@babylonjs/core@9.38.1)':
     dependencies:
       '@babylonjs/core': 9.38.1
@@ -1738,6 +1755,8 @@ snapshots:
     dependencies:
       '@fastify/error': 4.3.0
       fastq: 1.20.3
+
+  babylonjs-gltf2interface@9.38.1: {}
 
   cac@6.7.14: {}
 

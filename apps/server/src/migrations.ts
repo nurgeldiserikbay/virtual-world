@@ -197,4 +197,16 @@ CREATE TABLE ad_sessions (
 
 CREATE INDEX ad_sessions_user_idx ON ad_sessions (user_id, created_at)
 `,
+  `
+CREATE TABLE catalog_items (
+  id text PRIMARY KEY,
+  module text NOT NULL,
+  data jsonb NOT NULL,
+  enabled boolean NOT NULL DEFAULT true,
+  sort integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX catalog_items_module_idx ON catalog_items (module, sort)
+`,
 ];

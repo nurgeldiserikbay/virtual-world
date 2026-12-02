@@ -6,6 +6,8 @@ import { changeBalance } from '../economy.js';
 import { closeSeason, listSeasons } from '../ratings.js';
 import { parse } from '../validation.js';
 import type { RouteDeps } from './ratings.js';
+import type { CatalogStore } from '../catalog.js';
+import type { AssetStore } from '../assets.js';
 
 const seasonBody = z.object({
   id: z.string().regex(/^[a-z0-9-]{3,40}$/),
@@ -16,7 +18,7 @@ const seasonBody = z.object({
 });
 
 /** Admin API: everything here requires users.is_admin. */
-export function adminRoutes(app: FastifyInstance, d: RouteDeps): void {
+export function adminRoutes(app: FastifyInstance, d: RouteDeps & { catalog: CatalogStore; assets: AssetStore }): void {
   const { db } = d;
   const requireAdmin = async (req: FastifyRequest): Promise<AuthUser> => {
     const u = await d.requireUser(req);
@@ -113,6 +115,42 @@ export function adminRoutes(app: FastifyInstance, d: RouteDeps): void {
     await requireAdmin(req);
     await db.query('DELETE FROM snapshots WHERE id = $1', [req.params.id]);
     return { ok: true };
+  });
+
+  // ---------- catalogue and assets ----------
+
+  app.get<{ Querystring: { module?: string } }>('/api/admin/catalog', async (req) => {
+    await requireAdmin(req);
+    return { items: d.catalog.adminList(req.query.module) };
+  });
+
+  const saveBody = z.object({ def: z.unknown(), enabled: z.boolean().default(true), sort: z.number().int().min(0).max(1_000_000).nullable().default(null) });
+
+  app.post('/api/admin/catalog', async (req) => {
+    await requireAdmin(req);
+    const b = parse(saveBody, req.body);
+    return d.catalog.save(b.def, b.enabled, b.sort, false);
+  });
+
+  app.put<{ Params: { id: string } }>('/api/admin/catalog/:id', async (req) => {
+    await requireAdmin(req);
+    const b = parse(saveBody, req.body);
+    if ((b.def as { id?: unknown } | null)?.id !== req.params.id) throw new ApiError('bad_request', { issues: ['id: cannot be changed'] });
+    return d.catalog.save(b.def, b.enabled, b.sort, true);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/admin/catalog/:id/enabled', async (req) => {
+    await requireAdmin(req);
+    const b = parse(z.object({ enabled: z.boolean() }), req.body);
+    await d.catalog.setEnabled(req.params.id, b.enabled);
+    return { ok: true };
+  });
+
+  app.post('/api/admin/assets', async (req) => {
+    await requireAdmin(req);
+    const body = req.body;
+    if (!Buffer.isBuffer(body)) throw new ApiError('bad_request', { message: 'send the file as the request body with its content-type' });
+    return d.assets.put(body, String(req.headers['content-type'] ?? '').split(';')[0]!.trim());
   });
 
   app.get('/api/admin/ads', async (req) => {

@@ -32,7 +32,10 @@ async function api<T = Json>(method: string, path: string, body?: unknown): Prom
     logout();
     throw new Error('Сессия истекла');
   }
-  if (!res.ok) throw new Error(String(data.reason ?? data.error ?? `HTTP ${res.status}`));
+  if (!res.ok) {
+    const issues = Array.isArray(data.issues) ? (data.issues as string[]).join('\n') : '';
+    throw new Error(issues || String(data.reason ?? data.error ?? `HTTP ${res.status}`));
+  }
   return data as T;
 }
 
@@ -90,6 +93,7 @@ function renderLogin(message = ''): void {
 
 const TABS = [
   ['overview', 'Обзор'],
+  ['catalog', 'Каталог'],
   ['users', 'Игроки'],
   ['spaces', 'Пространства'],
   ['seasons', 'Сезоны'],
@@ -119,6 +123,7 @@ async function renderTab(): Promise<void> {
   main.replaceChildren(h('p', { class: 'muted' }, 'Загрузка…'));
   try {
     if (tab === 'overview') await overview();
+    else if (tab === 'catalog') await catalog();
     else if (tab === 'users') await users();
     else if (tab === 'spaces') await spaces();
     else if (tab === 'seasons') await seasons();
@@ -154,6 +159,243 @@ async function overview(): Promise<void> {
     ),
     h('h3', {}, 'Движение монет за сутки'),
     table(['Причина', 'Операций', 'Сумма'], (s.ledgerToday as Json[]).map((r) => [r.reason, r.n, r.delta])),
+  );
+}
+
+// ---------- catalogue ----------
+
+const MODULE = 'newyear';
+
+function itemTemplate(): Json {
+  return {
+    id: 'ny-new-item',
+    slug: 'new-item',
+    module: MODULE,
+    category: 'decor',
+    name: 'Новый предмет',
+    price: 50,
+    currency: 'coins',
+    placement: 'floor',
+    visual: { kind: 'glb', url: '', scale: 1 },
+    collider: { shape: 'cylinder', radius: 0.25, height: 0.6 },
+    weight: 2,
+  };
+}
+
+async function catalog(): Promise<void> {
+  const { items } = await api<{ items: { def: Json; enabled: boolean; sort: number }[] }>('GET', `/admin/catalog?module=${MODULE}`);
+  main.replaceChildren(
+    h('h2', {}, 'Каталог'),
+    h('p', { class: 'muted' }, 'Изменения сразу видны в магазине. Снятый с продажи предмет не продаётся, но уже поставленные остаются на месте.'),
+    h('div', { class: 'toolbar' }, h('button', { class: 'primary', onclick: () => editItem(itemTemplate(), true, true) }, '+ Новый предмет')),
+    table(
+      ['Название', 'ID', 'Категория', 'Установка', 'Цена', 'Модель', 'Статус', ''],
+      items.map(({ def, enabled }) => [
+        def.name + (def.shopHidden ? ' 🎁' : ''),
+        def.id,
+        def.category,
+        ({ floor: 'на пол', hang: 'на ёлку', surface: 'на стол' } as Record<string, string>)[def.placement] ?? def.placement,
+        def.price,
+        def.visual.kind === 'glb' ? h('span', { class: 'tag glb' }, 'GLB') : h('span', { class: 'tag' }, `код: ${def.visual.recipe}`),
+        enabled ? 'в продаже' : h('span', { class: 'muted' }, 'снят'),
+        h(
+          'div',
+          { class: 'row-actions' },
+          h('button', { onclick: () => editItem(def, enabled, false) }, 'Изменить'),
+          h('button', {
+            class: enabled ? 'danger' : '',
+            onclick: async () => {
+              await api('POST', `/admin/catalog/${def.id}/enabled`, { enabled: !enabled });
+              flash(enabled ? 'Снят с продажи' : 'Снова в продаже');
+              void catalog();
+            },
+          }, enabled ? 'Снять' : 'Вернуть'),
+        ),
+      ]),
+    ),
+  );
+}
+
+function num(v: string): number | undefined {
+  const n = Number(v.replace(',', '.'));
+  return v.trim() === '' || !Number.isFinite(n) ? undefined : n;
+}
+
+/** Form for the common fields plus the full JSON for everything else. */
+function editItem(initial: Json, initialEnabled: boolean, isNew: boolean): void {
+  const def: Json = structuredClone(initial);
+  let enabled = initialEnabled;
+  const json = h('textarea', { class: 'json', spellcheck: false, rows: 18 });
+  const errors = h('pre', { class: 'error' });
+  const syncJson = () => (json.value = JSON.stringify(def, null, 2));
+
+  const field = (label: string, input: HTMLInputElement | HTMLSelectElement, hint = '') => h('label', {}, label, input, hint ? h('small', { class: 'muted' }, hint) : null);
+  const text = (key: string, opts: Partial<Record<string, unknown>> = {}) => {
+    const i = h('input', { value: String(def[key] ?? ''), ...opts });
+    i.addEventListener('input', () => {
+      def[key] = opts.type === 'number' ? num(i.value) ?? 0 : i.value;
+      // A new item's slug follows its id (without the module prefix).
+      if (key === 'id' && isNew) def.slug = i.value.replace(/^[a-z0-9]+-/, '') || i.value;
+      syncJson();
+    });
+    return i;
+  };
+  const select = (value: string, options: [string, string][], onChange: (v: string) => void) => {
+    const s = h('select', {}, ...options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
+    s.addEventListener('change', () => {
+      onChange(s.value);
+      syncJson();
+    });
+    return s;
+  };
+
+  // Model: GLB upload or a built-in recipe.
+  const modelInfo = h('p', { class: 'muted small' });
+  const renderModelInfo = () => {
+    modelInfo.textContent =
+      def.visual.kind === 'glb'
+        ? def.visual.url
+          ? `GLB: ${def.visual.url}`
+          : 'Модель ещё не загружена'
+        : `Встроенная модель «${def.visual.recipe}» (задаётся в коде)`;
+  };
+  const file = h('input', { type: 'file', accept: '.glb,model/gltf-binary' });
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    if (f.size > 15 * 1024 * 1024) return flash('Файл больше 15 МБ', true);
+    try {
+      const res = await fetch(`${API}/admin/assets`, {
+        method: 'POST',
+        headers: { 'content-type': 'model/gltf-binary', authorization: `Bearer ${token}` },
+        body: f,
+      });
+      const r = (await res.json()) as Json;
+      if (!res.ok) throw new Error(String(r.message ?? r.error));
+      def.visual = { ...(def.visual.kind === 'glb' ? def.visual : {}), kind: 'glb', url: r.url };
+      syncJson();
+      renderModelInfo();
+      flash(`Модель загружена (${Math.round(r.size / 1024)} КБ)`);
+    } catch (e) {
+      flash(e instanceof Error ? `Не загрузилось: ${e.message}` : 'Не загрузилось', true);
+    }
+  });
+  const glbNum = (key: 'scale' | 'yawDeg' | 'outline', placeholder: string) => {
+    const i = h('input', { type: 'number', step: 'any', placeholder, value: def.visual[key] ?? '' });
+    i.addEventListener('input', () => {
+      if (def.visual.kind !== 'glb') return;
+      const v = num(i.value);
+      if (v === undefined) delete def.visual[key];
+      else def.visual[key] = v;
+      syncJson();
+    });
+    return i;
+  };
+
+  // Collision shape.
+  const colliderBox = h('div', { class: 'grid-form' });
+  const renderCollider = () => {
+    const c = def.collider;
+    const n = (key: string, get: () => number, set: (v: number) => void) => {
+      const i = h('input', { type: 'number', step: 'any', value: get() });
+      i.addEventListener('input', () => {
+        const v = num(i.value);
+        if (v !== undefined) {
+          set(v);
+          syncJson();
+        }
+      });
+      return field(key, i);
+    };
+    colliderBox.replaceChildren(
+      field('Форма', select(c.shape, [['cylinder', 'цилиндр'], ['box', 'коробка']], (v) => {
+        def.collider = v === 'box' ? { shape: 'box', size: { x: 0.4, y: 0.4, z: 0.4 } } : { shape: 'cylinder', radius: 0.25, height: 0.6 };
+        renderCollider();
+      })),
+      ...(c.shape === 'cylinder'
+        ? [n('Радиус, м', () => c.radius, (v) => (c.radius = v)), n('Высота, м', () => c.height, (v) => (c.height = v))]
+        : [n('Ширина X, м', () => c.size.x, (v) => (c.size.x = v)), n('Высота Y, м', () => c.size.y, (v) => (c.size.y = v)), n('Глубина Z, м', () => c.size.z, (v) => (c.size.z = v))]),
+    );
+  };
+
+  json.addEventListener('input', () => {
+    try {
+      Object.assign(def, JSON.parse(json.value));
+      for (const k of Object.keys(def)) if (!(k in JSON.parse(json.value))) delete def[k];
+      errors.textContent = '';
+    } catch {
+      errors.textContent = 'JSON с ошибкой';
+    }
+  });
+
+  const enabledBox = h('input', { type: 'checkbox', checked: enabled });
+  enabledBox.addEventListener('change', () => (enabled = enabledBox.checked));
+
+  const save = async () => {
+    errors.textContent = '';
+    let body: Json;
+    try {
+      body = JSON.parse(json.value);
+    } catch {
+      errors.textContent = 'Исправьте JSON';
+      return;
+    }
+    if (body.visual?.kind === 'glb' && !body.visual.url) {
+      errors.textContent = 'Загрузите GLB-модель';
+      return;
+    }
+    try {
+      if (isNew) await api('POST', '/admin/catalog', { def: body, enabled });
+      else await api('PUT', `/admin/catalog/${body.id}`, { def: body, enabled });
+      flash('Сохранено');
+      void catalog();
+    } catch (e) {
+      // The server lists every problem; show them in full.
+      errors.textContent = e instanceof Error ? e.message : 'Ошибка';
+    }
+  };
+
+  syncJson();
+  renderModelInfo();
+  renderCollider();
+  main.replaceChildren(
+    h('h2', {}, isNew ? 'Новый предмет' : `Предмет: ${def.name}`),
+    h('div', { class: 'toolbar' }, h('button', { onclick: () => void catalog() }, '← К каталогу')),
+    h(
+      'div',
+      { class: 'editor' },
+      h(
+        'section',
+        {},
+        h('h3', {}, 'Основное'),
+        h(
+          'div',
+          { class: 'grid-form' },
+          field('ID', text('id', { readOnly: !isNew }), 'латиница, цифры и дефис; потом не меняется'),
+          field('Название', text('name')),
+          field('Категория', text('category')),
+          field('Цена, монет', text('price', { type: 'number', min: 0 })),
+          field('Куда ставится', select(def.placement, [['floor', 'на пол'], ['hang', 'на ёлку (в слот)'], ['surface', 'на стол / подарок']], (v) => (def.placement = v))),
+          h('label', { class: 'check' }, enabledBox, ' В продаже'),
+        ),
+        h('h3', {}, 'Модель'),
+        modelInfo,
+        h(
+          'div',
+          { class: 'grid-form' },
+          field('Загрузить GLB', file, 'до 15 МБ, метры, лицом к +Z'),
+          field('Масштаб', glbNum('scale', '1')),
+          field('Поворот, °', glbNum('yawDeg', '0')),
+          field('Обводка, м', glbNum('outline', 'авто'), '0 — без обводки'),
+        ),
+        h('h3', {}, 'Столкновения'),
+        h('p', { class: 'muted small' }, 'Упрощённая форма для проверки «место занято». Чуть меньше модели — предметы можно ставить вплотную.'),
+        colliderBox,
+        h('div', { class: 'toolbar' }, h('button', { class: 'primary', onclick: () => void save() }, isNew ? 'Создать' : 'Сохранить')),
+        errors,
+      ),
+      h('section', {}, h('h3', {}, 'Всё описание (JSON)'), h('p', { class: 'muted small' }, 'Здесь можно задать слоты для игрушек, поверхность, свечение и прочее.'), json),
+    ),
   );
 }
 

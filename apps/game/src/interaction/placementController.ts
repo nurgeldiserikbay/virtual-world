@@ -69,6 +69,9 @@ export class PlacementController {
     if (moving) this.ctx.renderer.nodeOf(moving.id)?.setEnabled(false);
     const yaw = moving ? yawOf(moving) : 0;
     this.placing = { def, moving, yaw, ghost, candidate: null, valid: false, hint: null };
+    // Force the hint and buttons to refresh on the first computed frame.
+    this.lastHint = 'aim_floor';
+    this.lastValid = false;
     this.onChange?.();
   }
 

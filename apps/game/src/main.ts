@@ -1,13 +1,39 @@
 import './styles.css';
 import newyear from '@vw/module-newyear';
+import type { ModuleManifest } from '@vw/shared';
 import { Game } from './game';
 import { LocalRepo } from './data/localRepo';
+import { API_BASE } from './data/remoteRepo';
 
-const canvas = document.getElementById('scene') as HTMLCanvasElement;
-// Guests keep a draft in this tab; after login the game switches to the server.
-const guest = new LocalRepo([newyear]);
-const game = new Game(canvas, newyear, guest);
-void game.init();
+/**
+ * The catalogue comes from the server (admins edit it there). Without a
+ * server the game falls back to the catalogue built into the module.
+ */
+async function loadManifest(): Promise<ModuleManifest> {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    const res = await fetch(`${API_BASE}/catalog/${newyear.id}`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const m = (await res.json()) as ModuleManifest;
+      if (Array.isArray(m.catalog) && m.catalog.length) return m;
+    }
+  } catch {
+    /* offline or no server */
+  }
+  return newyear;
+}
 
-// Handy for debugging from the browser console.
-(window as unknown as { vw: Game }).vw = game;
+async function start(): Promise<void> {
+  const canvas = document.getElementById('scene') as HTMLCanvasElement;
+  const manifest = await loadManifest();
+  // Guests keep a draft in this tab; after login the game switches to the server.
+  const guest = new LocalRepo([manifest]);
+  const game = new Game(canvas, manifest, guest);
+  await game.init();
+  // Handy for debugging from the browser console.
+  (window as unknown as { vw: Game }).vw = game;
+}
+
+void start();

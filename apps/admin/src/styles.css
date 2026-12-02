@@ -53,3 +53,14 @@ th { color: var(--muted); font-weight: 500; }
 
 .flash { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 16px; }
 .flash.bad { border-color: var(--red); }
+
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #22314a; color: var(--muted); }
+.tag.glb { background: rgba(232, 176, 74, 0.15); color: var(--accent); }
+.row-actions { display: flex; gap: 6px; }
+.editor { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .editor { grid-template-columns: 1fr; } }
+.editor h3 { margin: 16px 0 8px; }
+.json { width: 100%; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: #0b1220; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.small { font-size: 12px; }
+.check { flex-direction: row; display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; }
+pre.error { white-space: pre-wrap; font: inherit; }

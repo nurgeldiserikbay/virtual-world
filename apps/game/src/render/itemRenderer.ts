@@ -26,6 +26,8 @@ export interface PickInfo {
 export class ItemRenderer {
   private readonly mat;
   private readonly bases = new Map<string, Mesh>();
+  private readonly loading = new Map<string, Promise<void>>();
+  private lastPlacements: readonly Placement[] = [];
   private readonly shadows = new Map<string, Mesh>();
   private readonly nodes = new Map<string, TransformNode>();
   private readonly blinking: { mat: StandardMaterial; base: Color3; speed: number }[] = [];
@@ -64,21 +66,54 @@ export class ItemRenderer {
     });
   }
 
+  /** True when the item's model is ready to draw. */
+  isReady(def: ItemDef): boolean {
+    return def.visual.kind !== 'glb' || this.bases.has(def.id);
+  }
+
+  /**
+   * Makes sure the model is loaded. Procedural models are built at once;
+   * GLB models are downloaded once and shared by all copies. A model that
+   * fails to load is replaced by a grey box so the scene stays consistent.
+   */
+  ensure(def: ItemDef): Promise<void> {
+    if (this.isReady(def)) return Promise.resolve();
+    let p = this.loading.get(def.id);
+    if (!p) {
+      p = import('./glb')
+        .then((m) => m.loadGlbModel(def, this.scene))
+        .catch((e) => {
+          console.warn('model failed, using a box', def.id, e);
+          return buildRecipe({ ...def, visual: { kind: 'procedural', recipe: 'unknown' } }, this.scene, this.mat);
+        })
+        .then((mesh) => {
+          this.register(def, mesh);
+        });
+      this.loading.set(def.id, p);
+    }
+    return p;
+  }
+
   private base(def: ItemDef): Mesh {
     let mesh = this.bases.get(def.id);
     if (!mesh) {
-      mesh = buildRecipe(def, this.scene, this.mat);
-      // The source stays hidden; only its instances are drawn.
-      mesh.isVisible = false;
-      mesh.isPickable = false;
-      this.bases.set(def.id, mesh);
-      const blink = def.components?.light?.blink;
-      if (blink && blink !== 'none') {
-        const speed = blink === 'fast' ? 6 : 2.2;
-        for (const m of materialsOf(mesh.material)) {
-          if (m instanceof StandardMaterial && !m.emissiveColor.equals(Color3.Black()) && !this.blinking.some((b) => b.mat === m)) {
-            this.blinking.push({ mat: m, base: m.emissiveColor.clone(), speed });
-          }
+      if (def.visual.kind === 'glb') throw new Error(`${def.id} is not loaded yet`);
+      mesh = this.register(def, buildRecipe(def, this.scene, this.mat));
+    }
+    return mesh;
+  }
+
+  private register(def: ItemDef, mesh: Mesh): Mesh {
+    // The source stays hidden; only its instances are drawn.
+    mesh.isVisible = false;
+    mesh.isPickable = false;
+    this.bases.set(def.id, mesh);
+    const blink = def.components?.light?.blink;
+    if (blink && blink !== 'none') {
+      const speed = blink === 'fast' ? 6 : 2.2;
+      for (const m of materialsOf(mesh.material)) {
+        if (m instanceof StandardMaterial && !m.emissiveColor.equals(Color3.Black()) && !this.blinking.some((b) => b.mat === m)) {
+          this.blinking.push({ mat: m, base: m.emissiveColor.clone(), speed });
         }
       }
     }
@@ -109,6 +144,7 @@ export class ItemRenderer {
 
   /** Brings the scene in line with the given placements. */
   sync(placements: readonly Placement[]): void {
+    this.lastPlacements = placements;
     const placed = placements.filter((p) => p.status === 'placed');
     const alive = new Set(placed.map((p) => p.id));
     for (const [id, node] of this.nodes) {
@@ -131,6 +167,12 @@ export class ItemRenderer {
     for (const p of [...placed].sort((a, b) => depth(a) - depth(b))) {
       const def = this.defs(p.itemDefId);
       if (!def) continue;
+      if (!this.isReady(def)) {
+        // Draw it once the model has arrived (children wait for their parent).
+        void this.ensure(def).then(() => this.sync(this.lastPlacements));
+        continue;
+      }
+      if (p.parentId && !this.nodes.has(p.parentId)) continue;
       let node = this.nodes.get(p.id);
       if (!node) {
         node = new TransformNode(`node-${p.id}`, this.scene);

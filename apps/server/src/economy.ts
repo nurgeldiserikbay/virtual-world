@@ -69,7 +69,7 @@ export async function takeOrBuy(q: Queryable, userId: string, def: ItemDef): Pro
     [userId, def.id],
   );
   if (rows.length) return 'inventory';
-  if (def.shopHidden) throw new ApiError('rejected', { reason: 'not_for_sale' });
+  if (def.shopHidden || def.retired) throw new ApiError('rejected', { reason: 'not_for_sale' });
   await changeBalance(q, userId, -def.price, 'purchase', null);
   return 'purchase';
 }

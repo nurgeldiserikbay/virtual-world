@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { z } from 'zod';
-import { catalogLookup, type ModuleManifest, type Role } from '@vw/shared';
+import type { ModuleManifest, Role } from '@vw/shared';
 import type { Db } from './db.js';
 import { ApiError } from './errors.js';
 import { bearer, checkCredentials, createSession, createUser, deleteSession, syncAdmin, userByToken, type AuthUser } from './auth.js';
@@ -11,6 +11,8 @@ import { ratingRoutes } from './routes/ratings.js';
 import { adRoutes } from './routes/ads.js';
 import { adminRoutes } from './routes/admin.js';
 import { parse } from './validation.js';
+import { CatalogStore } from './catalog.js';
+import { LocalAssetStore, type AssetStore } from './assets.js';
 import { touchVisit } from './ratings.js';
 import { SIGNUP_BONUS, SPACE_SLOT_PRICE, addEntitlement, balanceOf, changeBalance, entitlement, inventoryOf, FREE_SPACES } from './economy.js';
 import {
@@ -87,22 +89,33 @@ export interface AppOptions {
   /** Accounts that become admins on login/registration. */
   adminEmails?: string[];
   ads?: AdsConfig;
+  /** Where uploaded models and images are kept (default: ./data/assets on disk). */
+  assets?: AssetStore;
+  /** How often to re-read the catalogue for edits made on other servers; 0 — never. */
+  catalogRefreshMs?: number;
 }
 
 export interface App {
   server: FastifyInstance;
   hub: RealtimeHub;
+  catalog: CatalogStore;
 }
 
 export async function buildApp(opts: AppOptions): Promise<App> {
   const { db } = opts;
-  const ctx: Ctx = { modules: opts.modules, defs: catalogLookup(opts.modules) };
+  const catalog = new CatalogStore(db, opts.modules);
+  await catalog.init(opts.catalogRefreshMs ?? 30_000);
+  const assets = opts.assets ?? new LocalAssetStore(process.env.ASSETS_DIR ?? './data/assets');
+  const ctx: Ctx = { modules: opts.modules, defs: catalog.defs };
   const hub = new RealtimeHub();
   const adminEmails = new Set((opts.adminEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean));
   const ads = opts.ads ?? adsConfigFromEnv({});
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1_000_000 });
 
   await app.register(cors, { origin: opts.corsOrigin ?? true });
+  app.addHook('onClose', async () => catalog.stop());
+  // Raw uploads (models, images) for the admin asset endpoint.
+  app.addContentTypeParser(['model/gltf-binary', 'image/png', 'image/jpeg', 'image/webp'], { parseAs: 'buffer', bodyLimit: 16 * 1024 * 1024 }, (_req, body, done) => done(null, body));
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
 
   app.setErrorHandler((err, _req, reply) => {
@@ -124,10 +137,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   app.get('/api/health', async () => ({ ok: true }));
 
-  app.get<{ Params: { module: string } }>('/api/catalog/:module', async (req) => {
-    const m = opts.modules.find((x) => x.id === req.params.module);
-    if (!m) throw new ApiError('not_found');
-    return m;
+  app.get<{ Params: { module: string } }>('/api/catalog/:module', async (req) => catalog.manifest(req.params.module));
+
+  app.get<{ Params: { key: string } }>('/api/assets/:key', async (req, reply) => {
+    const a = await assets.get(req.params.key);
+    return reply.header('content-type', a.mime).header('cache-control', 'public, max-age=31536000, immutable').send(a.bytes);
   });
 
   // ---------- auth ----------
@@ -309,7 +323,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const deps = { db, currentUser, requireUser, defaultModule: opts.modules[0]!.id };
   ratingRoutes(app, deps);
   adRoutes(app, { ...deps, ads });
-  adminRoutes(app, deps);
+  adminRoutes(app, { ...deps, catalog, assets });
 
   // ---------- snapshots ----------
 
@@ -361,5 +375,5 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
   });
 
-  return { server: app, hub };
+  return { server: app, hub, catalog };
 }

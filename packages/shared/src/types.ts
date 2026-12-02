@@ -40,7 +40,17 @@ export interface SurfaceDef {
 /** How the item looks. Procedural recipes let us prototype without 3D assets. */
 export type VisualDef =
   | { kind: 'procedural'; recipe: string; color?: string; params?: Record<string, number> }
-  | { kind: 'glb'; url: string; lodUrls?: string[] };
+  | {
+      kind: 'glb';
+      url: string;
+      lodUrls?: string[];
+      /** Uniform scale applied after import (models should be in metres). */
+      scale?: number;
+      /** Extra turn around the vertical axis, so the model faces +z. */
+      yawDeg?: number;
+      /** Outline thickness in metres; 0 turns it off. Default depends on size. */
+      outline?: number;
+    };
 
 /** Data-driven behaviour, extended by modules (see architecture doc, "components"). */
 export interface ItemComponents {
@@ -72,6 +82,8 @@ export interface ItemDef {
   maxPerSpace?: number;
   /** Not sold in the shop: only given as a reward (e.g. to season winners). */
   shopHidden?: boolean;
+  /** Taken out of the catalogue by an admin: not sold any more, existing ones stay. */
+  retired?: boolean;
   /** Render cost used for the per-space budget. */
   weight?: number;
   components?: ItemComponents;
