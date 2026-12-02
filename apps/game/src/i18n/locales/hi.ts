@@ -292,6 +292,18 @@ const hi: Dict = {
   'shop.from': '🪙 {price} से',
   'tree.heightTitle': 'कितना ऊँचा?',
   'tree.heightHint': '0.6 मी मेज़ पर रखा जाता है। 2.5 मी छत के लिए 2.2 मी लें।',
+  'side.tip': 'सिक्का',
+  'tip.title': 'सिक्का फेंकें',
+  'tip.hint': 'पेड़ पसंद आया? मालिक को कुछ सिक्के फेंकें।',
+  'tip.login': 'सिक्के फेंकने के लिए साइन इन करें',
+  'tip.total': 'अब तक: 🪙 {total}, {n} लोगों से',
+  'tip.none': 'सबसे पहले सिक्का फेंकें!',
+  'tip.thanks': '🪙 {n} पेड़ तक पहुँचे — धन्यवाद!',
+  'tip.received': '{name} ने आपके पेड़ पर 🪙 {n} फेंके!',
+  'tip.err.own_space': 'यह आपका अपना पेड़ है 🙂',
+  'tip.err.daily_limit': 'आज के लिए काफ़ी — कल आइए',
+  'tip.err.new_account': 'नए खाते एक घंटे बाद सिक्के फेंक सकते हैं',
+  'tip.err.not_enough_coins': 'सिक्के कम हैं',
 };
 
 export default hi;

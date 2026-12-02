@@ -292,6 +292,18 @@ const fr: Dict = {
   'shop.from': 'dès 🪙 {price}',
   'tree.heightTitle': 'Quelle hauteur ?',
   'tree.heightHint': '0,6 m se pose sur une table. Pour un plafond de 2,5 m, prends 2,2 m.',
+  'side.tip': 'Pièce',
+  'tip.title': 'Lancer une pièce',
+  'tip.hint': 'Tu aimes ce sapin ? Lance quelques pièces à son propriétaire.',
+  'tip.login': 'Connecte-toi pour lancer des pièces',
+  'tip.total': 'Déjà lancé : 🪙 {total} par {n}',
+  'tip.none': 'Sois le premier à lancer une pièce !',
+  'tip.thanks': '🪙 {n} ont volé vers le sapin — merci !',
+  'tip.received': '{name} a lancé 🪙 {n} sur ton sapin !',
+  'tip.err.own_space': "C'est ton propre sapin 🙂",
+  'tip.err.daily_limit': "Assez de pièces pour aujourd'hui — reviens demain",
+  'tip.err.new_account': 'Les nouveaux comptes peuvent lancer des pièces après une heure',
+  'tip.err.not_enough_coins': 'Pas assez de pièces',
 };
 
 export default fr;

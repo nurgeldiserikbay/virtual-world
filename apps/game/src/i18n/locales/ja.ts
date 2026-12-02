@@ -292,6 +292,18 @@ const ja: Dict = {
   'shop.from': '🪙 {price} から',
   'tree.heightTitle': '高さは？',
   'tree.heightHint': '0.6 m は卓上用。天井 2.5 m なら 2.2 m がおすすめ。',
+  'side.tip': 'コイン',
+  'tip.title': 'コインを投げる',
+  'tip.hint': '気に入った？オーナーにコインを投げよう。',
+  'tip.login': 'コインを投げるにはログイン',
+  'tip.total': 'これまで：🪙 {total}（{n} 人から）',
+  'tip.none': '最初にコインを投げよう！',
+  'tip.thanks': '🪙 {n} がツリーへ — ありがとう！',
+  'tip.received': '{name} があなたのツリーに 🪙 {n} 投げました！',
+  'tip.err.own_space': 'あなたのツリーです 🙂',
+  'tip.err.daily_limit': '今日はここまで — また明日',
+  'tip.err.new_account': '新しいアカウントは1時間後から投げられます',
+  'tip.err.not_enough_coins': 'コインが足りません',
 };
 
 export default ja;

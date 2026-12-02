@@ -292,6 +292,18 @@ const zh: Dict = {
   'shop.from': '🪙 {price} 起',
   'tree.heightTitle': '要多高？',
   'tree.heightHint': '0.6 米可放在桌上。层高 2.5 米选 2.2 米。',
+  'side.tip': '金币',
+  'tip.title': '扔金币',
+  'tip.hint': '喜欢这棵树？给主人扔几枚金币吧。',
+  'tip.login': '登录后才能扔金币',
+  'tip.total': '已收到：🪙 {total}，来自 {n} 人',
+  'tip.none': '来做第一个扔金币的人！',
+  'tip.thanks': '🪙 {n} 飞向了圣诞树——谢谢！',
+  'tip.received': '{name} 给你的树扔了 🪙 {n}！',
+  'tip.err.own_space': '这是你自己的树 🙂',
+  'tip.err.daily_limit': '今天扔得够多啦——明天再来',
+  'tip.err.new_account': '新账号一小时后才能扔金币',
+  'tip.err.not_enough_coins': '金币不足',
 };
 
 export default zh;

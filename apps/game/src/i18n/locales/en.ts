@@ -291,6 +291,18 @@ const en = {
   'shop.from': 'from 🪙 {price}',
   'tree.heightTitle': 'How tall?',
   'tree.heightHint': '0.6 m stands on a table. For a 2.5 m ceiling, take 2.2 m.',
+  'side.tip': 'Coin',
+  'tip.title': 'Throw a coin',
+  'tip.hint': 'Like this tree? Throw a few coins to its owner.',
+  'tip.login': 'Sign in to throw coins',
+  'tip.total': 'Thrown so far: 🪙 {total} from {n}',
+  'tip.none': 'Be the first to throw a coin!',
+  'tip.thanks': '🪙 {n} flew to the tree — thank you!',
+  'tip.received': '{name} threw 🪙 {n} to your tree!',
+  'tip.err.own_space': "It's your own tree 🙂",
+  'tip.err.daily_limit': 'That is enough coins for today — come back tomorrow',
+  'tip.err.new_account': 'New accounts can throw coins after an hour',
+  'tip.err.not_enough_coins': 'Not enough coins',
 };
 
 export type Key = keyof typeof en;

@@ -159,6 +159,7 @@
         <button id="btn-photo" class="side-btn" hidden><span class="ico">📸</span><span class="cap" data-i18n="side.photo"></span></button>
         <button id="btn-share" class="side-btn" hidden><span class="ico">💌</span><span class="cap" data-i18n="side.friends"></span></button>
         <button id="btn-rate" class="side-btn" hidden><span class="ico">⭐</span><span class="cap" data-i18n="side.rate"></span></button>
+        <button id="btn-tip" class="side-btn" hidden><span class="ico">🪙</span><span class="cap" data-i18n="side.tip"></span></button>
       </nav>
 
       <div id="crosshair" class="crosshair" hidden><span></span></div>
@@ -247,6 +248,21 @@
             <button data-star="1">★</button><button data-star="2">★</button><button data-star="3">★</button><button data-star="4">★</button><button data-star="5">★</button>
           </div>
           <p id="rate-status" class="small center"></p>
+        </div>
+      </section>
+
+      <!-- ============ Coins for a tree ============ -->
+      <section id="tip-panel" class="modal top" hidden data-ui-block>
+        <div class="sheet">
+          <div class="sheet-head">
+            <span class="sheet-title" data-i18n="tip.title"></span>
+            <button id="btn-tip-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+          </div>
+          <p class="small center" data-i18n="tip.hint"></p>
+          <div id="tip-amounts" class="tip-amounts"></div>
+          <p id="tip-status" class="small center"></p>
+          <p id="tip-total" class="muted small center"></p>
+          <div id="tip-recent" class="tip-recent"></div>
         </div>
       </section>
 

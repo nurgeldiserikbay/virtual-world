@@ -292,6 +292,18 @@ const pt: Dict = {
   'shop.from': 'a partir de 🪙 {price}',
   'tree.heightTitle': 'Qual altura?',
   'tree.heightHint': '0,6 m fica sobre a mesa. Para teto de 2,5 m, escolha 2,2 m.',
+  'side.tip': 'Moeda',
+  'tip.title': 'Jogar uma moeda',
+  'tip.hint': 'Gostou da árvore? Jogue umas moedas para o dono.',
+  'tip.login': 'Entre para jogar moedas',
+  'tip.total': 'Até agora: 🪙 {total} de {n} pessoas',
+  'tip.none': 'Seja o primeiro a jogar uma moeda!',
+  'tip.thanks': '🪙 {n} voaram para a árvore — obrigado!',
+  'tip.received': '{name} jogou 🪙 {n} na sua árvore!',
+  'tip.err.own_space': 'É a sua própria árvore 🙂',
+  'tip.err.daily_limit': 'Chega de moedas por hoje — volte amanhã',
+  'tip.err.new_account': 'Contas novas podem jogar moedas após uma hora',
+  'tip.err.not_enough_coins': 'Moedas insuficientes',
 };
 
 export default pt;

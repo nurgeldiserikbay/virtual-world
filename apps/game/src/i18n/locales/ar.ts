@@ -292,6 +292,18 @@ const ar: Dict = {
   'shop.from': 'من 🪙 {price}',
   'tree.heightTitle': 'ما الارتفاع؟',
   'tree.heightHint': '0.6 م توضع على الطاولة. لسقف 2.5 م اختر 2.2 م.',
+  'side.tip': 'عملة',
+  'tip.title': 'ارمِ عملة',
+  'tip.hint': 'أعجبتك الشجرة؟ ارمِ بعض العملات لصاحبها.',
+  'tip.login': 'سجّل الدخول لرمي العملات',
+  'tip.total': 'حتى الآن: 🪙 {total} من {n}',
+  'tip.none': 'كن أول من يرمي عملة!',
+  'tip.thanks': '🪙 {n} طارت إلى الشجرة — شكرًا!',
+  'tip.received': '{name} رمى 🪙 {n} على شجرتك!',
+  'tip.err.own_space': 'هذه شجرتك 🙂',
+  'tip.err.daily_limit': 'يكفي لهذا اليوم — عد غدًا',
+  'tip.err.new_account': 'الحسابات الجديدة ترمي العملات بعد ساعة',
+  'tip.err.not_enough_coins': 'لا تكفي العملات',
 };
 
 export default ar;

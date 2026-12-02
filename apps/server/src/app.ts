@@ -34,6 +34,7 @@ import {
   type Ctx,
 } from './spaces.js';
 import { importGuest } from './guestImport.js';
+import { TIP_AMOUNTS, tipSpace, tipsOf } from './tips.js';
 import { createSnapshot, getSnapshot, listSnapshots, snapshotThumb } from './snapshots.js';
 import { RealtimeHub } from './realtime.js';
 
@@ -300,6 +301,23 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const change = await db.tx((q) => moveItem(q, ctx, req.params.id, user.id, req.params.pid, body));
     hub.publish(req.params.id, { type: 'placement.upsert', placements: [change.placement], spaceVersion: change.spaceVersion, by: user.id });
     return change;
+  });
+
+  // ---------- coins thrown to a tree ----------
+
+  app.get<{ Params: { id: string } }>('/api/spaces/:id/tips', async (req) => {
+    const user = await currentUser(req);
+    const space = await getSpace(db, req.params.id);
+    if (!(await roleIn(db, space, user?.id ?? null))) throw new ApiError(user ? 'forbidden' : 'unauthorized');
+    return { ...(await tipsOf(db, space.id)), amounts: TIP_AMOUNTS };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/spaces/:id/tips', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(z.object({ amount: z.number().int() }), req.body);
+    const r = await db.tx((q) => tipSpace(q, req.params.id, user.id, body.amount));
+    hub.publish(req.params.id, { type: 'space.tip', from: r.from, amount: body.amount, total: r.total });
+    return r;
   });
 
   app.post<{ Params: { id: string; pid: string } }>('/api/spaces/:id/placements/:pid/store', async (req) => {

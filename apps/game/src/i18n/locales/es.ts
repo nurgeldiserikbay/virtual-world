@@ -292,6 +292,18 @@ const es: Dict = {
   'shop.from': 'desde 🪙 {price}',
   'tree.heightTitle': '¿Qué altura?',
   'tree.heightHint': '0,6 m va sobre una mesa. Para un techo de 2,5 m, elige 2,2 m.',
+  'side.tip': 'Moneda',
+  'tip.title': 'Lanzar una moneda',
+  'tip.hint': '¿Te gusta el árbol? Lánzale unas monedas a su dueño.',
+  'tip.login': 'Inicia sesión para lanzar monedas',
+  'tip.total': 'Lanzadas: 🪙 {total} de {n} personas',
+  'tip.none': '¡Sé el primero en lanzar una moneda!',
+  'tip.thanks': '🪙 {n} volaron al árbol — ¡gracias!',
+  'tip.received': '¡{name} lanzó 🪙 {n} a tu árbol!',
+  'tip.err.own_space': 'Es tu propio árbol 🙂',
+  'tip.err.daily_limit': 'Suficientes monedas por hoy — vuelve mañana',
+  'tip.err.new_account': 'Las cuentas nuevas pueden lanzar monedas tras una hora',
+  'tip.err.not_enough_coins': 'No tienes suficientes monedas',
 };
 
 export default es;

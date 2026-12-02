@@ -338,3 +338,33 @@ describe('garlands by the metre', () => {
     expect(longer.body.reason).toBe('bad_length');
   });
 });
+
+describe('coins thrown to a tree', () => {
+  it('moves coins to the owner within the limits', async () => {
+    const owner = await register('Хозяин');
+    const s = await call('POST', '/api/me/space', owner);
+    const spaceId = s.body.space.id as string;
+    await call('PATCH', `/api/spaces/${spaceId}`, owner, { visibility: 'link' });
+    const fan = await register('Гость');
+
+    // A brand-new account cannot tip yet.
+    expect((await call('POST', `/api/spaces/${spaceId}/tips`, fan, { amount: 5 })).body.reason).toBe('new_account');
+    await db.query(`UPDATE users SET created_at = now() - interval '2 hours'`);
+
+    const r = await call('POST', `/api/spaces/${spaceId}/tips`, fan, { amount: 10 });
+    expect(r.status).toBe(200);
+    expect(r.body.coins).toBe(990);
+    expect(r.body.total).toBe(10);
+    expect((await call('GET', '/api/me', owner)).body.wallet.coins).toBe(1010);
+    // Odd amounts, one's own tree and the daily limit per tree are refused.
+    expect((await call('POST', `/api/spaces/${spaceId}/tips`, fan, { amount: 7 })).body.reason).toBe('bad_amount');
+    expect((await call('POST', `/api/spaces/${spaceId}/tips`, owner, { amount: 5 })).body.reason).toBe('own_space');
+    for (const a of [25, 10]) expect((await call('POST', `/api/spaces/${spaceId}/tips`, fan, { amount: a })).status).toBe(200);
+    expect((await call('POST', `/api/spaces/${spaceId}/tips`, fan, { amount: 10 })).body.reason).toBe('daily_limit');
+
+    const info = await call('GET', `/api/spaces/${spaceId}/tips`, fan);
+    expect(info.body.total).toBe(45);
+    expect(info.body.count).toBe(1);
+    expect(info.body.recent[0]).toEqual({ name: 'Гость', amount: 10 });
+  });
+});

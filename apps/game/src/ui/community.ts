@@ -1,6 +1,6 @@
 import { t, type Key } from '../i18n';
 import { RepoError } from '@vw/shared';
-import { API_BASE, type BoardEntry, type RatingInfo, type RemoteRepo } from '../data/remoteRepo';
+import { API_BASE, type BoardEntry, type RatingInfo, type RemoteRepo, type TipsInfo } from '../data/remoteRepo';
 import type { Gps } from '../geo/sensors';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -15,6 +15,9 @@ export interface CommunityContext {
   gps: Gps;
   toast: (msg: string) => void;
   login: (note: string) => Promise<boolean>;
+  /** The player's coins changed (after throwing some). */
+  setCoins: (coins: number) => void;
+  sound: (name: 'reward' | 'error' | 'tap') => void;
   openSpace: (id: string) => Promise<void>;
   openSnapshot: (id: string) => Promise<void>;
 }
@@ -32,6 +35,8 @@ export class CommunityUi {
     document.querySelectorAll<HTMLButtonElement>('[data-star]').forEach((b) => {
       b.onclick = () => void this.rate(Number(b.dataset.star));
     });
+    $('btn-tip').onclick = () => void this.openTips();
+    $('btn-tip-close').onclick = () => ($('tip-panel').hidden = true);
     $('btn-board').onclick = () => void this.openBoard();
     $('btn-board-close').onclick = () => ($('board-panel').hidden = true);
     document.querySelectorAll<HTMLButtonElement>('[data-board]').forEach((b) => {
@@ -56,6 +61,69 @@ export class CommunityUi {
 
   showButton(inGame: boolean): void {
     $('btn-rate').hidden = !(inGame && this.ctx.foreignSpaceId());
+    $('btn-tip').hidden = !(inGame && this.ctx.foreignSpaceId());
+  }
+
+  // ---------- coins for a tree ----------
+
+  private tips: TipsInfo | null = null;
+
+  private async openTips(): Promise<void> {
+    const id = this.ctx.foreignSpaceId();
+    if (!id) return;
+    if (!this.ctx.remote() && !(await this.ctx.login(t('tip.login')))) return;
+    $('tip-panel').hidden = false;
+    $('tip-status').textContent = '';
+    try {
+      this.tips = await this.ctx.remote()!.tips(id);
+    } catch {
+      this.tips = null;
+    }
+    this.renderTips();
+  }
+
+  private renderTips(): void {
+    const i = this.tips;
+    const amounts = i?.amounts ?? [1, 5, 10, 25];
+    $('tip-amounts').replaceChildren(
+      ...amounts.map((a) => {
+        const b = document.createElement('button');
+        b.className = 'tip-btn';
+        b.innerHTML = '<span class="coin">🪙</span><b></b>';
+        b.querySelector('b')!.textContent = String(a);
+        b.onclick = () => void this.throwCoins(a, b);
+        return b;
+      }),
+    );
+    $('tip-total').textContent = !i ? '' : i.total ? t('tip.total', { total: i.total, n: i.count }) : t('tip.none');
+    $('tip-recent').replaceChildren(
+      ...(i?.recent ?? []).map((r) => {
+        const row = document.createElement('div');
+        row.textContent = `${r.name} · 🪙 ${r.amount}`;
+        return row;
+      }),
+    );
+  }
+
+  private async throwCoins(amount: number, from: HTMLElement): Promise<void> {
+    const id = this.ctx.foreignSpaceId();
+    const r = this.ctx.remote();
+    if (!id || !r) return;
+    try {
+      const res = await r.tip(id, amount);
+      this.ctx.setCoins(res.coins);
+      this.ctx.sound('reward');
+      flyCoins(from, Math.min(8, 2 + Math.round(Math.sqrt(amount) * 1.5)));
+      $('tip-status').textContent = t('tip.thanks', { n: amount });
+      this.tips = await r.tips(id).catch(() => this.tips);
+      this.renderTips();
+    } catch (e) {
+      this.ctx.sound('error');
+      const reason = e instanceof RepoError ? (e.code === 'not_enough_coins' ? 'not_enough_coins' : (e.reason ?? '')) : '';
+      $('tip-status').textContent = ['own_space', 'daily_limit', 'new_account', 'not_enough_coins'].includes(reason)
+        ? t(`tip.err.${reason}` as Key)
+        : t('rate.err.generic');
+    }
   }
 
   private async openRate(): Promise<void> {
@@ -240,4 +308,21 @@ function currentPosition(): Promise<{ lat: number; lng: number } | null> {
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
     ),
   );
+}
+
+/** Coins fly from the button up into the scene, towards the tree. */
+function flyCoins(from: HTMLElement, n: number): void {
+  const box = from.getBoundingClientRect();
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('div');
+    c.className = 'flying-coin';
+    c.textContent = '🪙';
+    c.style.left = `${box.left + box.width / 2}px`;
+    c.style.top = `${box.top + box.height / 2}px`;
+    c.style.setProperty('--dx', `${(Math.random() - 0.5) * 160}px`);
+    c.style.setProperty('--dy', `${-window.innerHeight * (0.35 + Math.random() * 0.2)}px`);
+    c.style.animationDelay = `${i * 70}ms`;
+    document.body.append(c);
+    window.setTimeout(() => c.remove(), 1400 + i * 70);
+  }
 }

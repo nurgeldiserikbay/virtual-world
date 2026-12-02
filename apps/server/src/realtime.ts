@@ -7,6 +7,7 @@ export type ServerEvent =
   | { type: 'placement.upsert'; placements: Placement[]; spaceVersion: number; by: string }
   | { type: 'space.updated'; spaceVersion: number }
   | { type: 'space.deleted' }
+  | { type: 'space.tip'; from: string; amount: number; total: number }
   | { type: 'presence'; users: { userId: string; displayName: string }[] }
   | { type: 'drag'; placementId: string; pos: { x: number; y: number; z: number }; rot: [number, number, number, number]; by: string };
 

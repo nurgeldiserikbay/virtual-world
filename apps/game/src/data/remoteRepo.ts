@@ -32,6 +32,14 @@ export interface SnapshotData {
   hasThumb: boolean;
 }
 
+export interface TipsInfo {
+  total: number;
+  /** How many people threw coins. */
+  count: number;
+  recent: { name: string; amount: number }[];
+  amounts: number[];
+}
+
 export interface RatingInfo {
   season: { id: string; title: string } | null;
   score: number | null;
@@ -270,6 +278,14 @@ export class RemoteRepo implements SpaceRepository {
     return request('GET', `/ads/session/${ymid}`, this.token);
   }
 
+  async tips(spaceId: string): Promise<TipsInfo> {
+    return request('GET', `/spaces/${spaceId}/tips`, this.token);
+  }
+
+  async tip(spaceId: string, amount: number): Promise<{ coins: number; total: number; count: number }> {
+    return request('POST', `/spaces/${spaceId}/tips`, this.token, { amount });
+  }
+
   async importGuest(draft: unknown): Promise<{ spaceId: string; imported: number; skipped: number }> {
     return request('POST', '/me/import-guest', this.token, draft);
   }
@@ -287,7 +303,7 @@ export class RemoteRepo implements SpaceRepository {
         retry = 0;
       };
       ws.onmessage = (m) => {
-        let msg: { type?: string; users?: { userId: string; displayName: string }[] };
+        let msg: { type?: string; users?: { userId: string; displayName: string }[]; from?: string; amount?: number; total?: number };
         try {
           msg = JSON.parse(String(m.data));
         } catch {
@@ -296,6 +312,7 @@ export class RemoteRepo implements SpaceRepository {
         if (msg.type === 'placement.upsert' || msg.type === 'space.updated') onEvent({ type: 'changed' });
         else if (msg.type === 'space.deleted') onEvent({ type: 'deleted' });
         else if (msg.type === 'presence' && msg.users) onEvent({ type: 'presence', users: msg.users });
+        else if (msg.type === 'space.tip') onEvent({ type: 'tip', from: msg.from ?? '', amount: msg.amount ?? 0, total: msg.total ?? 0 });
       };
       ws.onclose = (e) => {
         if (closed || e.code === 4403 || e.code === 4404) return;

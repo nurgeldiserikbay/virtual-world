@@ -18,7 +18,9 @@ export interface SpaceSnapshot {
 export type SpaceEvent =
   | { type: 'changed' }
   | { type: 'deleted' }
-  | { type: 'presence'; users: { userId: string; displayName: string }[] };
+  | { type: 'presence'; users: { userId: string; displayName: string }[] }
+  /** Someone threw coins to this tree. */
+  | { type: 'tip'; from: string; amount: number; total: number };
 
 /**
  * Everything the game reads and writes goes through this interface.

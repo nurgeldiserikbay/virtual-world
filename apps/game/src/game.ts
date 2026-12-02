@@ -135,6 +135,11 @@ export class Game {
       gps: this.gps,
       toast: (m) => this.toast(m),
       login: (note) => this.login(note),
+      setCoins: (coins) => {
+        this.coins = coins;
+        this.renderCoins();
+      },
+      sound: (name) => sfx.play(name),
       openSpace: (id) => this.openSpace(id),
       openSnapshot: async (id) => {
         await this.openSnapshot(id);
@@ -373,6 +378,15 @@ export class Game {
       if (e.type === 'presence') {
         this.presence = e.users;
         this.renderUi();
+      } else if (e.type === 'tip') {
+        // The owner hears it live; the others see the coins fly.
+        if (this.role === 'owner') {
+          this.toast(t('tip.received', { name: e.from, n: e.amount }), 'reward');
+          void this.repo.wallet().then((w) => {
+            this.coins = w.coins;
+            this.renderCoins();
+          });
+        }
       } else if (e.type === 'deleted') {
         this.toast(t('toast.spaceDeleted'));
         this.openSpaceId = null;

@@ -212,4 +212,18 @@ CREATE INDEX catalog_items_module_idx ON catalog_items (module, sort)
   `
 ALTER TABLE catalog_items ADD COLUMN module_rev integer NOT NULL DEFAULT 0
 `,
+  `
+CREATE TABLE tips (
+  id bigserial PRIMARY KEY,
+  space_id text NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  from_user text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount integer NOT NULL CHECK (amount > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX tips_space_idx ON tips (space_id);
+
+CREATE INDEX tips_sender_idx ON tips (from_user, created_at)
+`,
 ];

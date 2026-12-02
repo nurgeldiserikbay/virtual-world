@@ -292,6 +292,18 @@ const de: Dict = {
   'shop.from': 'ab 🪙 {price}',
   'tree.heightTitle': 'Wie hoch?',
   'tree.heightHint': '0,6 m steht auf dem Tisch. Bei 2,5 m Deckenhöhe passt 2,2 m.',
+  'side.tip': 'Münze',
+  'tip.title': 'Münze werfen',
+  'tip.hint': 'Gefällt dir der Baum? Wirf dem Besitzer ein paar Münzen zu.',
+  'tip.login': 'Melde dich an, um Münzen zu werfen',
+  'tip.total': 'Bisher: 🪙 {total} von {n}',
+  'tip.none': 'Wirf als Erster eine Münze!',
+  'tip.thanks': '🪙 {n} sind zum Baum geflogen — danke!',
+  'tip.received': '{name} hat 🪙 {n} auf deinen Baum geworfen!',
+  'tip.err.own_space': 'Das ist dein eigener Baum 🙂',
+  'tip.err.daily_limit': 'Genug Münzen für heute — komm morgen wieder',
+  'tip.err.new_account': 'Neue Konten können nach einer Stunde Münzen werfen',
+  'tip.err.not_enough_coins': 'Nicht genug Münzen',
 };
 
 export default de;

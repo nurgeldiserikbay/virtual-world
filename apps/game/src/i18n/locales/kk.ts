@@ -292,6 +292,18 @@ const kk: Dict = {
   'shop.from': '🪙 {price}-ден',
   'tree.heightTitle': 'Биіктігі қанша?',
   'tree.heightHint': '0,6 м — үстелге қоятын. Төбесі 2,5 м бөлмеге 2,2 м лайық.',
+  'side.tip': 'Тиын',
+  'tip.title': 'Тиын лақтыру',
+  'tip.hint': 'Шырша ұнады ма? Иесіне бірнеше тиын лақтыр.',
+  'tip.login': 'Тиын лақтыру үшін кір',
+  'tip.total': 'Лақтырылғаны: 🪙 {total}, {n} адамнан',
+  'tip.none': 'Бірінші болып тиын лақтыр!',
+  'tip.thanks': '🪙 {n} шыршаға ұшты — рахмет!',
+  'tip.received': '{name} шыршаңа 🪙 {n} лақтырды!',
+  'tip.err.own_space': 'Бұл өз шыршаң 🙂',
+  'tip.err.daily_limit': 'Бүгінге жетеді — ертең кел',
+  'tip.err.new_account': 'Жаңа аккаунттар бір сағаттан кейін лақтыра алады',
+  'tip.err.not_enough_coins': 'Тиын жетпейді',
 };
 
 export default kk;

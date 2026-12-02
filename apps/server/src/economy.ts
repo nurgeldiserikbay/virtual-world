@@ -17,7 +17,9 @@ export type LedgerReason =
   | 'iap_purchase'
   | 'guest_transfer'
   | 'season_reward'
-  | 'admin_adjust';
+  | 'admin_adjust'
+  | 'tip_sent'
+  | 'tip_received';
 
 /**
  * Changes the balance and writes the journal in the same transaction.
