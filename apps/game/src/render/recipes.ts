@@ -58,8 +58,8 @@ export function makeMaterialFactory(scene: Scene): MatFactory {
       m = new StandardMaterial(`mat-${key}`, scene);
       const c = Color3.FromHexString(hex);
       m.diffuseColor = c;
-      m.specularColor = opts.glossy ? new Color3(0.55, 0.55, 0.55) : new Color3(0.06, 0.06, 0.06);
-      m.specularPower = opts.glossy ? 48 : 16;
+      m.specularColor = opts.glossy ? new Color3(0.9, 0.9, 0.9) : new Color3(0.08, 0.08, 0.08);
+      m.specularPower = opts.glossy ? 90 : 16;
       if (opts.emissive) m.emissiveColor = c.scale(0.85);
       if (opts.alpha !== undefined) m.alpha = opts.alpha;
       if (!opts.emissive) new ToonPlugin(m);
@@ -88,10 +88,12 @@ function outlineMaterial(scene: Scene): StandardMaterial {
 /** Outlines are thinner than classic cartoons: just enough to read the shape. */
 export const OUTLINE_SCALE = 0.65;
 
-/** Ink-black outlines in the 3D world, softer dark contours over the camera. */
+/** Ink outlines in the menu scene and shared 3D views, none over the camera. */
 export function setOutlineStyle(scene: Scene, realWorld: boolean): void {
   const m = outlineMaterial(scene);
-  m.emissiveColor = Color3.FromHexString(realWorld ? '#4a4150' : PALETTE.outline);
+  m.emissiveColor = Color3.FromHexString(PALETTE.outline);
+  // Real things have no ink lines: over the camera the outlines disappear.
+  m.alpha = realWorld ? 0 : 1;
 }
 
 export function outlineHull(part: Mesh, thickness: number, scene: Scene): Mesh {
@@ -381,6 +383,172 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       }
       for (const x of [-0.013, 0.013]) {
         m.add(CreateSphere(`${name}-eye${x}`, { diameter: 0.01, segments: 6 }, scene), icing, { pos: [x, 0.19, 0.018], outline: false });
+      }
+      return m.build(name);
+    }
+
+    case 'bell': {
+      // Hangs from the slot, mouth down.
+      const m = new Model(scene, mat, 0.005);
+      const metal = mat(color, { glossy: true });
+      m.add(CreateCylinder(`${name}-body`, { height: 0.09, diameterTop: 0.035, diameterBottom: 0.1, tessellation: 20 }, scene), metal, { pos: [0, -0.07, 0] });
+      m.add(CreateSphere(`${name}-crown`, { diameter: 0.04, segments: 10 }, scene), metal, { pos: [0, -0.025, 0] });
+      m.add(CreateTorus(`${name}-lip`, { diameter: 0.1, thickness: 0.01, tessellation: 20 }, scene), metal, { pos: [0, -0.115, 0], outline: false });
+      m.add(CreateSphere(`${name}-clapper`, { diameter: 0.022, segments: 8 }, scene), mat('#8a6a2a', { glossy: true }), { pos: [0, -0.122, 0], outline: false });
+      m.add(CreateTorus(`${name}-bow`, { diameter: 0.035, thickness: 0.009, tessellation: 10 }, scene), mat(P.red), { pos: [0, -0.005, 0.01], rot: [Math.PI / 2, 0, 0], outline: false });
+      return m.build(name);
+    }
+
+    case 'icicle': {
+      const m = new Model(scene, mat, 0.003);
+      const ice = mat(color, { glossy: true, alpha: 0.75 });
+      m.add(CreateCylinder(`${name}-cap`, { height: 0.02, diameter: 0.03, tessellation: 10 }, scene), mat('#d8dde6', { glossy: true }), { pos: [0, -0.01, 0], outline: false });
+      // Twisted cone: a few stacked, slightly turned segments.
+      const len = p.length ?? 0.22;
+      const seg = 4;
+      for (let i = 0; i < seg; i++) {
+        const top = 0.028 * (1 - i / seg);
+        const bottom = 0.028 * (1 - (i + 1) / seg);
+        m.add(CreateCylinder(`${name}-s${i}`, { height: len / seg, diameterTop: top * 2, diameterBottom: bottom * 2, tessellation: 6 }, scene), ice, {
+          pos: [0, -0.02 - (len / seg) * (i + 0.5), 0],
+          rot: [0, i * 0.5, 0],
+          outline: false,
+        });
+      }
+      return m.build(name);
+    }
+
+    case 'snowflake': {
+      // Six arms with side twigs, as thin flat bars facing +z.
+      const m = new Model(scene, mat, 0.003);
+      const flake = mat(color, { glossy: true, emissive: def.components?.light !== undefined });
+      const R = 0.075;
+      const cy = -0.085;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        m.add(CreateBox(`${name}-arm${i}`, { width: 0.009, height: R * 2 * 0.5, depth: 0.006 }, scene), flake, {
+          pos: [Math.sin(a) * R * 0.5, cy + Math.cos(a) * R * 0.5, 0], rot: [0, 0, -a], outline: false,
+        });
+        for (const side of [-1, 1]) {
+          const b = a + side * 0.55;
+          const r0 = R * 0.62;
+          m.add(CreateBox(`${name}-tw${i}${side}`, { width: 0.007, height: 0.03, depth: 0.005 }, scene), flake, {
+            pos: [Math.sin(a) * r0 + Math.sin(b) * 0.013, cy + Math.cos(a) * r0 + Math.cos(b) * 0.013, 0], rot: [0, 0, -b], outline: false,
+          });
+        }
+      }
+      m.add(CreateCylinder(`${name}-hub`, { height: 0.008, diameter: 0.028, tessellation: 6 }, scene), flake, { pos: [0, cy, 0], rot: [Math.PI / 2, 0, 0], outline: false });
+      m.add(CreateTorus(`${name}-loop`, { diameter: 0.014, thickness: 0.003, tessellation: 8 }, scene), flake, { pos: [0, cy + R + 0.006, 0], rot: [Math.PI / 2, 0, 0], outline: false });
+      return m.build(name);
+    }
+
+    case 'pinecone': {
+      const m = new Model(scene, mat, 0.004);
+      const scale = mat(color, { glossy: true });
+      m.add(CreateCylinder(`${name}-stem`, { height: 0.02, diameter: 0.012, tessellation: 6 }, scene), mat(P.woodDark), { pos: [0, -0.01, 0], outline: false });
+      // Overlapping scales in rings, widest a third of the way down.
+      const rows = 7;
+      for (let r = 0; r < rows; r++) {
+        const t = r / (rows - 1);
+        const y = -0.025 - t * 0.1;
+        const rad = 0.034 * Math.sin(Math.PI * (0.25 + t * 0.75)) + 0.006;
+        const n = 7;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + r * 0.45;
+          m.add(CreateSphere(`${name}-sc${r}-${i}`, { diameter: 0.026, segments: 4 }, scene), scale, {
+            pos: [Math.sin(a) * rad, y, Math.cos(a) * rad], scale: [1, 0.55, 0.75], rot: [0.5, a, 0], outline: false,
+          });
+        }
+      }
+      return m.build(name);
+    }
+
+    case 'drop': {
+      // Glass teardrop with a pointed tip, banded with a second colour.
+      const m = new Model(scene, mat, 0.004);
+      const glass = mat(color, { glossy: true, emissive: def.components?.light !== undefined });
+      m.add(CreateCylinder(`${name}-cap`, { height: 0.018, diameter: 0.022, tessellation: 10 }, scene), mat(P.gold, { glossy: true }), { pos: [0, -0.009, 0], outline: false });
+      m.add(CreateSphere(`${name}-bulb`, { diameter: 0.07, segments: 14 }, scene), glass, { pos: [0, -0.06, 0], scale: [1, 1.15, 1] });
+      m.add(CreateCylinder(`${name}-tip`, { height: 0.08, diameterTop: 0.06, diameterBottom: 0, tessellation: 14 }, scene), glass, { pos: [0, -0.125, 0] });
+      m.add(CreateTorus(`${name}-band`, { diameter: 0.07, thickness: 0.008, tessellation: 18 }, scene), mat(P.gold, { glossy: true }), { pos: [0, -0.07, 0], outline: false });
+      return m.build(name);
+    }
+
+    case 'ballband': {
+      const r = p.radius ?? 0.055;
+      const m = new Model(scene, mat, 0.004);
+      m.add(CreateSphere(`${name}-ball`, { diameter: r * 2, segments: 16 }, scene), mat(color, { glossy: true }), { pos: [0, -r - 0.012, 0] });
+      const band = mat(def.visual.kind === 'procedural' && p.band ? '#f7f3e8' : P.gold, { glossy: true });
+      for (const [k, y] of [[1, 0], [0.8, 0.55], [0.8, -0.55]] as const) {
+        m.add(CreateTorus(`${name}-band${y}`, { diameter: r * 2 * k + 0.002, thickness: r * 0.12, tessellation: 22 }, scene), band, { pos: [0, -r - 0.012 + y * r, 0], outline: false });
+      }
+      m.add(CreateCylinder(`${name}-cap`, { height: r * 0.35, diameter: r * 0.5, tessellation: 10 }, scene), mat(P.gold, { glossy: true }), { pos: [0, -0.01, 0], outline: false });
+      return m.build(name);
+    }
+
+    case 'tinsel': {
+      // "Rain": a bunch of thin shiny strands falling from the slot, spread
+      // along the branch (local x) and a little towards the viewer.
+      const m = new Model(scene, mat, 0.002);
+      const colors = (color.includes(',') ? color.split(',') : [color]).map((c) => mat(c, { glossy: true, emissive: true }));
+      const count = 26;
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < count; i++) {
+        const x = (i / (count - 1) - 0.5) * 0.3 + (rnd() - 0.5) * 0.02;
+        const len = 0.22 + rnd() * 0.14;
+        const z = 0.01 + rnd() * 0.04;
+        m.add(CreateBox(`${name}-str${i}`, { width: 0.007, height: len, depth: 0.002 }, scene), colors[i % colors.length]!, {
+          pos: [x, -len / 2 - Math.abs(x) * 0.25, z], rot: [0, rnd() * Math.PI, (rnd() - 0.5) * 0.08], outline: false,
+        });
+      }
+      return m.build(name);
+    }
+
+    case 'garland': {
+      // A swag of small bulbs on a dark wire, sagging between two branches.
+      const m = new Model(scene, mat, 0.002);
+      const w = p.width ?? 0.5;
+      const sag = p.sag ?? 0.13;
+      const pts: Vector3[] = [];
+      const N = 24;
+      for (let i = 0; i <= N; i++) {
+        const x = (i / N - 0.5) * w;
+        const u = (2 * x) / w;
+        pts.push(new Vector3(x, -sag * (1 - u * u), 0.02 + 0.03 * (1 - u * u)));
+      }
+      m.add(CreateTube(`${name}-wire`, { path: pts, radius: 0.0035, tessellation: 5 }, scene), mat('#2a2f2a'), { outline: false });
+      const colors = (color.includes(',') ? color.split(',') : [color]).map((c) => mat(c, { emissive: true }));
+      const bulbs = 9;
+      for (let i = 0; i < bulbs; i++) {
+        const t = (i + 0.5) / bulbs;
+        const pt = pts[Math.round(t * N)]!;
+        m.add(CreateCapsule(`${name}-bulb${i}`, { height: 0.035, radius: 0.011, tessellation: 8 }, scene), colors[i % colors.length]!, {
+          pos: [pt.x, pt.y - 0.016, pt.z], outline: false,
+        });
+      }
+      return m.build(name);
+    }
+
+    case 'mishura': {
+      // Fluffy tinsel rope sagging between two branches.
+      const m = new Model(scene, mat, 0.002);
+      const w = p.width ?? 0.5;
+      const sag = p.sag ?? 0.12;
+      const shiny = (color.includes(',') ? color.split(',') : [color]).map((c) => mat(c, { glossy: true, emissive: true }));
+      let seed = 11;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const N = 70;
+      for (let i = 0; i < N; i++) {
+        const x = (i / (N - 1) - 0.5) * w;
+        const u = (2 * x) / w;
+        const y = -sag * (1 - u * u);
+        const z = 0.025 + 0.03 * (1 - u * u);
+        for (let k = 0; k < 3; k++) {
+          m.add(CreateBox(`${name}-f${i}-${k}`, { width: 0.004, height: 0.055, depth: 0.002 }, scene), shiny[(i + k) % shiny.length]!, {
+            pos: [x, y, z], rot: [rnd() * Math.PI, rnd() * Math.PI, rnd() * Math.PI], outline: false,
+          });
+        }
       }
       return m.build(name);
     }

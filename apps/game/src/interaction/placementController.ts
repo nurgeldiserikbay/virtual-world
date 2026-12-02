@@ -30,6 +30,8 @@ export interface PlacingState {
   /** Set when an existing (or stored) item is being moved. */
   moving: Placement | null;
   yaw: number;
+  /** Turn of a hanging item: away from the trunk at the chosen spot. */
+  hangYaw?: number;
   ghost: Mesh;
   candidate: CandidatePlacement | null;
   valid: boolean;
@@ -192,7 +194,7 @@ export class PlacementController {
     if (res.display) {
       st.ghost.parent = res.display.parent;
       st.ghost.position.copyFrom(res.display.pos);
-      st.ghost.rotation.set(0, st.def.placement === 'hang' ? 0 : st.yaw, 0);
+      st.ghost.rotation.set(0, st.def.placement === 'hang' ? st.hangYaw ?? 0 : st.yaw, 0);
       st.ghost.setEnabled(true);
       this.ctx.renderer.setGhostValid(st.ghost, res.valid);
     } else {
@@ -306,7 +308,10 @@ export class PlacementController {
       this.lastSlot = key;
       this.onSnap?.();
     }
-    const candidate: CandidatePlacement = { itemDefId: st.def.id, parentId: found.host.id, slotIndex: found.slot, pos: { ...s }, rot };
+    // Face away from the trunk, so flat ornaments and garlands show their front.
+    const outward = s.x * s.x + s.z * s.z > 1e-4 ? Math.atan2(s.x, s.z) : 0;
+    st.hangYaw = outward;
+    const candidate: CandidatePlacement = { itemDefId: st.def.id, parentId: found.host.id, slotIndex: found.slot, pos: { ...s }, rot: quatFromYaw(outward) };
     const check = canPlace({ ...base, candidate });
     return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: found.node, pos: new Vector3(s.x, s.y, s.z) } };
   }

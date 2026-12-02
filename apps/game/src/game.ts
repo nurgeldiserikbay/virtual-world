@@ -609,7 +609,7 @@ export class Game {
    */
   private setRealWorldLook(real: boolean): void {
     this.environment.setRealWorld(real);
-    ToonPlugin.realism = real ? 0.7 : 0.3;
+    ToonPlugin.realism = real ? 1 : 0.4;
     setOutlineStyle(this.scene, real);
     this.renderer.setRealWorld(real);
     // Over the camera the phone also runs tracking: fewer pixels and no glow

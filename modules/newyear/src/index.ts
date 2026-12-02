@@ -50,6 +50,33 @@ const ball = (id: string, name: string, color: string, price: number, glow = fal
   ...(glow ? { components: { light: { color, blink: 'slow' } } } : {}),
 });
 
+/** An item that hangs on a tree slot. `size` is the collider: radius and height. */
+function hangItem(
+  id: string,
+  name: string,
+  recipe: string,
+  color: string,
+  price: number,
+  params: Record<string, number>,
+  size: { r: number; h: number },
+  light?: { color: string; blink: 'none' | 'slow' | 'fast' },
+): ItemDef {
+  return {
+    id,
+    slug: id.replace(/^ny-/, ''),
+    module: M,
+    category: 'ornaments',
+    name,
+    price,
+    currency: 'coins',
+    placement: 'hang',
+    visual: { kind: 'procedural', recipe, color, params },
+    collider: { shape: 'cylinder', radius: size.r, height: size.h },
+    weight: recipe === 'mishura' || recipe === 'tinsel' ? 2 : 1,
+    ...(light ? { components: { light } } : {}),
+  };
+}
+
 export const catalog: ItemDef[] = [
   {
     id: 'ny-tree',
@@ -234,6 +261,31 @@ export const catalog: ItemDef[] = [
     collider: { shape: 'box', size: { x: 0.18, y: 0.18, z: 0.18 } },
     weight: 1,
   },
+  // ——— More ornaments ———
+  ...([
+    ['ny-ball-silver', 'Серебряный шар', '#9aa3b0', 20],
+    ['ny-ball-green', 'Зелёный шар', '#2e7d4f', 20],
+  ] as const).map(([id, name, color, price]) => ball(id, name, color, price)),
+  hangItem('ny-ball-striped', 'Шар с узором', 'ballband', '#7a1f2b', 30, { radius: 0.055, band: 0 }, { r: 0.06, h: 0.13 }),
+  hangItem('ny-ball-snowy', 'Снежный шар', 'ballband', '#1d3f73', 30, { radius: 0.055, band: 1 }, { r: 0.06, h: 0.13 }),
+  hangItem('ny-bell', 'Колокольчик', 'bell', '#d9ad45', 25, {}, { r: 0.055, h: 0.13 }),
+  hangItem('ny-icicle', 'Сосулька', 'icicle', '#cfe9ff', 20, { length: 0.22 }, { r: 0.035, h: 0.25 }),
+  hangItem('ny-snowflake', 'Снежинка', 'snowflake', '#f2f6fb', 20, {}, { r: 0.08, h: 0.17 }),
+  hangItem('ny-pinecone', 'Золотая шишка', 'pinecone', '#c8a04a', 25, {}, { r: 0.045, h: 0.14 }),
+  hangItem('ny-drop', 'Игрушка-капля', 'drop', '#a3203a', 30, {}, { r: 0.04, h: 0.17 }),
+  hangItem('ny-drop-blue', 'Синяя капля', 'drop', '#2a5aa8', 30, {}, { r: 0.04, h: 0.17 }),
+  // ——— Tinsel "rain" ———
+  hangItem('ny-rain-silver', 'Серебряный дождик', 'tinsel', '#e6e9ef', 15, {}, { r: 0.05, h: 0.35 }),
+  hangItem('ny-rain-gold', 'Золотой дождик', 'tinsel', '#e9c46a', 15, {}, { r: 0.05, h: 0.35 }),
+  hangItem('ny-rain-color', 'Цветной дождик', 'tinsel', '#e6e9ef,#e05a5a,#5aa0e0,#e9c46a,#6cc28a', 20, {}, { r: 0.05, h: 0.35 }),
+  // ——— Garlands ———
+  hangItem('ny-garland-warm', 'Гирлянда тёплая', 'garland', '#ffd48a', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd48a', blink: 'slow' }),
+  hangItem('ny-garland-color', 'Гирлянда разноцветная', 'garland', '#ff5a5a,#ffd04a,#4ad06a,#4aa0ff', 45, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd04a', blink: 'fast' }),
+  hangItem('ny-garland-blue', 'Гирлянда холодная', 'garland', '#bfe2ff', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#bfe2ff', blink: 'slow' }),
+  // ——— Tinsel ropes ———
+  hangItem('ny-mishura-silver', 'Серебряная мишура', 'mishura', '#dfe3ea,#b9c0cc', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
+  hangItem('ny-mishura-gold', 'Золотая мишура', 'mishura', '#e9c46a,#c9993a', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
+  hangItem('ny-mishura-red', 'Красная мишура', 'mishura', '#c8323c,#e9c46a', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
 ];
 
 /** Item names in the supported languages (Russian is the main `name`). */
@@ -255,6 +307,25 @@ const NAMES: Record<string, Record<string, string>> = {
   'ny-gingerhouse': { en: 'Gingerbread house', kk: 'Пряник үй', zh: '姜饼屋', es: 'Casita de jengibre', hi: 'जिंजरब्रेड घर', ar: 'بيت الزنجبيل', pt: 'Casinha de gengibre', fr: 'Maison en pain d’épices', de: 'Lebkuchenhaus', ja: 'お菓子の家' },
   'ny-gingerman': { en: 'Gingerbread man', kk: 'Пряник адам', zh: '姜饼人', es: 'Galleta de jengibre', hi: 'जिंजरब्रेड मैन', ar: 'رجل الزنجبيل', pt: 'Homem de gengibre', fr: 'Bonhomme en pain d’épices', de: 'Lebkuchenmann', ja: 'ジンジャーブレッドマン' },
   'ny-mini-gift': { en: 'Tiny present', kk: 'Кішкентай сыйлық', zh: '小礼物', es: 'Regalito', hi: 'छोटा उपहार', ar: 'هدية صغيرة', pt: 'Presentinho', fr: 'Petit cadeau', de: 'Kleines Geschenk', ja: '小さなプレゼント' },
+  'ny-ball-silver': { en: 'Silver bauble', kk: 'Күміс шар', zh: '银色彩球', es: 'Bola plateada', hi: 'चाँदी की गेंद', ar: 'كرة فضية', pt: 'Bola prateada', fr: 'Boule argentée', de: 'Silberne Kugel', ja: '銀のボール' },
+  'ny-ball-green': { en: 'Green bauble', kk: 'Жасыл шар', zh: '绿色彩球', es: 'Bola verde', hi: 'हरी गेंद', ar: 'كرة خضراء', pt: 'Bola verde', fr: 'Boule verte', de: 'Grüne Kugel', ja: '緑のボール' },
+  'ny-ball-striped': { en: 'Patterned bauble', kk: 'Өрнекті шар', zh: '花纹彩球', es: 'Bola con dibujo', hi: 'नक्काशीदार गेंद', ar: 'كرة مزخرفة', pt: 'Bola decorada', fr: 'Boule décorée', de: 'Gemusterte Kugel', ja: '模様のボール' },
+  'ny-ball-snowy': { en: 'Snowy bauble', kk: 'Қарлы шар', zh: '雪花彩球', es: 'Bola nevada', hi: 'बर्फ़ीली गेंद', ar: 'كرة ثلجية', pt: 'Bola nevada', fr: 'Boule enneigée', de: 'Schneekugel-Ornament', ja: '雪のボール' },
+  'ny-bell': { en: 'Bell', kk: 'Қоңырау', zh: '铃铛', es: 'Campana', hi: 'घंटी', ar: 'جرس', pt: 'Sino', fr: 'Clochette', de: 'Glöckchen', ja: 'ベル' },
+  'ny-icicle': { en: 'Icicle', kk: 'Сүңгі', zh: '冰柱', es: 'Carámbano', hi: 'हिमलंब', ar: 'قطعة جليد', pt: 'Pingente de gelo', fr: 'Glaçon', de: 'Eiszapfen', ja: 'つらら' },
+  'ny-snowflake': { en: 'Snowflake', kk: 'Қар ұшқыны', zh: '雪花', es: 'Copo de nieve', hi: 'हिमकण', ar: 'ندفة ثلج', pt: 'Floco de neve', fr: 'Flocon', de: 'Schneeflocke', ja: '雪の結晶' },
+  'ny-pinecone': { en: 'Golden pine cone', kk: 'Алтын бүршік', zh: '金色松果', es: 'Piña dorada', hi: 'सुनहरा पाइनकोन', ar: 'كوز صنوبر ذهبي', pt: 'Pinha dourada', fr: 'Pomme de pin dorée', de: 'Goldener Zapfen', ja: '金の松ぼっくり' },
+  'ny-drop': { en: 'Glass drop', kk: 'Тамшы ойыншық', zh: '水滴挂饰', es: 'Gota de cristal', hi: 'कांच की बूंद', ar: 'قطرة زجاجية', pt: 'Gota de vidro', fr: 'Goutte en verre', de: 'Glastropfen', ja: 'しずくの飾り' },
+  'ny-drop-blue': { en: 'Blue glass drop', kk: 'Көк тамшы', zh: '蓝色水滴', es: 'Gota azul', hi: 'नीली बूंद', ar: 'قطرة زرقاء', pt: 'Gota azul', fr: 'Goutte bleue', de: 'Blauer Glastropfen', ja: '青いしずく' },
+  'ny-rain-silver': { en: 'Silver tinsel rain', kk: 'Күміс жаңбыр', zh: '银色雨丝', es: 'Lluvia plateada', hi: 'चाँदी की झालर', ar: 'شرائط فضية', pt: 'Chuva prateada', fr: 'Pluie argentée', de: 'Silberlametta', ja: '銀のモール雨' },
+  'ny-rain-gold': { en: 'Gold tinsel rain', kk: 'Алтын жаңбыр', zh: '金色雨丝', es: 'Lluvia dorada', hi: 'सुनहरी झालर', ar: 'شرائط ذهبية', pt: 'Chuva dourada', fr: 'Pluie dorée', de: 'Goldlametta', ja: '金のモール雨' },
+  'ny-rain-color': { en: 'Rainbow tinsel rain', kk: 'Түрлі түсті жаңбыр', zh: '彩色雨丝', es: 'Lluvia de colores', hi: 'रंगीन झालर', ar: 'شرائط ملونة', pt: 'Chuva colorida', fr: 'Pluie multicolore', de: 'Buntes Lametta', ja: 'カラフルなモール雨' },
+  'ny-garland-warm': { en: 'Warm fairy lights', kk: 'Жылы гирлянда', zh: '暖光灯串', es: 'Guirnalda cálida', hi: 'गर्म रोशनी की लड़ी', ar: 'أضواء دافئة', pt: 'Pisca-pisca quente', fr: 'Guirlande chaude', de: 'Lichterkette warm', ja: '暖色のイルミネーション' },
+  'ny-garland-color': { en: 'Colourful fairy lights', kk: 'Түрлі түсті гирлянда', zh: '彩色灯串', es: 'Guirnalda de colores', hi: 'रंगीन रोशनी की लड़ी', ar: 'أضواء ملونة', pt: 'Pisca-pisca colorido', fr: 'Guirlande multicolore', de: 'Bunte Lichterkette', ja: 'カラフルなイルミネーション' },
+  'ny-garland-blue': { en: 'Cool fairy lights', kk: 'Салқын гирлянда', zh: '冷光灯串', es: 'Guirnalda fría', hi: 'ठंडी रोशनी की लड़ी', ar: 'أضواء باردة', pt: 'Pisca-pisca frio', fr: 'Guirlande froide', de: 'Lichterkette kaltweiß', ja: '寒色のイルミネーション' },
+  'ny-mishura-silver': { en: 'Silver tinsel', kk: 'Күміс мишура', zh: '银色彩带', es: 'Espumillón plateado', hi: 'चाँदी का टिनसेल', ar: 'زينة فضية', pt: 'Festão prateado', fr: 'Guirlande argentée', de: 'Silbergirlande', ja: '銀のモール' },
+  'ny-mishura-gold': { en: 'Gold tinsel', kk: 'Алтын мишура', zh: '金色彩带', es: 'Espumillón dorado', hi: 'सुनहरा टिनसेल', ar: 'زينة ذهبية', pt: 'Festão dourado', fr: 'Guirlande dorée', de: 'Goldgirlande', ja: '金のモール' },
+  'ny-mishura-red': { en: 'Red tinsel', kk: 'Қызыл мишура', zh: '红色彩带', es: 'Espumillón rojo', hi: 'लाल टिनसेल', ar: 'زينة حمراء', pt: 'Festão vermelho', fr: 'Guirlande rouge', de: 'Rote Girlande', ja: '赤いモール' },
 };
 for (const def of catalog) {
   const n = NAMES[def.id];
@@ -281,6 +352,25 @@ const GROW: Record<string, number> = {
   'ny-lantern': 1.4,
   'ny-gift': 1.3,
   'ny-gift-big': 1.25,
+  'ny-ball-silver': 1.6,
+  'ny-ball-green': 1.6,
+  'ny-ball-striped': 1.6,
+  'ny-ball-snowy': 1.6,
+  'ny-bell': 1.5,
+  'ny-icicle': 1.5,
+  'ny-snowflake': 1.6,
+  'ny-pinecone': 1.5,
+  'ny-drop': 1.5,
+  'ny-drop-blue': 1.5,
+  'ny-rain-silver': 1.2,
+  'ny-rain-gold': 1.2,
+  'ny-rain-color': 1.2,
+  'ny-garland-warm': 1.2,
+  'ny-garland-color': 1.2,
+  'ny-garland-blue': 1.2,
+  'ny-mishura-silver': 1.2,
+  'ny-mishura-gold': 1.2,
+  'ny-mishura-red': 1.2,
 };
 for (const def of catalog) {
   const k = GROW[def.id];
