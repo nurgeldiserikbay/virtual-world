@@ -124,6 +124,11 @@ export class WebXrArMode implements ViewMode {
     return this.floor ?? 0;
   }
 
+  /** True once the phone has found a surface: until then the player is asked to look around. */
+  floorFound(): boolean {
+    return this.floor !== null;
+  }
+
   light(): LightReading | null {
     const l = this.lightFeature?.directionalLight;
     if (!l || l.intensity <= 0) return null;

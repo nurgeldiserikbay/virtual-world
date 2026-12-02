@@ -233,6 +233,22 @@ const pt: Dict = {
   'err.forbidden': 'Você não pode fazer isso aqui',
   'err.unauthorized': 'Entre novamente',
   'err.network': 'Sem internet 📡',
+
+  'menu.playAr': "Jogar em AR",
+  'menu.view3d': "Ver em 3D",
+  'desk.title': "📱 O AR funciona no celular",
+  'desk.text': "Aponte a câmera do celular para o código para abrir o jogo e colocar a árvore no seu quarto",
+  'cam.title': "📷 Precisamos da câmera",
+  'cam.denied': "A câmera está bloqueada. Permita o acesso à câmera para este site nas configurações do navegador e tente de novo.",
+  'cam.inapp': "O navegador interno do {app} não libera a câmera. Abra o jogo no Chrome ou no Safari.",
+  'cam.failed': "A câmera não abriu. Feche outros apps que a usam e tente de novo.",
+  'cam.retry': "Tentar de novo",
+  'cam.use3d': "Jogar em 3D por enquanto",
+  'cam.copy': "🔗 Copiar link",
+  'cam.copied': "Link copiado — cole no Chrome ou no Safari",
+  'scan.floor': "Mova o celular devagar — procurando o chão",
+  'scan.camera': "Segure o celular à sua frente e olhe para o chão",
+  'anchor.autoSaved': "📍 Lugar da árvore salvo — seus amigos a verão bem aqui",
 };
 
 export default pt;

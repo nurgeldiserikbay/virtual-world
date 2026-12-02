@@ -233,6 +233,22 @@ const fr: Dict = {
   'err.forbidden': 'Tu ne peux pas faire ça ici',
   'err.unauthorized': 'Reconnecte-toi',
   'err.network': 'Pas d’internet 📡',
+
+  'menu.playAr': "Jouer en AR",
+  'menu.view3d': "Voir en 3D",
+  'desk.title': "📱 L’AR fonctionne sur ton téléphone",
+  'desk.text': "Vise le code avec l’appareil photo de ton téléphone pour ouvrir le jeu et poser le sapin dans ta pièce",
+  'cam.title': "📷 Il nous faut la caméra",
+  'cam.denied': "La caméra est bloquée. Autorise la caméra pour ce site dans les réglages du navigateur, puis réessaie.",
+  'cam.inapp': "Le navigateur intégré de {app} ne donne pas accès à la caméra. Ouvre le jeu dans Chrome ou Safari.",
+  'cam.failed': "La caméra ne s’est pas ouverte. Ferme les autres applis qui l’utilisent et réessaie.",
+  'cam.retry': "Réessayer",
+  'cam.use3d': "Jouer en 3D pour l’instant",
+  'cam.copy': "🔗 Copier le lien",
+  'cam.copied': "Lien copié — colle-le dans Chrome ou Safari",
+  'scan.floor': "Bouge lentement ton téléphone — on cherche le sol",
+  'scan.camera': "Tiens le téléphone devant toi et regarde le sol",
+  'anchor.autoSaved': "📍 Place du sapin enregistrée — tes amis le verront juste ici",
 };
 
 export default fr;

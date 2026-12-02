@@ -233,6 +233,22 @@ const zh: Dict = {
   'err.forbidden': '你没有权限这样做',
   'err.unauthorized': '请重新登录',
   'err.network': '没有网络 📡',
+
+  'menu.playAr': "用 AR 玩",
+  'menu.view3d': "用 3D 看",
+  'desk.title': "📱 AR 在手机上运行",
+  'desk.text': "用手机相机扫描二维码，打开游戏，把圣诞树放进你的房间",
+  'cam.title': "📷 需要相机",
+  'cam.denied': "相机被禁止了。请在浏览器设置中允许本网站使用相机，然后重试。",
+  'cam.inapp': "{app} 的内置浏览器无法使用相机。请用 Chrome 或 Safari 打开游戏。",
+  'cam.failed': "相机没有打开。请关闭正在使用相机的其他应用后重试。",
+  'cam.retry': "重试",
+  'cam.use3d': "先用 3D 玩",
+  'cam.copy': "🔗 复制链接",
+  'cam.copied': "链接已复制——粘贴到 Chrome 或 Safari 中",
+  'scan.floor': "慢慢移动手机——正在寻找地面",
+  'scan.camera': "把手机举在面前，看向地面",
+  'anchor.autoSaved': "📍 已记住圣诞树的位置——朋友们会在这里看到它",
 };
 
 export default zh;

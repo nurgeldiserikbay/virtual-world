@@ -151,6 +151,7 @@ export class Game {
       if (this.mode?.kind === 'ar') this.root.position.y = this.mode.floorY();
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
+      this.renderScan();
       if (this.pops.length) {
         for (const p of this.pops) {
           p.t = Math.min(1, p.t + dt / 0.38);
@@ -574,16 +575,43 @@ export class Game {
     return null;
   }
 
-  /** One button for everyone: the game picks AR, the camera or 3D by itself. */
+  /**
+   * One button for everyone. On a phone: real AR, else the camera with the
+   * gyroscope; if the camera can't open, the player is told why instead of
+   * being dropped into 3D silently. Computers get the 3D view.
+   */
   private async play(): Promise<void> {
     sfx.unlock();
     sfx.play('start');
-    // A frozen 3D snapshot is for turning around, not for walking around.
-    const kind = this.viewingSnapshot ? '3d' : (this.realKind() ?? '3d');
-    await this.enter(kind);
+    $('camera-panel').hidden = true;
+    const real = this.viewingSnapshot ? null : this.realKind();
+    if (!real) {
+      await this.enter('3d');
+      return;
+    }
+    // AR can still fail (e.g. no Google Play Services for AR): the camera mode is next.
+    if (real === 'ar' && !(await this.enter('ar'))) return;
+    const err = await this.enter('camera');
+    if (err) this.showCameraHelp(err);
   }
 
-  private async enter(kind: ModeKind): Promise<void> {
+  /** Why the camera didn't open, and what the player can do about it. */
+  private showCameraHelp(err: unknown): void {
+    const cause = (err as { cause?: unknown })?.cause ?? err;
+    const name = (cause as { name?: string })?.name ?? '';
+    const app = inAppBrowser();
+    $('camera-reason').textContent = app
+      ? t('cam.inapp', { app })
+      : name === 'NotAllowedError' || name === 'SecurityError'
+        ? t('cam.denied')
+        : t('cam.failed');
+    $('btn-camera-copy').hidden = !app;
+    $('camera-panel').hidden = false;
+    sfx.play('error');
+  }
+
+  /** Switches to a view; returns the error if it couldn't start, otherwise null. */
+  private async enter(kind: ModeKind): Promise<unknown> {
     try {
       if (kind !== '3d') {
         // Must run inside the tap handler on iOS.
@@ -607,15 +635,9 @@ export class Game {
     } catch (e) {
       console.error(e);
       this.mode = null;
-      if (kind !== '3d') {
-        // No camera permission or no AR after all: the game still works in 3D.
-        this.toast(t('toast.cameraFallback'));
-        await this.enter('3d');
-        return;
-      }
       this.scene.activeCamera = this.menuCam;
-      this.toast(t('toast.startFailed'));
-      return;
+      if (kind === '3d') this.toast(t('toast.startFailed'));
+      return e ?? new Error('failed');
     }
     this.mode.onTap = () => void this.handleTap();
     this.syncScene();
@@ -630,10 +652,12 @@ export class Game {
       this.gps.start();
       // Give the compass and GPS a moment, then line the space up.
       window.setTimeout(() => this.align(false), 1500);
-      if (!this.snapshot?.space.anchor && this.canSetAnchor) this.openAnchorPanel();
+      // No modal over the camera: the tree's spot is saved with the first item.
+      if (kind === 'camera') this.toast(t('scan.camera'));
     }
     $('start').hidden = true;
     this.renderUi();
+    return null;
   }
 
   private async exit(): Promise<void> {
@@ -754,7 +778,7 @@ export class Game {
     return this.role === 'owner' || this.role === 'editor';
   }
 
-  private async setAnchorHere(): Promise<void> {
+  private async setAnchorHere(auto = false): Promise<void> {
     if (!this.snapshot || this.busy) return;
     if (this.role !== 'owner' && this.role !== 'editor') {
       this.toast(t('anchor.ownerOnly'));
@@ -774,7 +798,7 @@ export class Game {
         $('anchor-status').textContent = t('anchor.saving', { acc: acc ? t('anchor.savingAcc', { m: Math.round(acc) }) : t('anchor.savingSats') });
       });
       if (!avg) {
-        this.toast(t('anchor.notFound'), 'error');
+        if (!auto) this.toast(t('anchor.notFound'), 'error');
         return;
       }
       const heading = this.compass.heading();
@@ -788,10 +812,10 @@ export class Game {
       this.snapshot = { ...this.snapshot, space };
       this.manual = { ...NO_MANUAL };
       this.align(false);
-      this.toast(t('anchor.saved'), 'reward');
+      this.toast(auto ? t('anchor.autoSaved') : t('anchor.saved'), 'reward');
       $('anchor-panel').hidden = true;
     } catch (e) {
-      this.toast(this.errorText(e));
+      if (!auto) this.toast(this.errorText(e));
     } finally {
       bar.hidden = true;
       fill.style.width = '0';
@@ -860,6 +884,10 @@ export class Game {
       sfx.play('pop');
       haptic(18);
       await this.reload();
+      // The first item put down in the real world also pins the space to the map.
+      if (this.mode?.needsAnchor && this.snapshot && !this.snapshot.space.anchor && this.canSetAnchor && this.gps.supported) {
+        void this.setAnchorHere(true);
+      }
       if (this.controller.placing && !this.controller.placing.moving && this.coins < st.def.price && (this.inventory[st.def.id] ?? 0) === 0) {
         this.controller.cancel();
       }
@@ -928,8 +956,24 @@ export class Game {
       sfx.play('tap');
       const real = this.realKind();
       if (!this.mode || !real) return;
-      void this.enter(this.mode.kind === '3d' ? real : '3d');
+      if (this.mode.kind !== '3d') {
+        void this.enter('3d');
+        return;
+      }
+      void (async () => {
+        if (real === 'ar' && !(await this.enter('ar'))) return;
+        const err = await this.enter('camera');
+        if (err) this.showCameraHelp(err);
+      })();
     };
+    $('btn-camera-retry').onclick = () => void this.play();
+    $('btn-camera-3d').onclick = () => {
+      $('camera-panel').hidden = true;
+      void this.enter('3d');
+    };
+    $('btn-camera-close').onclick = () => ($('camera-panel').hidden = true);
+    $('btn-camera-copy').onclick = () =>
+      void navigator.clipboard.writeText(location.href).then(() => this.toast(t('cam.copied'))).catch(() => undefined);
     $('btn-sound').onclick = () => {
       sfx.setMuted(!sfx.muted);
       sfx.play('tap');
@@ -1066,7 +1110,13 @@ export class Game {
       info.hidden = true;
     }
     const watching = !!this.viewingSnapshot || (!!this.openSpaceId && !this.canPlace);
-    $('play-label').textContent = watching ? t('menu.watch') : t('menu.play');
+    const real = this.realKind();
+    const desktop = !real && !watching;
+    $('play-label').textContent = watching ? t('menu.watch') : desktop ? t('menu.view3d') : t('menu.playAr');
+    $('play-icon').textContent = watching || desktop ? '▶' : '📷';
+    $('btn-play').classList.toggle('secondary', desktop);
+    $('desktop-ar').hidden = !desktop;
+    if (desktop) void this.renderQr();
     document.querySelectorAll<HTMLButtonElement>('[data-visibility]').forEach((b) =>
       b.classList.toggle('selected', b.dataset.visibility === this.snapshot?.space.visibility),
     );
@@ -1182,6 +1232,28 @@ export class Game {
     coach.hidden = !text;
     coach.textContent = text;
     document.querySelectorAll<HTMLElement>('#catalog .card').forEach((c) => c.classList.toggle('coach-target', !!target && c.dataset.def === target));
+  }
+
+  /** In AR, until a surface is found the player is shown how to look around. */
+  private renderScan(): void {
+    const scanning = this.mode instanceof WebXrArMode && !this.mode.floorFound();
+    const el = $('scan');
+    if (el.hidden === !scanning) return;
+    el.hidden = !scanning;
+    $('scan-text').textContent = t('scan.floor');
+  }
+
+  private qrDone = false;
+
+  /** On a computer the menu shows a QR code: AR is played on the phone. */
+  private async renderQr(): Promise<void> {
+    if (this.qrDone) return;
+    this.qrDone = true;
+    const { default: qrcode } = await import('qrcode-generator');
+    const qr = qrcode(0, 'M');
+    qr.addData(location.href);
+    qr.make();
+    $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   }
 
   private renderHint(): void {
@@ -1322,4 +1394,20 @@ export class Game {
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (el.hidden = true), 2600);
   }
+}
+
+/** Name of the app whose built-in browser is open (they usually don't give the camera), if any. */
+function inAppBrowser(): string | null {
+  const ua = navigator.userAgent;
+  const apps: [RegExp, string][] = [
+    [/Telegram/i, 'Telegram'],
+    [/Instagram/i, 'Instagram'],
+    [/FBAN|FBAV|FB_IAB/i, 'Facebook'],
+    [/TikTok|BytedanceWebview|musical_ly/i, 'TikTok'],
+    [/WhatsApp/i, 'WhatsApp'],
+    [/VKAndroidApp|VKClient/i, 'VK'],
+    [/Line\//i, 'LINE'],
+  ];
+  for (const [re, name] of apps) if (re.test(ua)) return name;
+  return null;
 }

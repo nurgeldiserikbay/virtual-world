@@ -233,6 +233,22 @@ const de: Dict = {
   'err.forbidden': 'Das darfst du hier nicht',
   'err.unauthorized': 'Bitte melde dich erneut an',
   'err.network': 'Kein Internet 📡',
+
+  'menu.playAr': "In AR spielen",
+  'menu.view3d': "In 3D ansehen",
+  'desk.title': "📱 AR läuft auf deinem Handy",
+  'desk.text': "Richte die Handykamera auf den Code, um das Spiel zu öffnen und den Baum in dein Zimmer zu stellen",
+  'cam.title': "📷 Wir brauchen die Kamera",
+  'cam.denied': "Die Kamera ist gesperrt. Erlaube dieser Seite in den Browsereinstellungen den Kamerazugriff und versuch es noch mal.",
+  'cam.inapp': "Der eingebaute Browser von {app} gibt die Kamera nicht frei. Öffne das Spiel in Chrome oder Safari.",
+  'cam.failed': "Die Kamera ging nicht auf. Schließe andere Apps, die sie nutzen, und versuch es noch mal.",
+  'cam.retry': "Nochmal versuchen",
+  'cam.use3d': "Erst mal in 3D spielen",
+  'cam.copy': "🔗 Link kopieren",
+  'cam.copied': "Link kopiert — füge ihn in Chrome oder Safari ein",
+  'scan.floor': "Beweg das Handy langsam — wir suchen den Boden",
+  'scan.camera': "Halte das Handy vor dich und schau auf den Boden",
+  'anchor.autoSaved': "📍 Platz des Baums gespeichert — Freunde sehen ihn genau hier",
 };
 
 export default de;

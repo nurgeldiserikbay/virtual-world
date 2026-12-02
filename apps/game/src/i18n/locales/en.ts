@@ -232,6 +232,22 @@ const en = {
   'err.forbidden': 'You can’t do that here',
   'err.unauthorized': 'Please sign in again',
   'err.network': 'No internet 📡',
+
+  'menu.playAr': "Play in AR",
+  'menu.view3d': "Look in 3D",
+  'desk.title': "📱 AR works on your phone",
+  'desk.text': "Point your phone camera at the code to open the game and put the tree in your room",
+  'cam.title': "📷 We need the camera",
+  'cam.denied': "The camera is blocked. Allow camera access for this site in your browser settings and try again.",
+  'cam.inapp': "The built-in browser of {app} doesn’t share the camera. Open the game in Chrome or Safari.",
+  'cam.failed': "The camera didn’t open. Close other apps that use it and try again.",
+  'cam.retry': "Try again",
+  'cam.use3d': "Play in 3D for now",
+  'cam.copy': "🔗 Copy link",
+  'cam.copied': "Link copied — paste it into Chrome or Safari",
+  'scan.floor': "Slowly move your phone around — finding the floor",
+  'scan.camera': "Hold the phone in front of you and look at the floor",
+  'anchor.autoSaved': "📍 Tree spot saved — friends will see it right here",
 };
 
 export type Key = keyof typeof en;

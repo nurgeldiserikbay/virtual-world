@@ -37,8 +37,15 @@
         <p id="space-info" class="bubble" hidden></p>
 
         <div class="menu-bottom">
+          <div id="desktop-ar" class="desktop-ar" hidden>
+            <div id="qr" class="qr"></div>
+            <div class="desktop-ar-text">
+              <b data-i18n="desk.title"></b>
+              <span data-i18n="desk.text"></span>
+            </div>
+          </div>
           <button id="btn-play" class="btn-play">
-            <span class="play-icon">▶</span>
+            <span class="play-icon" id="play-icon">▶</span>
             <span id="play-label"></span>
           </button>
           <p id="account-status" class="ribbon" data-i18n="menu.guestNote"></p>
@@ -75,6 +82,20 @@
             <span class="muted small" data-i18n="profile.note"></span>
           </div>
           <button id="btn-logout" class="btn btn-red" data-i18n="profile.logout"></button>
+        </div>
+      </section>
+
+      <!-- ============ Camera needed ============ -->
+      <section id="camera-panel" class="modal" hidden data-ui-block>
+        <div class="sheet">
+          <div class="sheet-head">
+            <span class="sheet-title" data-i18n="cam.title"></span>
+            <button id="btn-camera-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+          </div>
+          <p id="camera-reason" class="bubble small"></p>
+          <button id="btn-camera-copy" class="btn btn-blue" data-i18n="cam.copy" hidden></button>
+          <button id="btn-camera-retry" class="btn btn-green" data-i18n="cam.retry"></button>
+          <button id="btn-camera-3d" class="btn btn-white" data-i18n="cam.use3d"></button>
         </div>
       </section>
 
@@ -130,6 +151,7 @@
 
       <div id="crosshair" class="crosshair" hidden><span></span></div>
       <div id="hint" class="hint" hidden></div>
+      <div id="scan" class="scan" hidden><span class="scan-phone">📱</span><span id="scan-text"></span></div>
       <div id="toast" class="toast" hidden></div>
 
       <!-- ============ Place on the map ============ -->

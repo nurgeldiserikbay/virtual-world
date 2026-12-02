@@ -233,6 +233,22 @@ const ja: Dict = {
   'err.forbidden': 'ここではその操作はできません',
   'err.unauthorized': 'もう一度ログインしてね',
   'err.network': 'インターネットに接続されていません 📡',
+
+  'menu.playAr': "ARでプレイ",
+  'menu.view3d': "3Dで見る",
+  'desk.title': "📱 ARはスマホで動きます",
+  'desk.text': "スマホのカメラでコードを読み取ると、ゲームが開いてツリーを部屋に置けます",
+  'cam.title': "📷 カメラが必要です",
+  'cam.denied': "カメラがブロックされています。ブラウザの設定でこのサイトにカメラを許可して、もう一度試してね。",
+  'cam.inapp': "{app} の内蔵ブラウザではカメラが使えません。Chrome か Safari で開いてね。",
+  'cam.failed': "カメラが開きませんでした。カメラを使っている他のアプリを閉じて、もう一度試してね。",
+  'cam.retry': "もう一度",
+  'cam.use3d': "とりあえず3Dで遊ぶ",
+  'cam.copy': "🔗 リンクをコピー",
+  'cam.copied': "リンクをコピーしました — Chrome か Safari に貼り付けてね",
+  'scan.floor': "スマホをゆっくり動かしてね — 床を探しています",
+  'scan.camera': "スマホを前に持って床を見てね",
+  'anchor.autoSaved': "📍 ツリーの場所を保存しました — 友だちもここで見られます",
 };
 
 export default ja;
