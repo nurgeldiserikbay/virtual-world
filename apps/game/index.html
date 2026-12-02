@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1b2a" />
+    <title>virtual-world — Нарядить ёлку</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
+  </head>
+  <body>
+    <video id="camera-bg" playsinline muted autoplay hidden></video>
+    <canvas id="scene" touch-action="none"></canvas>
+
+    <!-- Everything inside #ui is also the WebXR DOM overlay. -->
+    <div id="ui">
+      <section id="start" class="start" data-ui-block>
+        <div class="start-card">
+          <div class="start-logo">🎄</div>
+          <h1>Нарядить ёлку</h1>
+          <p class="muted">Поставь свою точку на карте, купи ёлку и укрась пространство вокруг.</p>
+          <div class="start-modes">
+            <button id="btn-mode-ar" class="btn btn-primary" hidden>AR — дополненная реальность</button>
+            <button id="btn-mode-camera" class="btn">Камера + гироскоп</button>
+            <button id="btn-mode-3d" class="btn">3D-просмотр</button>
+          </div>
+          <p class="guest-note">Гостевой режим: расстановка временная и пропадёт, когда закроешь вкладку.</p>
+          <button id="btn-reset" class="btn-link">Начать заново</button>
+        </div>
+      </section>
+
+      <header id="topbar" class="topbar" hidden data-ui-block>
+        <button id="btn-exit" class="chip" aria-label="Выйти">✕</button>
+        <span id="mode-label" class="chip"></span>
+        <button id="btn-anchor" class="chip" hidden>📍 Якорь</button>
+        <span class="spacer"></span>
+        <span id="coins" class="chip coins">🪙 0</span>
+      </header>
+
+      <div id="crosshair" class="crosshair" hidden></div>
+      <div id="hint" class="hint" hidden></div>
+      <div id="toast" class="toast" hidden></div>
+
+      <section id="anchor-panel" class="panel anchor-panel" hidden data-ui-block>
+        <div class="panel-head">
+          <strong>Якорь пространства</strong>
+          <button id="btn-anchor-close" class="chip">✕</button>
+        </div>
+        <p id="anchor-status" class="muted"></p>
+        <div class="progress" id="anchor-progress" hidden><div></div></div>
+        <div class="row">
+          <button id="btn-anchor-set" class="btn btn-primary">Поставить якорь здесь</button>
+          <button id="btn-anchor-align" class="btn">Я на месте — выровнять</button>
+        </div>
+        <p class="muted small">Точная подстройка (только на этом устройстве):</p>
+        <div class="align-grid">
+          <button data-align="yaw-" class="btn">⟲ 5°</button>
+          <button data-align="fwd" class="btn">▲</button>
+          <button data-align="yaw+" class="btn">⟳ 5°</button>
+          <button data-align="left" class="btn">◀</button>
+          <button data-align="back" class="btn">▼</button>
+          <button data-align="right" class="btn">▶</button>
+        </div>
+      </section>
+
+      <footer id="bottom" class="bottom" hidden data-ui-block>
+        <div id="actions" class="actions"></div>
+        <div class="tabs">
+          <button data-tab="shop" class="tab active">Магазин</button>
+          <button data-tab="storage" class="tab">Склад <span id="storage-count"></span></button>
+        </div>
+        <div id="catalog" class="catalog"></div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canPlace,
+  findNearestFreePosition,
+  nearestFreeSlot,
+  quatFromYaw,
+  shapesOverlap,
+  worldShape,
+  type CandidatePlacement,
+  type ItemDef,
+  type Placement,
+} from '../src/index.js';
+
+const defs: Record<string, ItemDef> = {
+  box: {
+    id: 'box', slug: 'box', module: 't', category: 'c', name: 'Box', price: 1, currency: 'coins',
+    placement: 'floor', visual: { kind: 'procedural', recipe: 'gift' },
+    collider: { shape: 'box', size: { x: 1, y: 1, z: 1 } },
+  },
+  pole: {
+    id: 'pole', slug: 'pole', module: 't', category: 'c', name: 'Pole', price: 1, currency: 'coins',
+    placement: 'floor', visual: { kind: 'procedural', recipe: 'tree' },
+    collider: { shape: 'cylinder', radius: 0.5, height: 2 },
+    hangSlots: [{ x: 0, y: 2, z: 0 }, { x: 0.5, y: 1, z: 0 }, { x: -0.5, y: 1, z: 0 }],
+    maxPerSpace: 2,
+  },
+  table: {
+    id: 'table', slug: 'table', module: 't', category: 'c', name: 'Table', price: 1, currency: 'coins',
+    placement: 'floor', visual: { kind: 'procedural', recipe: 'table' },
+    collider: { shape: 'box', size: { x: 1, y: 0.75, z: 0.5 } },
+    surface: { height: 0.75, size: { x: 1, z: 0.5 } },
+  },
+  cup: {
+    id: 'cup', slug: 'cup', module: 't', category: 'c', name: 'Cup', price: 1, currency: 'coins',
+    placement: 'surface', visual: { kind: 'procedural', recipe: 'lantern' },
+    collider: { shape: 'box', size: { x: 0.2, y: 0.2, z: 0.2 } },
+  },
+  ball: {
+    id: 'ball', slug: 'ball', module: 't', category: 'c', name: 'Ball', price: 1, currency: 'coins',
+    placement: 'hang', visual: { kind: 'procedural', recipe: 'ball' },
+    collider: { shape: 'cylinder', radius: 0.05, height: 0.1 },
+  },
+};
+const lookup = (id: string) => defs[id];
+const limits = { radiusM: 20, maxItems: 100 };
+
+let seq = 0;
+function placed(itemDefId: string, x: number, z: number, extra: Partial<Placement> = {}): Placement {
+  return {
+    id: `p${++seq}`, spaceId: 's', itemDefId, parentId: null, slotIndex: null,
+    pos: { x, y: 0, z }, rot: quatFromYaw(0), scale: 1, status: 'placed',
+    placedBy: 'u', version: 1, updatedAt: '', ...extra,
+  };
+}
+function cand(itemDefId: string, x: number, z: number, extra: Partial<CandidatePlacement> = {}): CandidatePlacement {
+  return { itemDefId, parentId: null, slotIndex: null, pos: { x, y: 0, z }, rot: quatFromYaw(0), ...extra };
+}
+
+describe('shapesOverlap', () => {
+  it('allows touching boxes, rejects overlapping ones', () => {
+    const a = worldShape(defs.box!, { pos: { x: 0, y: 0, z: 0 }, yaw: 0 });
+    const touching = worldShape(defs.box!, { pos: { x: 1, y: 0, z: 0 }, yaw: 0 });
+    const overlapping = worldShape(defs.box!, { pos: { x: 0.8, y: 0, z: 0 }, yaw: 0 });
+    expect(shapesOverlap(a, touching)).toBe(false);
+    expect(shapesOverlap(a, overlapping)).toBe(true);
+  });
+
+  it('accounts for rotation (a box turned 45° reaches further)', () => {
+    const a = worldShape(defs.box!, { pos: { x: 0, y: 0, z: 0 }, yaw: Math.PI / 4 });
+    const b = worldShape(defs.box!, { pos: { x: 1.1, y: 0, z: 0 }, yaw: 0 });
+    expect(shapesOverlap(a, b)).toBe(true);
+  });
+
+  it('circle vs box', () => {
+    const c = worldShape(defs.pole!, { pos: { x: 0, y: 0, z: 0 }, yaw: 0 });
+    expect(shapesOverlap(c, worldShape(defs.box!, { pos: { x: 0.95, y: 0, z: 0 }, yaw: 0 }))).toBe(true);
+    expect(shapesOverlap(c, worldShape(defs.box!, { pos: { x: 1.05, y: 0, z: 0 }, yaw: 0 }))).toBe(false);
+  });
+
+  it('separate heights do not collide', () => {
+    const low = worldShape(defs.box!, { pos: { x: 0, y: 0, z: 0 }, yaw: 0 });
+    const high = worldShape(defs.box!, { pos: { x: 0, y: 1, z: 0 }, yaw: 0 });
+    expect(shapesOverlap(low, high)).toBe(false);
+  });
+});
+
+describe('canPlace', () => {
+  it('rejects two items in one spot and names the conflict', () => {
+    const a = placed('box', 0, 0);
+    const r = canPlace({ candidate: cand('box', 0.5, 0), placements: [a], defs: lookup, limits });
+    expect(r).toEqual({ ok: false, reason: 'collision', conflictIds: [a.id] });
+    expect(canPlace({ candidate: cand('box', 1.2, 0), placements: [a], defs: lookup, limits }).ok).toBe(true);
+  });
+
+  it('moving an item does not collide with itself', () => {
+    const a = placed('box', 0, 0);
+    expect(canPlace({ candidate: cand('box', 0.3, 0), movingId: a.id, placements: [a], defs: lookup, limits }).ok).toBe(true);
+  });
+
+  it('enforces radius, item limit and max per space', () => {
+    expect(canPlace({ candidate: cand('box', 25, 0), placements: [], defs: lookup, limits })).toMatchObject({ reason: 'out_of_radius' });
+    const many = [placed('box', 5, 5), placed('box', 7, 7)];
+    expect(canPlace({ candidate: cand('box', -5, 0), placements: many, defs: lookup, limits: { radiusM: 20, maxItems: 2 } })).toMatchObject({ reason: 'limit_reached' });
+    const poles = [placed('pole', 5, 0), placed('pole', -5, 0)];
+    expect(canPlace({ candidate: cand('pole', 0, 5), placements: poles, defs: lookup, limits })).toMatchObject({ reason: 'max_per_space' });
+  });
+
+  it('stored items are not obstacles', () => {
+    const a = placed('box', 0, 0, { status: 'stored' });
+    expect(canPlace({ candidate: cand('box', 0, 0), placements: [a], defs: lookup, limits }).ok).toBe(true);
+  });
+
+  it('hang items: one per slot', () => {
+    const tree = placed('pole', 0, 0);
+    const b1 = placed('ball', 0, 0, { parentId: tree.id, slotIndex: 1 });
+    const ps = [tree, b1];
+    expect(canPlace({ candidate: cand('ball', 0, 0, { parentId: tree.id, slotIndex: 1 }), placements: ps, defs: lookup, limits }))
+      .toEqual({ ok: false, reason: 'slot_taken', conflictIds: [b1.id] });
+    expect(canPlace({ candidate: cand('ball', 0, 0, { parentId: tree.id, slotIndex: 2 }), placements: ps, defs: lookup, limits }).ok).toBe(true);
+    expect(canPlace({ candidate: cand('ball', 0, 0, { parentId: tree.id, slotIndex: 9 }), placements: ps, defs: lookup, limits })).toMatchObject({ reason: 'bad_slot' });
+    expect(canPlace({ candidate: cand('ball', 0, 0), placements: ps, defs: lookup, limits })).toMatchObject({ reason: 'no_parent' });
+    expect(nearestFreeSlot(tree, defs.pole!, ps, { x: 0.5, y: 1, z: 0 })).toBe(2);
+  });
+
+  it('surface items must fit on the parent and do not collide with it', () => {
+    const table = placed('table', 0, 0);
+    const onTop = cand('cup', 0.3, 0, { parentId: table.id, pos: { x: 0.3, y: 0.75, z: 0 } });
+    expect(canPlace({ candidate: onTop, placements: [table], defs: lookup, limits }).ok).toBe(true);
+    const overEdge = cand('cup', 0.5, 0, { parentId: table.id, pos: { x: 0.5, y: 0.75, z: 0 } });
+    expect(canPlace({ candidate: overEdge, placements: [table], defs: lookup, limits })).toMatchObject({ reason: 'not_on_surface' });
+    const cup = placed('cup', 0, 0, { parentId: table.id, pos: { x: 0.3, y: 0.75, z: 0 } });
+    const clash = cand('cup', 0, 0, { parentId: table.id, pos: { x: 0.35, y: 0.75, z: 0 } });
+    expect(canPlace({ candidate: clash, placements: [table, cup], defs: lookup, limits })).toMatchObject({ reason: 'collision' });
+  });
+
+  it('surface children follow the rotated parent', () => {
+    // Table turned 90°: its long side now runs along z.
+    const table = placed('table', 0, 0, { rot: quatFromYaw(Math.PI / 2) });
+    const along = cand('cup', 0, 0, { parentId: table.id, pos: { x: 0.35, y: 0.75, z: 0 } });
+    expect(canPlace({ candidate: along, placements: [table], defs: lookup, limits }).ok).toBe(true);
+    // A floor box at world z=0.35 sits under the cup's world position but below the table top: it hits the table.
+    expect(canPlace({ candidate: cand('box', 0, 0.6), placements: [table], defs: lookup, limits })).toMatchObject({ reason: 'collision' });
+  });
+
+  it('an item cannot be placed on its own descendant', () => {
+    const table = placed('table', 0, 0);
+    const big = { ...placed('table', 0, 0, { parentId: table.id, pos: { x: 0, y: 0.75, z: 0 } }), itemDefId: 'table' };
+    expect(
+      canPlace({ candidate: cand('table', 0, 0, { parentId: big.id, pos: { x: 0, y: 0.75, z: 0 } }), movingId: table.id, placements: [table, big], defs: lookup, limits }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it('findNearestFreePosition snaps to the closest free spot', () => {
+    const a = placed('box', 0, 0);
+    const pos = findNearestFreePosition({ candidate: cand('box', 0.2, 0), placements: [a], defs: lookup, limits });
+    expect(pos).not.toBeNull();
+    expect(canPlace({ candidate: cand('box', pos!.x, pos!.z), placements: [a], defs: lookup, limits }).ok).toBe(true);
+    expect(Math.hypot(pos!.x - 0.2, pos!.z)).toBeLessThanOrEqual(1.0 + 1e-9);
+  });
+});
