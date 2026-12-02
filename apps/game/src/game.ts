@@ -22,6 +22,7 @@ import {
 import type { LocalRepo } from './data/localRepo';
 import { auth, RemoteRepo } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
+import { capturePhoto, previewDataUrl, shareOrDownload, toBlob } from './ui/photo';
 import { ItemRenderer } from './render/itemRenderer';
 import { Environment } from './render/environment';
 import { makeMaterialFactory } from './render/recipes';
@@ -77,6 +78,8 @@ export class Game {
   private unsubscribe: (() => void) | null = null;
   private subscribedTo: string | null = null;
   private reloadQueued = false;
+  /** A frozen 3D snapshot opened by link (read-only). */
+  private viewingSnapshot: { id: string; title: string; authorName: string } | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -125,7 +128,8 @@ export class Game {
     const params = new URLSearchParams(location.search);
     const invite = params.get('invite');
     const sharedSpace = params.get('space');
-    if (invite || sharedSpace) history.replaceState(null, '', location.pathname);
+    const snapshotId = params.get('snapshot');
+    if (invite || sharedSpace || snapshotId) history.replaceState(null, '', location.pathname);
 
     const token = auth.storedToken();
     if (token) {
@@ -136,7 +140,9 @@ export class Game {
         this.toast('Сервер недоступен — работаем в гостевом режиме');
       }
     }
-    if (invite) {
+    if (snapshotId) {
+      await this.openSnapshot(snapshotId);
+    } else if (invite) {
       await this.acceptInvite(invite);
     } else if (sharedSpace) {
       this.openSpaceId = sharedSpace;
@@ -160,6 +166,12 @@ export class Game {
   // ---------- data ----------
 
   private async reload(): Promise<void> {
+    if (this.viewingSnapshot && this.snapshot) {
+      this.renderer.sync(this.snapshot.placements);
+      this.resubscribe();
+      this.renderUi();
+      return;
+    }
     const snap =
       this.openSpaceId && this.repo.loadSpace ? await this.repo.loadSpace(this.openSpaceId) : await this.repo.loadMySpace(this.manifest.id);
     this.snapshot = snap;
@@ -176,7 +188,7 @@ export class Game {
 
   /** Live updates from other players: reload the space when it changes. */
   private resubscribe(): void {
-    const id = this.snapshot?.space.id ?? null;
+    const id = this.viewingSnapshot ? null : (this.snapshot?.space.id ?? null);
     if (id === this.subscribedTo) return;
     this.unsubscribe?.();
     this.unsubscribe = null;
@@ -221,6 +233,89 @@ export class Game {
       this.openSpaceId = null;
       if (this.repo instanceof RemoteRepo && !this.repo.token) this.repo = this.guest;
       void this.reload().catch(() => undefined);
+    }
+  }
+
+  // ---------- snapshots & photos ----------
+
+  private async openSnapshot(id: string): Promise<void> {
+    try {
+      const s = await RemoteRepo.getSnapshot(id);
+      this.viewingSnapshot = { id: s.id, title: s.title, authorName: s.authorName };
+      this.role = 'viewer';
+      this.snapshot = {
+        space: {
+          id: `snapshot:${s.id}`,
+          ownerId: '',
+          module: s.module,
+          title: s.title,
+          anchor: null,
+          radiusM: this.manifest.limits.radiusM,
+          visibility: 'link',
+          maxItems: this.manifest.limits.maxItems,
+          version: 1,
+        },
+        placements: s.placements,
+        role: 'viewer',
+      };
+    } catch {
+      this.toast('3D-макет не найден');
+    }
+  }
+
+  private async closeSnapshot(): Promise<void> {
+    this.viewingSnapshot = null;
+    this.snapshot = null;
+    this.openSpaceId = null;
+    if (!this.remote) this.repo = this.guest;
+    await this.reload().catch((e) => this.handleLoadError(e));
+  }
+
+  /** Renders a clean frame (no ghost, no selection) and returns the photo. */
+  private async takePhoto(): Promise<HTMLCanvasElement | null> {
+    const mode = this.mode;
+    if (!mode) return null;
+    this.controller.cancel();
+    const selected = this.controller.selectedId;
+    this.controller.select(null);
+    try {
+      this.scene.render();
+      return await capturePhoto({
+        engine: this.engine,
+        canvas: this.canvas,
+        camera: mode.camera,
+        mode: mode.kind,
+        video: mode.kind === 'camera' ? $<HTMLVideoElement>('camera-bg') : null,
+      });
+    } finally {
+      if (selected) this.controller.select(selected);
+    }
+  }
+
+  private async savePhoto(): Promise<void> {
+    const photo = await this.takePhoto();
+    if (!photo) return;
+    const result = await shareOrDownload(await toBlob(photo), `virtual-world-${Date.now()}.jpg`, 'Моя ёлка');
+    if (result === 'downloaded') this.toast('Фото сохранено');
+    if (this.mode?.kind === 'ar') this.toast('В AR фон камеры недоступен браузеру — для фото с фоном сделайте скриншот телефона');
+  }
+
+  private async shareSnapshot(): Promise<void> {
+    if (!this.snapshot || this.viewingSnapshot) return;
+    if (!this.remote && !(await this.login('Войдите, чтобы делиться 3D-макетом'))) return;
+    const photo = await this.takePhoto();
+    try {
+      const snap = await this.remote!.createSnapshot(this.snapshot.space.id, photo ? previewDataUrl(photo) : null);
+      const url = `${location.origin}${location.pathname}?snapshot=${snap.id}`;
+      const input = $<HTMLInputElement>('snapshot-link');
+      input.value = url;
+      input.hidden = false;
+      input.select();
+      const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+      if (nav.share) await nav.share({ title: '3D-макет моей ёлки', url }).catch(() => undefined);
+      else await navigator.clipboard.writeText(url).then(() => this.toast('Ссылка на 3D-макет скопирована')).catch(() => undefined);
+    } catch (e) {
+      this.toast(this.errorText(e));
     }
   }
 
@@ -621,11 +716,15 @@ export class Game {
     };
     $('btn-login').onclick = () => void this.login().catch((e) => this.toast(this.errorText(e)));
     $('btn-logout').onclick = () => void this.logout();
-    $('btn-my-space').onclick = async () => {
-      this.openSpaceId = null;
-      if (!this.remote) this.repo = this.guest;
-      await this.reload().catch((e) => this.handleLoadError(e));
+    $('btn-my-space').onclick = () => void this.closeSnapshot();
+    $('btn-photo').onclick = () => {
+      $('photo-panel').hidden = false;
+      $('snapshot-link').hidden = true;
     };
+    $('btn-photo-close').onclick = () => ($('photo-panel').hidden = true);
+    document.querySelectorAll<HTMLButtonElement>('[data-photo]').forEach((b) => {
+      b.onclick = () => void (b.dataset.photo === 'save' ? this.savePhoto() : this.shareSnapshot());
+    });
     $('btn-share').onclick = () => {
       $('share-panel').hidden = false;
       $('share-link').hidden = true;
@@ -707,9 +806,12 @@ export class Game {
     $('btn-login').hidden = !!me;
     $('btn-logout').hidden = !me;
     $('btn-reset').hidden = this.repo !== this.guest;
-    $('btn-my-space').hidden = !this.openSpaceId;
+    $('btn-my-space').hidden = !this.openSpaceId && !this.viewingSnapshot;
     const info = $('space-info');
-    if (this.openSpaceId && this.snapshot) {
+    if (this.viewingSnapshot) {
+      info.hidden = false;
+      info.textContent = `3D-макет «${this.viewingSnapshot.title}» от ${this.viewingSnapshot.authorName}. Только просмотр — покрутите его в 3D или поставьте вокруг себя в AR.`;
+    } else if (this.openSpaceId && this.snapshot) {
       info.hidden = false;
       info.textContent = `Открыто пространство «${this.snapshot.space.title}». Ваша роль: ${ROLE_LABELS[this.role]}.`;
     } else {
@@ -724,7 +826,10 @@ export class Game {
     this.renderAccount();
     const inGame = this.mode !== null;
     const isOwnerOnline = !!this.remote && this.role === 'owner';
-    $('btn-share').hidden = !(inGame && isOwnerOnline);
+    $('btn-share').hidden = !(inGame && isOwnerOnline && !this.viewingSnapshot);
+    $('btn-photo').hidden = !inGame;
+    document.querySelector<HTMLButtonElement>('[data-photo=snapshot]')!.hidden = !!this.viewingSnapshot;
+    if (!inGame) $('photo-panel').hidden = true;
     if (!isOwnerOnline) $('share-panel').hidden = true;
     const others = this.presence.filter((u) => u.userId !== this.repo.userId).length;
     $('presence').hidden = !(inGame && others > 0);
@@ -826,7 +931,11 @@ export class Game {
     if (!this.canPlace) {
       const e = document.createElement('div');
       e.className = 'empty';
-      e.textContent = this.repo.userId === 'anon' ? 'Режим просмотра. Войдите, чтобы украшать своё пространство.' : 'У вас доступ только на просмотр.';
+      e.textContent = this.viewingSnapshot
+        ? 'Это 3D-макет: только просмотр. Нажмите «Моё пространство» на главном экране, чтобы украсить своё.'
+        : this.repo.userId === 'anon'
+          ? 'Режим просмотра. Войдите, чтобы украшать своё пространство.'
+          : 'У вас доступ только на просмотр.';
       box.append(e);
       return;
     }

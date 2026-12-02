@@ -271,3 +271,35 @@ describe('realtime', () => {
     expect(code).toBe(4403);
   });
 });
+
+describe('snapshots', () => {
+  it('freezes the scene; anyone with the link can open it', async () => {
+    const owner = await register('Автор');
+    const spaceId = (await call('POST', '/api/me/space', owner)).body.space.id;
+    const tree = (await call('POST', `/api/spaces/${spaceId}/placements`, owner, floor('ny-tree', 0, 0))).body.placement as Placement;
+    const gift = (await call('POST', `/api/spaces/${spaceId}/placements`, owner, floor('ny-gift', 2, 0))).body.placement as Placement;
+    await call('POST', `/api/spaces/${spaceId}/placements/${gift.id}/store`, owner);
+
+    const png = 'data:image/png;base64,' + Buffer.from('fake-png').toString('base64');
+    const snap = await call('POST', `/api/spaces/${spaceId}/snapshots`, owner, { thumb: png });
+    expect(snap.status).toBe(200);
+    expect(snap.body).toMatchObject({ title: 'Моё пространство', authorName: 'Автор', hasThumb: true });
+    expect(snap.body.placements.map((p: Placement) => p.id)).toEqual([tree.id]);
+
+    // Later changes do not touch the snapshot.
+    await call('POST', `/api/spaces/${spaceId}/placements`, owner, floor('ny-snowman', -2, 0));
+    const pub = await call('GET', `/api/snapshots/${snap.body.id}`);
+    expect(pub.status).toBe(200);
+    expect(pub.body.placements).toHaveLength(1);
+
+    const img = await app.server.inject({ method: 'GET', url: `/api/snapshots/${snap.body.id}/thumb` });
+    expect(img.headers['content-type']).toBe('image/png');
+    expect(img.rawPayload.toString()).toBe('fake-png');
+
+    expect((await call('GET', `/api/spaces/${spaceId}/snapshots`, owner)).body.snapshots).toHaveLength(1);
+    // Private space: strangers cannot snapshot or list it.
+    const stranger = await register();
+    expect((await call('POST', `/api/spaces/${spaceId}/snapshots`, stranger, {})).status).toBe(403);
+    expect((await call('POST', `/api/spaces/${spaceId}/snapshots`, owner, { thumb: 'javascript:alert(1)' })).status).toBe(400);
+  });
+});

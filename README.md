@@ -42,7 +42,7 @@ pnpm build
 
 Миграции применяются при старте. Тесты сервера по умолчанию идут на PGlite; с `TEST_DATABASE_URL` — на настоящем PostgreSQL.
 
-Основные маршруты (`/api`): `auth/register`, `auth/login`, `me`, `me/space`, `me/space-slots`, `me/import-guest`, `spaces/:id`, `spaces/:id/anchor`, `spaces/:id/placements`, `spaces/:id/invites`, `invites/:token/accept`, `spaces/nearby`, `ws?space=&token=`.
+Основные маршруты (`/api`): `auth/register`, `auth/login`, `me`, `me/space`, `me/space-slots`, `me/import-guest`, `spaces/:id`, `spaces/:id/anchor`, `spaces/:id/placements`, `spaces/:id/invites`, `invites/:token/accept`, `spaces/nearby`, `spaces/:id/snapshots`, `snapshots/:id`, `ws?space=&token=`.
 
 Камера, гироскоп, GPS и WebXR работают только по HTTPS или на localhost. Чтобы открыть игру на телефоне, запусти `pnpm dev:https` и открой адрес из консоли (`https://192.168.x.x:5173`), согласившись с предупреждением о самоподписанном сертификате.
 
@@ -67,6 +67,8 @@ pnpm build
 - Роли: владелец, редактор, дарящий (добавляет свои предметы за свои монеты), зритель. Приглашения по ссылке; видимость: участники, по ссылке, все рядом.
 - Изменения других игроков приходят по WebSocket сразу; видно, сколько человек сейчас в пространстве.
 - Одно пространство бесплатно, дополнительные слоты — за 500 монет; при удалении пространства предметы возвращаются владельцу в инвентарь.
+- Мультяшный стиль: toon-освещение (плагин к StandardMaterial), обводка моделей, снежная сцена с небом и елями, падающий снег; иконки магазина — рендеры самих моделей.
+- Снимки: фото (сохранить или отправить) и 3D-макет — замороженная копия расстановки по ссылке `?snapshot=…`, открывается без аккаунта; превью доступно по `/api/snapshots/:id/thumb`.
 
 ## Координаты
 

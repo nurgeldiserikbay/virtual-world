@@ -82,6 +82,7 @@
         <span id="mode-label" class="chip"></span>
         <button id="btn-anchor" class="chip" hidden>📍 Якорь</button>
         <button id="btn-share" class="chip" hidden>🔗</button>
+        <button id="btn-photo" class="chip" hidden>📸</button>
         <span id="presence" class="chip" hidden></span>
         <span class="spacer"></span>
         <span id="coins" class="chip coins">🪙 0</span>
@@ -111,6 +112,19 @@
           <button data-align="back" class="btn">▼</button>
           <button data-align="right" class="btn">▶</button>
         </div>
+      </section>
+
+ <section id="photo-panel" class="panel share-panel" hidden data-ui-block>
+        <div class="panel-head">
+          <strong>Снимок</strong>
+          <button id="btn-photo-close" class="chip">✕</button>
+        </div>
+        <div class="row">
+          <button data-photo="save" class="btn btn-primary">📷 Фото</button>
+          <button data-photo="snapshot" class="btn">🧊 3D-макет</button>
+        </div>
+        <p class="muted small">Фото сохраняется или отправляется сразу. 3D-макет — ссылка: друг откроет вашу расстановку и сможет покрутить её, даже без аккаунта.</p>
+        <input id="snapshot-link" class="share-link" readonly hidden />
       </section>
 
       <footer id="bottom" class="bottom" hidden data-ui-block>

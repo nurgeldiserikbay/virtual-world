@@ -20,6 +20,17 @@ export interface Me {
   spaces: { id: string; module: string; title: string }[];
 }
 
+export interface SnapshotData {
+  id: string;
+  spaceId: string | null;
+  module: string;
+  title: string;
+  authorName: string;
+  createdAt: string;
+  placements: Placement[];
+  hasThumb: boolean;
+}
+
 const TOKEN_KEY = 'vw:token';
 
 /** API base: same origin in production (`/api`), or VITE_API_URL. */
@@ -180,6 +191,15 @@ export class RemoteRepo implements SpaceRepository {
 
   async acceptInvite(token: string): Promise<{ spaceId: string; role: Role }> {
     return request('POST', `/invites/${encodeURIComponent(token)}/accept`, this.token);
+  }
+
+  async createSnapshot(spaceId: string, thumb: string | null): Promise<SnapshotData> {
+    return request('POST', `/spaces/${spaceId}/snapshots`, this.token, { thumb });
+  }
+
+  /** Snapshots are public by link: no account needed. */
+  static async getSnapshot(id: string): Promise<SnapshotData> {
+    return request('GET', `/snapshots/${encodeURIComponent(id)}`, null);
   }
 
   async importGuest(draft: unknown): Promise<{ spaceId: string; imported: number; skipped: number }> {

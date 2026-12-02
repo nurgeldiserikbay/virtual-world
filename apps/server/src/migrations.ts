@@ -112,4 +112,18 @@ CREATE TABLE entitlements (
   PRIMARY KEY (user_id, kind)
 )
 `,
+  `
+CREATE TABLE snapshots (
+  id text PRIMARY KEY,
+  space_id text REFERENCES spaces(id) ON DELETE SET NULL,
+  created_by text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  module text NOT NULL,
+  title text NOT NULL,
+  data jsonb NOT NULL,
+  thumb text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX snapshots_space_idx ON snapshots (space_id, created_at DESC)
+`,
 ];

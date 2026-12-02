@@ -26,6 +26,7 @@ import {
   type Ctx,
 } from './spaces.js';
 import { importGuest } from './guestImport.js';
+import { createSnapshot, getSnapshot, listSnapshots, snapshotThumb } from './snapshots.js';
 import { RealtimeHub } from './realtime.js';
 
 // ---------- validation ----------
@@ -295,6 +296,26 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.post<{ Params: { token: string } }>('/api/invites/:token/accept', async (req) => {
     const user = await requireUser(req);
     return db.tx((q) => acceptInvite(q, req.params.token, user.id));
+  });
+
+  // ---------- snapshots ----------
+
+  app.post<{ Params: { id: string } }>('/api/spaces/:id/snapshots', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(z.object({ thumb: z.string().max(450_000).nullable().default(null) }), req.body ?? {});
+    return db.tx((q) => createSnapshot(q, req.params.id, user.id, body.thumb));
+  });
+
+  app.get<{ Params: { id: string } }>('/api/spaces/:id/snapshots', async (req) => {
+    const user = await currentUser(req);
+    return { snapshots: await listSnapshots(db, req.params.id, user?.id ?? null) };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/snapshots/:id', async (req) => getSnapshot(db, req.params.id));
+
+  app.get<{ Params: { id: string } }>('/api/snapshots/:id/thumb', async (req, reply) => {
+    const t = await snapshotThumb(db, req.params.id);
+    return reply.header('content-type', t.mime).header('cache-control', 'public, max-age=31536000, immutable').send(t.bytes);
   });
 
   // ---------- realtime ----------
