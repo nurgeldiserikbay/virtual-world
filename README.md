@@ -49,6 +49,19 @@ pnpm build
 | `ASSETS_PUBLIC_URL` | публичный адрес бакета; тогда модели отдаёт CDN Cloudflare, а сервер только перенаправляет |
 | `S3_PREFIX`, `S3_REGION` | папка внутри бакета (например `assets/`) и регион (`auto` для R2) |
 
+### Где всё работает
+
+| Что | Где | Адрес |
+| --- | --- | --- |
+| Сервер (API + WebSocket) | Render, Frankfurt, free | https://vw-server-k2lb.onrender.com |
+| Игра | Render static site | https://vw-game.onrender.com |
+| Админка | Render static site | https://vw-admin.onrender.com |
+| База | Neon, Frankfurt | проект `virtual-world` |
+
+Всё собирается само при пуше в `main`. Сервер: build `corepack enable && pnpm install --frozen-lockfile`, start `pnpm --filter @vw/server start`. Сайты: `pnpm --filter @vw/game build` (или `@vw/admin`) с `VITE_API_URL=https://vw-server-k2lb.onrender.com/api`. Env сервера: `DATABASE_URL`, `ADMIN_EMAILS`, `CORS_ORIGIN` (адреса игры и админки через запятую).
+
+На бесплатном тарифе Render сервер засыпает через 15 минут без запросов, первый вход после этого ждёт около минуты. Диск там временный: пока не настроен R2, загруженные модели пропадают при каждом перезапуске.
+
 ### База в Neon
 
 Проект Neon `virtual-world` (регион Frankfurt, PostgreSQL 17, база `vw`) уже создан, миграции накатаны.
