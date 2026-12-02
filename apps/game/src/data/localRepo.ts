@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import {
   RepoError,
   type Anchor,
@@ -58,7 +59,7 @@ export class LocalRepo implements SpaceRepository {
         id: uid(),
         ownerId: 'guest',
         module: moduleId,
-        title: 'Моё пространство',
+        title: t('space.default'),
         anchor: null,
         radiusM: manifest?.limits.radiusM ?? 20,
         visibility: 'private',

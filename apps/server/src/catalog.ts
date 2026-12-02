@@ -13,6 +13,7 @@ export const itemDefSchema = z.object({
   module: z.string().min(1).max(50),
   category: z.string().min(1).max(40),
   name: z.string().trim().min(1).max(60),
+  names: z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().trim().min(1).max(80)).optional(),
   price: z.number().int().min(0).max(1_000_000),
   currency: z.literal('coins'),
   placement: z.enum(['floor', 'hang', 'surface']),
@@ -79,6 +80,16 @@ export class CatalogStore {
           `INSERT INTO catalog_items (id, module, data, sort) VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (id) DO NOTHING`,
           [def.id, m.id, JSON.stringify(def), (i + 1) * 10],
         );
+        // Items added before translations existed get the missing languages;
+        // names an admin already set win over the module's.
+        if (def.names) {
+          await this.db.query(
+            `UPDATE catalog_items
+                SET data = jsonb_set(data, '{names}', $2::jsonb || COALESCE(data->'names', '{}'::jsonb))
+              WHERE id = $1 AND ($2::jsonb || COALESCE(data->'names', '{}'::jsonb)) IS DISTINCT FROM data->'names'`,
+            [def.id, JSON.stringify(def.names)],
+          );
+        }
       }
     }
     this.refreshMs = refreshMs;

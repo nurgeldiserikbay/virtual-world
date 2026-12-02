@@ -3,12 +3,15 @@ import { WebXRFeatureName } from '@babylonjs/core/XR/webXRFeaturesManager';
 import type { WebXRHitTest } from '@babylonjs/core/XR/features/WebXRHitTest';
 import '@babylonjs/core/XR/features/WebXRHitTest';
 import '@babylonjs/core/XR/features/WebXRDOMOverlay';
+import type { WebXRLightEstimation } from '@babylonjs/core/XR/features/WebXRLightEstimation';
+import '@babylonjs/core/XR/features/WebXRLightEstimation';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
-import { rayFloorIntersection, type ViewMode } from './types';
+import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
 
 export async function isArSupported(): Promise<boolean> {
   const xr = (navigator as Navigator & { xr?: { isSessionSupported(mode: string): Promise<boolean> } }).xr;
@@ -34,6 +37,7 @@ export class WebXrArMode implements ViewMode {
   private lastHit: Vector3 | null = null;
   private floor: number | null = null;
   private ended = false;
+  private lightFeature: WebXRLightEstimation | null = null;
 
   private constructor(
     private readonly scene: Scene,
@@ -58,6 +62,18 @@ export class WebXrArMode implements ViewMode {
     const hitTest = fm.enableFeature(WebXRFeatureName.HIT_TEST, 'latest', {}, true, false) as WebXRHitTest;
     // Our own filter below decides which taps reach the scene.
     fm.enableFeature(WebXRFeatureName.DOM_OVERLAY, 'latest', { element: overlay, supressXRSelectEvents: false }, true, false);
+    // The phone estimates the room's light; items are lit the same way.
+    try {
+      mode.lightFeature = fm.enableFeature(
+        WebXRFeatureName.LIGHT_ESTIMATION,
+        'latest',
+        { disableCubeMapReflection: true, setSceneEnvironmentTexture: false, createDirectionalLightSource: true },
+        true,
+        false,
+      ) as WebXRLightEstimation;
+    } catch {
+      mode.lightFeature = null;
+    }
 
     const pos = new Vector3();
     const rot = new Quaternion();
@@ -81,7 +97,7 @@ export class WebXrArMode implements ViewMode {
     });
 
     await xr.baseExperience.enterXRAsync('immersive-ar', 'local-floor', xr.renderTarget, {
-      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor'],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation'],
       domOverlay: { root: overlay },
     } as XRSessionInit);
     const session = xr.baseExperience.sessionManager.session;
@@ -106,6 +122,19 @@ export class WebXrArMode implements ViewMode {
 
   floorY(): number {
     return this.floor ?? 0;
+  }
+
+  light(): LightReading | null {
+    const l = this.lightFeature?.directionalLight;
+    if (!l || l.intensity <= 0) return null;
+    const c = l.diffuse;
+    const max = Math.max(c.r, c.g, c.b, 1e-4);
+    return {
+      color: new Color3(c.r / max, c.g / max, c.b / max),
+      // ARCore's main light is ~1 outdoors and ~0.2–0.5 indoors.
+      brightness: Math.min(1, l.intensity * max),
+      direction: l.direction.clone(),
+    };
   }
 
   dispose(): void {

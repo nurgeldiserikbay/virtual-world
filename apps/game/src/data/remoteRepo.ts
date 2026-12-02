@@ -83,7 +83,7 @@ async function request<T>(method: string, path: string, token: string | null, bo
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new RepoError('network', 'Нет связи с сервером');
+    throw new RepoError('network', 'no connection to the server');
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.ok) return data as T;

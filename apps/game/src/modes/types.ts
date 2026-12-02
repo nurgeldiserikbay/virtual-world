@@ -1,6 +1,7 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Color3 } from '@babylonjs/core/Maths/math.color';
 
 export type ModeKind = 'ar' | 'camera' | '3d';
 
@@ -22,6 +23,8 @@ export interface ViewMode {
   floorPoint(): Vector3 | null;
   /** Height of the floor in world space (found by AR, 0 otherwise). */
   floorY(): number;
+  /** How the real surroundings are lit, so items match them (AR and camera modes). */
+  light?(): LightReading | null;
   /** Called on a tap that is not on the UI. */
   onTap: (() => void) | null;
   dispose(): void;
@@ -33,4 +36,14 @@ export function rayFloorIntersection(ray: Ray, floorY: number): Vector3 | null {
   const t = (floorY - ray.origin.y) / dy;
   if (t < 0 || t > 60) return null;
   return ray.origin.add(ray.direction.scale(t));
+}
+
+/** Light of the real world around the player. */
+export interface LightReading {
+  /** Average colour of the light, normalised so the brightest channel is 1. */
+  color: Color3;
+  /** Roughly 0 (dark room) .. 1 (daylight). */
+  brightness: number;
+  /** Direction the main light shines in, when the device knows it. */
+  direction?: Vector3;
 }

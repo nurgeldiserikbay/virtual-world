@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { averageHeadings, averageSamples, normalizeDeg, type GeoSample } from '@vw/shared';
 
 /**
@@ -105,7 +106,7 @@ export class Gps {
         this.last = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy, at: Date.now() };
         this.onUpdate?.(this.last);
       },
-      (err) => this.onError?.(err.code === err.PERMISSION_DENIED ? 'Разреши доступ к местоположению 📍' : 'Не видим спутники — выйди на открытое место 🛰️'),
+      (err) => this.onError?.(err.code === err.PERMISSION_DENIED ? t('geo.denied') : t('geo.unavailable')),
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
     );
   }

@@ -8,6 +8,7 @@ import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import {
   catalogLookup,
+  itemName,
   quatFromYaw,
   RepoError,
   type DefLookup,
@@ -28,7 +29,8 @@ import { watchRewardedAd } from './ads/monetag';
 import type { ClientConfig } from './data/remoteRepo';
 import { ItemRenderer } from './render/itemRenderer';
 import { Environment } from './render/environment';
-import { makeMaterialFactory } from './render/recipes';
+import { makeMaterialFactory, setOutlineStyle } from './render/recipes';
+import { ToonPlugin } from './render/toon';
 import { renderThumbnails } from './render/thumbnails';
 import { PlacementController } from './interaction/placementController';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
@@ -39,6 +41,7 @@ import { CameraGyroMode } from './modes/cameraGyro';
 import { isArSupported, WebXrArMode } from './modes/webxrAr';
 import { hintText, iconOf } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
+import { lang, LANGS, setLang, t, type Key } from './i18n';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -48,7 +51,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 
 const ROTATE_STEP = Math.PI / 12; // 15°
 
-const ROLE_LABELS: Record<Role, string> = { owner: 'владелец', editor: 'редактор', contributor: 'дарящий', viewer: 'зритель' };
+const ROLE_KEYS: Record<Role, Key> = { owner: 'info.owner', editor: 'share.editor', contributor: 'share.contributor', viewer: 'share.viewer' };
 
 /**
  * Wires everything together: scene, view mode, placement, data and the DOM UI.
@@ -89,6 +92,7 @@ export class Game {
   /** Slowly circles the player's space behind the main menu. */
   private readonly menuCam: ArcRotateCamera;
   private arSupported = false;
+  private glow!: GlowLayer;
   private shownCoins: number | null = null;
   /** Items that just appeared and are still "popping" in. */
   private pops: { mesh: AbstractMesh; t: number }[] = [];
@@ -116,6 +120,7 @@ export class Game {
     this.scene = new Scene(this.engine);
     const glow = new GlowLayer('glow', this.scene, { blurKernelSize: 32 });
     glow.intensity = 0.6;
+    this.glow = glow;
 
     this.root = new TransformNode('space-root', this.scene);
     this.environment = new Environment(this.scene, this.root, makeMaterialFactory(this.scene), manifest.limits.radiusM);
@@ -145,6 +150,7 @@ export class Game {
       // In AR the floor height becomes known only after the first hit-tests.
       if (this.mode?.kind === 'ar') this.root.position.y = this.mode.floorY();
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
+      this.environment.matchLight(this.mode?.light?.() ?? null, dt);
       if (this.pops.length) {
         for (const p of this.pops) {
           p.t = Math.min(1, p.t + dt / 0.38);
@@ -187,7 +193,7 @@ export class Game {
         const remote = await RemoteRepo.connect(token);
         if (remote) this.repo = remote;
       } catch {
-        this.toast('Сервер недоступен — работаем в гостевом режиме');
+        this.toast(t('toast.offline'));
       }
     }
     if (snapshotId) {
@@ -323,7 +329,7 @@ export class Game {
         this.presence = e.users;
         this.renderUi();
       } else if (e.type === 'deleted') {
-        this.toast('Владелец удалил это пространство');
+        this.toast(t('toast.spaceDeleted'));
         this.openSpaceId = null;
         void this.reload().catch((err) => this.handleLoadError(err));
       } else {
@@ -347,10 +353,10 @@ export class Game {
     const code = e instanceof RepoError ? e.code : '';
     this.toast(
       code === 'forbidden' || code === 'unauthorized'
-        ? 'Нет доступа к этому пространству'
+        ? t('toast.noAccess')
         : code === 'not_found'
-          ? 'Пространство не найдено'
-          : 'Не удалось загрузить пространство',
+          ? t('toast.notFound')
+          : t('toast.loadFailed'),
     );
     if (this.openSpaceId) {
       this.openSpaceId = null;
@@ -382,7 +388,7 @@ export class Game {
         role: 'viewer',
       };
     } catch {
-      this.toast('3D-макет не найден');
+      this.toast(t('toast.snapshotNotFound'));
     }
   }
 
@@ -393,7 +399,7 @@ export class Game {
     if (this.repo.kind === 'local') this.repo = RemoteRepo.anonymous();
     try {
       await this.reload();
-      this.toast(`Открыто: «${this.snapshot?.space.title ?? ''}»`);
+      this.toast(t('toast.opened', { title: this.snapshot?.space.title ?? '' }));
     } catch (e) {
       this.handleLoadError(e);
     }
@@ -403,20 +409,20 @@ export class Game {
     const r = this.remote;
     if (!r || !this.config || this.busy) return;
     this.busy = true;
-    this.toast('Включаем ролик… 🎬');
+    this.toast(t('toast.adLoading'));
     try {
       const res = await watchRewardedAd(r, this.config);
       if (res.ok) {
         this.coins = res.coins;
         this.renderUi();
-        this.toast(`+${res.reward} монеток! 🪙`, 'reward');
+        this.toast(t('toast.adReward', { n: res.reward }), 'reward');
       } else {
         this.toast(
           res.reason === 'daily_limit'
-            ? 'На сегодня реклама закончилась — приходите завтра'
+            ? t('toast.adLimit')
             : res.reason === 'not_confirmed'
-              ? 'Просмотр не подтвердился — монеты не начислены'
-              : 'Реклама сейчас недоступна',
+              ? t('toast.adNotConfirmed')
+              : t('toast.adUnavailable'),
         );
       }
     } finally {
@@ -457,14 +463,14 @@ export class Game {
   private async savePhoto(): Promise<void> {
     const photo = await this.takePhoto();
     if (!photo) return;
-    const result = await shareOrDownload(await toBlob(photo), `virtual-world-${Date.now()}.jpg`, 'Моя ёлка');
-    if (result === 'downloaded') this.toast('Фото сохранено');
-    if (this.mode?.kind === 'ar') this.toast('В AR фон камеры недоступен браузеру — для фото с фоном сделайте скриншот телефона');
+    const result = await shareOrDownload(await toBlob(photo), `virtual-world-${Date.now()}.jpg`, t('photo.shareTitle'));
+    if (result === 'downloaded') this.toast(t('photo.saved'));
+    if (this.mode?.kind === 'ar') this.toast(t('photo.arNote'));
   }
 
   private async shareSnapshot(): Promise<void> {
     if (!this.snapshot || this.viewingSnapshot) return;
-    if (!this.remote && !(await this.login('Войдите, чтобы делиться 3D-макетом'))) return;
+    if (!this.remote && !(await this.login(t('snapshot.login')))) return;
     const photo = await this.takePhoto();
     try {
       const snap = await this.remote!.createSnapshot(this.snapshot.space.id, photo ? previewDataUrl(photo) : null);
@@ -474,8 +480,8 @@ export class Game {
       input.hidden = false;
       input.select();
       const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
-      if (nav.share) await nav.share({ title: '3D-макет моей ёлки', url }).catch(() => undefined);
-      else await navigator.clipboard.writeText(url).then(() => this.toast('Ссылка на 3D-макет скопирована')).catch(() => undefined);
+      if (nav.share) await nav.share({ title: t('snapshot.shareTitle'), url }).catch(() => undefined);
+      else await navigator.clipboard.writeText(url).then(() => this.toast(t('snapshot.copied'))).catch(() => undefined);
     } catch (e) {
       this.toast(this.errorText(e));
     }
@@ -498,14 +504,14 @@ export class Game {
       try {
         const r = await remote.importGuest(this.guest.draft());
         this.guest.reset();
-        this.toast(r.skipped ? `Черновик перенесён: ${r.imported} предм., не поместилось: ${r.skipped}` : `Черновик перенесён: ${r.imported} предм.`);
+        this.toast(r.skipped ? t('toast.importedSkipped', { n: r.imported, skipped: r.skipped }) : t('toast.imported', { n: r.imported }));
       } catch (e) {
         // Already imported earlier: keep the account as is.
         if (!(e instanceof RepoError)) throw e;
         this.guest.reset();
       }
     } else {
-      this.toast(`Вы вошли как ${remote.me?.user.displayName ?? ''}`);
+      this.toast(t('toast.signedIn', { name: remote.me?.user.displayName ?? '' }));
     }
     await this.reload();
     return true;
@@ -518,17 +524,17 @@ export class Game {
     this.openSpaceId = null;
     this.subscribedTo = null;
     await this.reload();
-    this.toast('Вы вышли. Снова гостевой режим');
+    this.toast(t('toast.signedOut'));
   }
 
   private async acceptInvite(token: string): Promise<void> {
-    if (!this.remote && !(await this.login('Войдите или зарегистрируйтесь, чтобы принять приглашение'))) return;
+    if (!this.remote && !(await this.login(t('toast.inviteLogin')))) return;
     try {
       const r = await this.remote!.acceptInvite(token);
       this.openSpaceId = r.spaceId;
-      this.toast(`Приглашение принято: ${ROLE_LABELS[r.role]}`);
+      this.toast(t('toast.inviteAccepted', { role: t(ROLE_KEYS[r.role]) }));
     } catch {
-      this.toast('Приглашение недействительно или истекло');
+      this.toast(t('toast.inviteInvalid'));
     }
   }
 
@@ -547,6 +553,18 @@ export class Game {
   }
 
   // ---------- modes ----------
+
+  /**
+   * A touch more cartoon in the 3D world; closer to real lighting, softer
+   * outlines and firmer contact shadows over the camera picture.
+   */
+  private setRealWorldLook(real: boolean): void {
+    this.environment.setRealWorld(real);
+    ToonPlugin.realism = real ? 0.7 : 0.3;
+    setOutlineStyle(this.scene, real);
+    this.renderer.setRealWorld(real);
+    this.glow.intensity = real ? 0.35 : 0.6;
+  }
 
   /** The best real-world view this device offers, or null (desktop). */
   private realKind(): ModeKind | null {
@@ -570,7 +588,7 @@ export class Game {
       if (kind !== '3d') {
         // Must run inside the tap handler on iOS.
         const ok = await requestOrientationPermission();
-        if (!ok && kind === 'camera') this.toast('Нет доступа к датчикам — выравнивайте сцену вручную');
+        if (!ok && kind === 'camera') this.toast(t('sensors.denied'));
       }
       this.mode?.dispose();
       this.mode = null;
@@ -591,18 +609,18 @@ export class Game {
       this.mode = null;
       if (kind !== '3d') {
         // No camera permission or no AR after all: the game still works in 3D.
-        this.toast('Камера не открылась — играем в 3D 🎄');
+        this.toast(t('toast.cameraFallback'));
         await this.enter('3d');
         return;
       }
       this.scene.activeCamera = this.menuCam;
-      this.toast('Не получилось запустить игру');
+      this.toast(t('toast.startFailed'));
       return;
     }
     this.mode.onTap = () => void this.handleTap();
     this.syncScene();
     const real = this.mode.needsAnchor;
-    this.environment.setRealWorld(real);
+    this.setRealWorldLook(real);
     this.root.position.setAll(0);
     this.root.rotation.setAll(0);
     this.aligned = false;
@@ -629,7 +647,7 @@ export class Game {
     $('anchor-panel').hidden = true;
     for (const id of ['photo-panel', 'share-panel', 'rate-panel']) $(id).hidden = true;
     $('start').hidden = false;
-    this.environment.setRealWorld(false);
+    this.setRealWorldLook(false);
     this.root.position.setAll(0);
     this.root.rotation.setAll(0);
     this.scene.activeCamera = this.menuCam;
@@ -649,7 +667,7 @@ export class Game {
     const camYaw = Math.atan2(forward.x, forward.z);
     const cam = mode.camera.globalPosition;
     const offset = anchor ? playerOffset(anchor, this.gps.last) : { x: 0, z: 0, distanceM: null };
-    const t = computeRootTransform({
+    const tr = computeRootTransform({
       camYaw,
       headingDeg: heading ?? camYaw * (180 / Math.PI),
       camPos: { x: cam.x, z: cam.z },
@@ -657,11 +675,11 @@ export class Game {
       floorY: mode.floorY(),
       manual: this.manual,
     });
-    this.root.position.set(t.x, t.y, t.z);
-    this.root.rotation.set(0, t.rotY, 0);
+    this.root.position.set(tr.x, tr.y, tr.z);
+    this.root.rotation.set(0, tr.rotY, 0);
     this.aligned = true;
     if (announce) {
-      this.toast(heading === null ? 'Компас спит — подвинь ёлку стрелками' : 'Готово, ёлка на месте! 🎄');
+      this.toast(heading === null ? t('anchor.alignManual') : t('anchor.aligned'));
     }
     this.renderAnchorStatus();
     this.renderUi();
@@ -706,16 +724,15 @@ export class Game {
     const fix = this.gps.last;
     const heading = this.compass.heading();
     if (!anchor) {
-      $('anchor-status').textContent =
-        'Встань туда, где будет стоять ёлка, и нажми зелёную кнопку. Мы запомним это место — друзья увидят ёлку здесь же!';
+      $('anchor-status').textContent = t('anchor.intro');
     } else {
       const off = playerOffset(anchor, fix);
       $('anchor-status').textContent =
         off.distanceM === null
-          ? 'Место ёлки отмечено. Ищем тебя на карте…'
+          ? t('anchor.locating')
           : off.distanceM < 15
-            ? 'Ты рядом с ёлкой! Если она стоит криво — нажми «Подогнать».'
-            : `До твоей ёлки ≈ ${Math.round(off.distanceM)} м. Подойди поближе!`;
+            ? t('anchor.near')
+            : t('anchor.far', { m: Math.round(off.distanceM) });
     }
     const chip = (text: string, ok: boolean): HTMLSpanElement => {
       const c = document.createElement('span');
@@ -724,13 +741,13 @@ export class Game {
       return c;
     };
     $('anchor-chips').replaceChildren(
-      chip(fix ? `🛰️ точность ${Math.round(fix.accuracyM)} м` : '🛰️ ищем спутники…', !!fix && fix.accuracyM < 25),
-      chip(heading === null ? '🧭 компас спит' : '🧭 компас ✓', heading !== null),
+      chip(fix ? t('anchor.acc', { m: Math.round(fix.accuracyM) }) : t('anchor.sats'), !!fix && fix.accuracyM < 25),
+      chip(heading === null ? t('anchor.compassOff') : t('anchor.compassOn'), heading !== null),
     );
     $<HTMLButtonElement>('btn-anchor-align').hidden = !anchor;
     const set = $<HTMLButtonElement>('btn-anchor-set');
     set.hidden = !this.canSetAnchor;
-    set.textContent = anchor ? '📍 Перенести ёлку сюда' : '📍 Ёлка будет здесь!';
+    set.textContent = anchor ? t('anchor.move') : t('anchor.setNew');
   }
 
   private get canSetAnchor(): boolean {
@@ -740,11 +757,11 @@ export class Game {
   private async setAnchorHere(): Promise<void> {
     if (!this.snapshot || this.busy) return;
     if (this.role !== 'owner' && this.role !== 'editor') {
-      this.toast('Место выбирает хозяин ёлки');
+      this.toast(t('anchor.ownerOnly'));
       return;
     }
     if (!this.gps.supported) {
-      this.toast('Телефон не даёт узнать, где ты 🛰️');
+      this.toast(t('anchor.noGps'));
       return;
     }
     this.busy = true;
@@ -754,10 +771,10 @@ export class Game {
     try {
       const avg = await this.gps.sample(6000, (p, acc) => {
         fill.style.width = `${Math.round(p * 100)}%`;
-        $('anchor-status').textContent = `Запоминаем место… ${acc ? `точность ${Math.round(acc)} м` : 'ищем спутники'}`;
+        $('anchor-status').textContent = t('anchor.saving', { acc: acc ? t('anchor.savingAcc', { m: Math.round(acc) }) : t('anchor.savingSats') });
       });
       if (!avg) {
-        this.toast('Не нашли тебя на карте — попробуй на улице 🛰️', 'error');
+        this.toast(t('anchor.notFound'), 'error');
         return;
       }
       const heading = this.compass.heading();
@@ -771,7 +788,7 @@ export class Game {
       this.snapshot = { ...this.snapshot, space };
       this.manual = { ...NO_MANUAL };
       this.align(false);
-      this.toast('Место ёлки запомнили! 📍', 'reward');
+      this.toast(t('anchor.saved'), 'reward');
       $('anchor-panel').hidden = true;
     } catch (e) {
       this.toast(this.errorText(e));
@@ -802,16 +819,16 @@ export class Game {
   private async startPlacing(def: ItemDef, moving: Placement | null = null): Promise<void> {
     if (!this.mode) return;
     if (!this.renderer.isReady(def)) {
-      this.toast('Достаём из коробки… 📦');
+      this.toast(t('toast.unpacking'));
       await this.renderer.ensure(def);
       if (!this.mode) return;
     }
     if (!this.canPlace) {
-      this.toast(this.repo.userId === 'anon' ? 'Войди, чтобы украшать 🎄' : 'Эту ёлку можно только смотреть 👀', 'error');
+      this.toast(this.repo.userId === 'anon' ? t('toast.loginToDecorate') : t('toast.viewOnly'), 'error');
       return;
     }
     if (!moving && this.coins < def.price && (this.inventory[def.id] ?? 0) === 0) {
-      this.toast('Не хватает монеток 🪙', 'error');
+      this.toast(t('toast.noCoins'), 'error');
       return;
     }
     sfx.play('tap');
@@ -822,7 +839,7 @@ export class Game {
     const st = this.controller.placing;
     if (!st || !this.snapshot || this.busy) return;
     if (!st.valid || !st.candidate) {
-      this.toast(hintText(st.hint) || 'Сюда поставить нельзя', 'error');
+      this.toast(hintText(st.hint) || t('hint.cantPlace'), 'error');
       return;
     }
     this.busy = true;
@@ -854,15 +871,15 @@ export class Game {
   }
 
   private errorText(e: unknown): string {
-    if (!(e instanceof RepoError)) return 'Не получилось сохранить';
+    if (!(e instanceof RepoError)) return t('err.save');
     switch (e.code) {
-      case 'not_enough_coins': return 'Не хватает монеток 🪙';
-      case 'version_conflict': return 'Кто-то из друзей только что это поменял';
-      case 'rejected': return hintText(e.reason) || 'Сервер не принял изменение';
-      case 'forbidden': return 'Нет прав на это действие';
-      case 'unauthorized': return 'Войдите заново';
-      case 'network': return 'Нет интернета 📡';
-      default: return 'Не получилось сохранить';
+      case 'not_enough_coins': return t('toast.noCoins');
+      case 'version_conflict': return t('err.version');
+      case 'rejected': return hintText(e.reason) || t('err.rejected');
+      case 'forbidden': return t('err.forbidden');
+      case 'unauthorized': return t('err.unauthorized');
+      case 'network': return t('err.network');
+      default: return t('err.save');
     }
   }
 
@@ -885,7 +902,7 @@ export class Game {
       this.controller.select(null);
       await this.reload();
       sfx.play('whoosh');
-      this.toast('Убрали на склад 📦');
+      this.toast(t('toast.stored'));
     } catch (e) {
       await this.onWriteError(e);
     } finally {
@@ -919,10 +936,10 @@ export class Game {
       this.renderUi();
     };
     $('btn-reset').onclick = async () => {
-      if (!confirm('Убрать все украшения и начать заново?')) return;
+      if (!confirm(t('toast.restartConfirm'))) return;
       this.guest.reset();
       await this.reload();
-      this.toast('Начинаем с чистого листа ✨');
+      this.toast(t('toast.restarted'));
     };
     $('btn-login').onclick = () => {
       sfx.play('tap');
@@ -930,13 +947,19 @@ export class Game {
       else void this.login().catch((e) => this.toast(this.errorText(e), 'error'));
     };
     $('btn-profile-close').onclick = () => ($('profile-panel').hidden = true);
+    $('btn-lang').onclick = () => {
+      sfx.play('tap');
+      this.renderLangs();
+      $('lang-panel').hidden = false;
+    };
+    $('btn-lang-close').onclick = () => ($('lang-panel').hidden = true);
     $('btn-logout').onclick = () => {
       $('profile-panel').hidden = true;
       void this.logout();
     };
     $('coins').onclick = () => {
       if (this.config?.ads.enabled && this.remote) void this.watchAd();
-      else if (!this.remote) this.toast('Войди, чтобы получать монетки 🪙');
+      else if (!this.remote) this.toast(t('toast.loginForCoins'));
     };
     document.querySelectorAll<HTMLButtonElement>('#ui button').forEach((b) =>
       b.addEventListener('pointerdown', () => sfx.unlock(), { passive: true }),
@@ -963,7 +986,7 @@ export class Game {
         try {
           const space = await r.setVisibility(this.snapshot.space.id, b.dataset.visibility as SpaceVisibility);
           this.snapshot = { ...this.snapshot, space };
-          if (space.visibility !== 'private') this.showShareLink(`${location.origin}${location.pathname}?space=${space.id}`, 'Ссылка на просмотр');
+          if (space.visibility !== 'private') this.showShareLink(`${location.origin}${location.pathname}?space=${space.id}`, t('share.viewLink'));
           this.renderUi();
         } catch (e) {
           this.toast(this.errorText(e));
@@ -977,7 +1000,7 @@ export class Game {
         try {
           const role = b.dataset.invite as Exclude<Role, 'owner'>;
           const token = await r.createInvite(this.snapshot.space.id, role);
-          this.showShareLink(`${location.origin}${location.pathname}?invite=${token}`, `Приглашение: ${ROLE_LABELS[role]}`);
+          this.showShareLink(`${location.origin}${location.pathname}?invite=${token}`, t('share.inviteLink', { role: t(ROLE_KEYS[role]) }));
         } catch (e) {
           this.toast(this.errorText(e));
         }
@@ -1015,7 +1038,7 @@ export class Game {
       if (nav.share) await nav.share({ title, url });
       else {
         await navigator.clipboard.writeText(url);
-        this.toast('Ссылка скопирована');
+        this.toast(t('share.copied'));
       }
     } catch {
       /* the link stays visible in the field */
@@ -1024,8 +1047,8 @@ export class Game {
 
   private renderAccount(): void {
     const me = this.remote?.me;
-    $('profile-name').textContent = me ? me.user.displayName : 'Гость';
-    $('profile-sub').textContent = me ? 'Профиль ›' : 'Войти ›';
+    $('profile-name').textContent = me ? me.user.displayName : t('menu.guest');
+    $('profile-sub').textContent = me ? t('menu.profile') : t('menu.signIn');
     $('avatar').textContent = me ? (me.user.displayName.trim()[0] ?? '🎅').toUpperCase() : '👤';
     $('profile-big-name').textContent = me?.user.displayName ?? '';
     $('account-status').hidden = !!me || !!this.viewingSnapshot || !!this.openSpaceId;
@@ -1035,23 +1058,36 @@ export class Game {
     const info = $('space-info');
     if (this.viewingSnapshot) {
       info.hidden = false;
-      info.textContent = `🧊 3D-ёлка игрока ${this.viewingSnapshot.authorName}: «${this.viewingSnapshot.title}». Покрути и полюбуйся!`;
+      info.textContent = t('info.snapshot', { author: this.viewingSnapshot.authorName, title: this.viewingSnapshot.title });
     } else if (this.openSpaceId && this.snapshot) {
       info.hidden = false;
-      const how: Record<Role, string> = {
-        owner: 'это твоя ёлка',
-        editor: 'ты украшаешь вместе с хозяином',
-        contributor: 'ты можешь дарить игрушки',
-        viewer: 'можно смотреть и оценивать',
-      };
-      info.textContent = `🎄 Ёлка «${this.snapshot.space.title}» — ${how[this.role]}`;
+      info.textContent = t('info.space', { title: this.snapshot.space.title, how: t(`info.${this.role}` as Key) });
     } else {
       info.hidden = true;
     }
     const watching = !!this.viewingSnapshot || (!!this.openSpaceId && !this.canPlace);
-    $('play-label').textContent = watching ? 'Смотреть' : 'Играть';
+    $('play-label').textContent = watching ? t('menu.watch') : t('menu.play');
     document.querySelectorAll<HTMLButtonElement>('[data-visibility]').forEach((b) =>
       b.classList.toggle('selected', b.dataset.visibility === this.snapshot?.space.visibility),
+    );
+  }
+
+  private renderLangs(): void {
+    const list = $('lang-list');
+    list.replaceChildren(
+      ...LANGS.map((l) => {
+        const b = document.createElement('button');
+        b.className = `lang-btn${l.code === lang() ? ' selected' : ''}`;
+        b.textContent = l.name;
+        b.lang = l.code;
+        b.onclick = async () => {
+          sfx.play('select');
+          await setLang(l.code, true);
+          $('lang-panel').hidden = true;
+          this.renderUi();
+        };
+        return b;
+      }),
     );
   }
 
@@ -1067,7 +1103,7 @@ export class Game {
     if (!isOwnerOnline) $('share-panel').hidden = true;
     const others = this.presence.filter((u) => u.userId !== this.repo.userId).length;
     $('presence').hidden = !(inGame && others > 0);
-    $('presence').textContent = `👥 ${others + 1} тут`;
+    $('presence').textContent = t('presence', { n: others + 1 });
     $('topbar').hidden = !inGame;
     $('side').hidden = !inGame;
     $('bottom').hidden = !inGame;
@@ -1079,7 +1115,7 @@ export class Game {
     if (this.mode) {
       const to3d = this.mode.kind !== '3d';
       $('view-ico').textContent = to3d ? '🧊' : real === 'ar' ? '🪄' : '📷';
-      $('view-cap').textContent = to3d ? '3D' : real === 'ar' ? 'AR' : 'Камера';
+      $('view-cap').textContent = to3d ? t('side.3d') : real === 'ar' ? t('side.ar') : t('side.camera');
     }
     const anchorBtn = $('btn-anchor');
     anchorBtn.hidden = !(inGame && this.mode?.needsAnchor);
@@ -1136,10 +1172,10 @@ export class Game {
     let target: string | null = null;
     if (own && this.mode && !this.controller.placing && !this.controller.selectedId && this.tab === 'shop') {
       if (!hasTree) {
-        text = 'Начни с ёлки! 👇';
+        text = t('coach.tree');
         target = this.manifest.catalog.find((d) => (d.hangSlots?.length ?? 0) > 0)?.id ?? null;
       } else if (placed.length < 4) {
-        text = 'А теперь повесь шарики на ёлку 👇';
+        text = t('coach.ornaments');
         target = this.manifest.catalog.find((d) => d.placement === 'hang')?.id ?? null;
       }
     }
@@ -1157,8 +1193,9 @@ export class Game {
     }
     el.hidden = false;
     el.classList.toggle('bad', !st.valid);
-    const how = this.mode?.aimsWithCentre ? 'коснись экрана' : 'нажми на место';
-    el.textContent = st.valid ? `👍 Отлично! ${how[0]!.toUpperCase()}${how.slice(1)} или «Поставить»` : `✋ ${hintText(st.hint) || 'Наведи на свободное место'}`;
+    el.textContent = st.valid
+      ? t(this.mode?.aimsWithCentre ? 'hint.goodTap' : 'hint.goodClick')
+      : `✋ ${hintText(st.hint) || t('hint.aimFree')}`;
   }
 
   private renderActions(): void {
@@ -1177,22 +1214,22 @@ export class Game {
     if (st) {
       const rotatable = st.def.placement !== 'hang';
       const owned = (this.inventory[st.def.id] ?? 0) > 0;
-      add('✕', 'round x', () => this.controller.cancel(), false, st.moving ? 'Отмена' : 'Готово');
-      if (rotatable) add('⟲', 'round', () => this.controller.rotate(-ROTATE_STEP), false, 'Повернуть');
-      add(st.moving ? '✔ Сюда' : owned ? '✔ Поставить' : `✔ Поставить · 🪙${st.def.price}`, 'btn-green', () => void this.confirmPlacing(), !st.valid);
-      if (rotatable) add('⟳', 'round', () => this.controller.rotate(ROTATE_STEP), false, 'Повернуть');
+      add('✕', 'round x', () => this.controller.cancel(), false, st.moving ? t('act.cancel') : t('act.done'));
+      if (rotatable) add('⟲', 'round', () => this.controller.rotate(-ROTATE_STEP), false, t('act.rotate'));
+      add(st.moving ? t('act.here') : owned ? t('act.place') : t('act.placeFor', { price: st.def.price }), 'btn-green', () => void this.confirmPlacing(), !st.valid);
+      if (rotatable) add('⟳', 'round', () => this.controller.rotate(ROTATE_STEP), false, t('act.rotate'));
       return;
     }
     const selected = this.snapshot?.placements.find((p) => p.id === this.controller.selectedId);
     if (selected && !this.canChange(selected)) {
-      add(this.role === 'viewer' ? '👀 Можно только смотреть' : '🎁 Это подарок другого игрока', 'note', () => this.controller.select(null));
+      add(this.role === 'viewer' ? t('act.viewOnly') : t('act.gift'), 'note', () => this.controller.select(null));
       return;
     }
     if (selected) {
       const def = this.def(selected.itemDefId);
-      add('✕', 'round x', () => this.controller.select(null), false, 'Закрыть');
-      add(def?.placement === 'hang' ? '✋ Перевесить' : '✋ Двигать', 'btn-blue', () => this.moveSelected());
-      add('📦 Убрать', 'btn-gold', () => void this.storeSelected());
+      add('✕', 'round x', () => this.controller.select(null), false, t('common.close'));
+      add(def?.placement === 'hang' ? t('act.rehang') : t('act.move'), 'btn-blue', () => this.moveSelected());
+      add(t('act.store'), 'btn-gold', () => void this.storeSelected());
     }
   }
 
@@ -1218,7 +1255,7 @@ export class Game {
       }
       const name = document.createElement('div');
       name.className = 'name';
-      name.textContent = def.name;
+      name.textContent = itemName(def, lang());
       const tag = document.createElement('div');
       tag.className = `price ${priceCls}`;
       tag.textContent = price;
@@ -1235,10 +1272,10 @@ export class Game {
     if (!this.canPlace) {
       empty(
         this.viewingSnapshot
-          ? '🧊 Это 3D-ёлка друга — её можно крутить и разглядывать'
+          ? t('shop.snapshot')
           : this.repo.userId === 'anon'
-            ? '👀 Ты в гостях. Войди, чтобы украсить свою ёлку!'
-            : '👀 Эту ёлку можно только смотреть',
+            ? t('shop.guest')
+            : t('shop.viewOnly'),
       );
       return;
     }
@@ -1246,7 +1283,8 @@ export class Game {
       if (this.config?.ads.enabled && this.remote) {
         const ad = document.createElement('button');
         ad.className = 'card ad-card';
-        ad.innerHTML = '<div class="icon">🎬</div><div class="name">Бесплатные монетки</div>';
+        ad.innerHTML = '<div class="icon">🎬</div><div class="name"></div>';
+        ad.querySelector('.name')!.textContent = t('shop.freeCoins');
         const price = document.createElement('div');
         price.className = 'price owned';
         price.textContent = `+${this.config.ads.reward} 🪙`;
@@ -1259,13 +1297,13 @@ export class Game {
         // Reward-only and retired items show up only when the player has one.
         if ((def.shopHidden || def.retired) && owned === 0) continue;
         const poor = owned === 0 && this.coins < def.price;
-        box.append(card(def, owned > 0 ? `есть ×${owned}` : `🪙 ${def.price}`, owned > 0 ? 'owned' : '', () => void this.startPlacing(def), poor));
+        box.append(card(def, owned > 0 ? t('shop.owned', { n: owned }) : `🪙 ${def.price}`, owned > 0 ? 'owned' : '', () => void this.startPlacing(def), poor));
       }
       return;
     }
     const mine = stored.filter((x) => this.canChange(x));
     if (mine.length === 0) {
-      empty('📦 Тут пусто. Нажми на украшение в сцене и выбери «Убрать».');
+      empty(t('shop.emptyStorage'));
       return;
     }
     const groups = new Map<string, Placement[]>();

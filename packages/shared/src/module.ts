@@ -23,3 +23,8 @@ export function catalogLookup(manifests: ModuleManifest[]): (id: string) => Item
   for (const m of manifests) for (const d of m.catalog) map.set(d.id, d);
   return (id) => map.get(id);
 }
+
+/** The item's name in the player's language, falling back to its main name. */
+export function itemName(def: { name: string; names?: Record<string, string> }, lang: string): string {
+  return def.names?.[lang] ?? def.names?.[lang.split('-')[0]!] ?? def.name;
+}

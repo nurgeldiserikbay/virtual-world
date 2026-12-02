@@ -236,6 +236,31 @@ export const catalog: ItemDef[] = [
   },
 ];
 
+/** Item names in the supported languages (Russian is the main `name`). */
+const NAMES: Record<string, Record<string, string>> = {
+  'ny-tree': { en: 'Christmas tree', kk: 'Шырша', zh: '圣诞树', es: 'Árbol', hi: 'क्रिसमस ट्री', ar: 'شجرة', pt: 'Árvore', fr: 'Sapin', de: 'Tannenbaum', ja: 'ツリー' },
+  'ny-ball-red': { en: 'Red bauble', kk: 'Қызыл шар', zh: '红色彩球', es: 'Bola roja', hi: 'लाल गेंद', ar: 'كرة حمراء', pt: 'Bola vermelha', fr: 'Boule rouge', de: 'Rote Kugel', ja: '赤いボール' },
+  'ny-ball-gold': { en: 'Gold bauble', kk: 'Алтын шар', zh: '金色彩球', es: 'Bola dorada', hi: 'सुनहरी गेंद', ar: 'كرة ذهبية', pt: 'Bola dourada', fr: 'Boule dorée', de: 'Goldene Kugel', ja: '金のボール' },
+  'ny-ball-blue': { en: 'Blue bauble', kk: 'Көк шар', zh: '蓝色彩球', es: 'Bola azul', hi: 'नीली गेंद', ar: 'كرة زرقاء', pt: 'Bola azul', fr: 'Boule bleue', de: 'Blaue Kugel', ja: '青いボール' },
+  'ny-ball-glow': { en: 'Glowing bauble', kk: 'Жарқыраған шар', zh: '发光彩球', es: 'Bola luminosa', hi: 'चमकती गेंद', ar: 'كرة مضيئة', pt: 'Bola luminosa', fr: 'Boule lumineuse', de: 'Leuchtkugel', ja: '光るボール' },
+  'ny-star': { en: 'Star', kk: 'Жұлдыз', zh: '星星', es: 'Estrella', hi: 'तारा', ar: 'نجمة', pt: 'Estrela', fr: 'Étoile', de: 'Stern', ja: '星' },
+  'ny-crystal-star': { en: "Winner's crystal star", kk: 'Жеңімпаздың хрусталь жұлдызы', zh: '冠军水晶星', es: 'Estrella de cristal del ganador', hi: 'विजेता का क्रिस्टल तारा', ar: 'نجمة الفائز الكريستالية', pt: 'Estrela de cristal do vencedor', fr: 'Étoile de cristal du gagnant', de: 'Kristallstern der Sieger', ja: '優勝者のクリスタルスター' },
+  'ny-gift': { en: 'Present', kk: 'Сыйлық', zh: '礼物', es: 'Regalo', hi: 'उपहार', ar: 'هدية', pt: 'Presente', fr: 'Cadeau', de: 'Geschenk', ja: 'プレゼント' },
+  'ny-gift-big': { en: 'Big present', kk: 'Үлкен сыйлық', zh: '大礼物', es: 'Regalo grande', hi: 'बड़ा उपहार', ar: 'هدية كبيرة', pt: 'Presente grande', fr: 'Grand cadeau', de: 'Großes Geschenk', ja: '大きなプレゼント' },
+  'ny-snowman': { en: 'Snowman', kk: 'Аққала', zh: '雪人', es: 'Muñeco de nieve', hi: 'हिममानव', ar: 'رجل الثلج', pt: 'Boneco de neve', fr: 'Bonhomme de neige', de: 'Schneemann', ja: '雪だるま' },
+  'ny-table': { en: 'Little table', kk: 'Үстел', zh: '小桌子', es: 'Mesita', hi: 'छोटी मेज़', ar: 'طاولة صغيرة', pt: 'Mesinha', fr: 'Petite table', de: 'Tischchen', ja: '小さなテーブル' },
+  'ny-lantern': { en: 'Lantern', kk: 'Шамшырақ', zh: '灯笼', es: 'Farolillo', hi: 'लालटेन', ar: 'فانوس', pt: 'Lanterna', fr: 'Lanterne', de: 'Laterne', ja: 'ランタン' },
+  'ny-sock': { en: 'Stocking', kk: 'Шұлық', zh: '圣诞袜', es: 'Calcetín', hi: 'मोज़ा', ar: 'جورب', pt: 'Meia', fr: 'Chaussette', de: 'Strumpf', ja: '靴下' },
+  'ny-candycane': { en: 'Candy cane', kk: 'Кәмпит таяқша', zh: '拐杖糖', es: 'Bastón de caramelo', hi: 'कैंडी केन', ar: 'عصا الحلوى', pt: 'Bengala doce', fr: 'Sucre d’orge', de: 'Zuckerstange', ja: 'キャンディケイン' },
+  'ny-gingerhouse': { en: 'Gingerbread house', kk: 'Пряник үй', zh: '姜饼屋', es: 'Casita de jengibre', hi: 'जिंजरब्रेड घर', ar: 'بيت الزنجبيل', pt: 'Casinha de gengibre', fr: 'Maison en pain d’épices', de: 'Lebkuchenhaus', ja: 'お菓子の家' },
+  'ny-gingerman': { en: 'Gingerbread man', kk: 'Пряник адам', zh: '姜饼人', es: 'Galleta de jengibre', hi: 'जिंजरब्रेड मैन', ar: 'رجل الزنجبيل', pt: 'Homem de gengibre', fr: 'Bonhomme en pain d’épices', de: 'Lebkuchenmann', ja: 'ジンジャーブレッドマン' },
+  'ny-mini-gift': { en: 'Tiny present', kk: 'Кішкентай сыйлық', zh: '小礼物', es: 'Regalito', hi: 'छोटा उपहार', ar: 'هدية صغيرة', pt: 'Presentinho', fr: 'Petit cadeau', de: 'Kleines Geschenk', ja: '小さなプレゼント' },
+};
+for (const def of catalog) {
+  const n = NAMES[def.id];
+  if (n) def.names = { ru: def.name, ...n };
+}
+
 export const manifest: ModuleManifest = {
   id: M,
   name: 'Новый год',

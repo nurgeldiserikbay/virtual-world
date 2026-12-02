@@ -43,6 +43,8 @@ function groundHeight(x: number, z: number, flatRadius: number): number {
  */
 export class Environment {
   readonly sun: DirectionalLight;
+  private readonly hemi: HemisphericLight;
+  private readonly defaults: { hemi: number; hemiColor: Color3; sun: number; sunColor: Color3; sunDir: Vector3 };
   private readonly sceneryMeshes: AbstractMesh[] = [];
   private readonly snow: ParticleSystem;
   private realWorld = false;
@@ -70,6 +72,14 @@ export class Environment {
     this.sun.position = new Vector3(11, 20, -8);
     this.sun.intensity = 0.95;
     this.sun.diffuse = Color3.FromHexString('#fff0d8');
+    this.hemi = hemi;
+    this.defaults = {
+      hemi: hemi.intensity,
+      hemiColor: hemi.diffuse.clone(),
+      sun: this.sun.intensity,
+      sunColor: this.sun.diffuse.clone(),
+      sunDir: this.sun.direction.clone(),
+    };
     // No shadow map: soft blob shadows under items are cheaper on phones and
     // look the same in every mode (see ItemRenderer).
 
@@ -205,9 +215,47 @@ export class Environment {
     return merged;
   }
 
-  /** Real-world modes hide the scenery and the shadow map; the snow stays, lighter. */
+  /**
+   * Eases the lights towards the real surroundings (or back to the game's
+   * evening light when there is no reading). Called every frame.
+   */
+  matchLight(reading: { color: Color3; brightness: number; direction?: Vector3 } | null, dt: number): void {
+    const k = Math.min(1, dt * 2.5);
+    const d = this.defaults;
+    let hemi = d.hemi;
+    let sun = d.sun;
+    let hemiColor = d.hemiColor;
+    let sunColor = d.sunColor;
+    let dir = d.sunDir;
+    if (this.realWorld && reading) {
+      // Never fully dark: the items must stay visible at night.
+      const b = Math.max(0.15, Math.min(1, reading.brightness));
+      hemi = 0.35 + 0.6 * b;
+      sun = 0.25 + 0.85 * b;
+      hemiColor = Color3.White().scale(0.4).add(reading.color.scale(0.6));
+      sunColor = reading.color;
+      if (reading.direction && reading.direction.y < -0.1) dir = reading.direction;
+    } else if (this.realWorld) {
+      // Neutral daylight is a safer guess for a camera picture than our dusk.
+      hemi = 0.85;
+      sun = 0.8;
+      hemiColor = Color3.White();
+      sunColor = Color3.White();
+    }
+    this.hemi.intensity += (hemi - this.hemi.intensity) * k;
+    this.sun.intensity += (sun - this.sun.intensity) * k;
+    this.hemi.diffuse = Color3.Lerp(this.hemi.diffuse, hemiColor, k);
+    this.sun.diffuse = Color3.Lerp(this.sun.diffuse, sunColor, k);
+    this.sun.direction = Vector3.Lerp(this.sun.direction, dir, k).normalize();
+  }
+
+  /** Real-world modes hide the scenery; the snow stays, lighter. */
   setRealWorld(real: boolean): void {
     this.realWorld = real;
+    const ip = this.scene.imageProcessingConfiguration;
+    // Over a camera picture, punchy contrast looks fake.
+    ip.contrast = real ? 1.0 : 1.12;
+    ip.exposure = real ? 1.0 : 1.05;
     for (const m of this.sceneryMeshes) m.setEnabled(!real);
     this.scene.fogEnabled = !real;
     this.scene.imageProcessingConfiguration.vignetteEnabled = !real;

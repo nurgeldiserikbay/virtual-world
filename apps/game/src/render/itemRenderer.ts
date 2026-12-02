@@ -36,6 +36,7 @@ export class ItemRenderer {
   private readonly selectionRing: Mesh;
   private readonly blobShadows = new Set<AbstractMesh>();
   private blobsVisible = true;
+  private realWorld = false;
   /** Called for every new item instance (used to add shadow casters). */
   onInstance: ((mesh: AbstractMesh) => void) | null = null;
 
@@ -132,7 +133,7 @@ export class ItemRenderer {
       m.diffuseColor = Color3.Black();
       m.emissiveColor = Color3.FromHexString('#1d2347');
       m.specularColor = Color3.Black();
-      m.alpha = 0.22;
+      m.alpha = this.realWorld ? 0.42 : 0.22;
       m.disableLighting = true;
       mesh.material = m;
       mesh.isVisible = false;
@@ -214,6 +215,17 @@ export class ItemRenderer {
    * Soft round shadows under floor items. Used in AR and camera modes, where
    * there is no ground to receive real shadows.
    */
+  /** Over a camera picture, darker contact shadows make items stand on the real floor. */
+  setRealWorld(real: boolean): void {
+    this.realWorld = real;
+    for (const mesh of this.shadows.values()) {
+      const m = mesh.material as StandardMaterial | null;
+      if (!m) continue;
+      m.alpha = real ? 0.42 : 0.22;
+      m.emissiveColor = Color3.FromHexString(real ? '#0d0d14' : '#1d2347');
+    }
+  }
+
   setBlobShadows(visible: boolean): void {
     this.blobsVisible = visible;
     for (const s of this.blobShadows) s.setEnabled(visible);

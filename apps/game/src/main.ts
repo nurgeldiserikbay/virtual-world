@@ -6,6 +6,7 @@ import newyear from '@vw/module-newyear';
 import type { ModuleManifest } from '@vw/shared';
 import { Game } from './game';
 import { LocalRepo } from './data/localRepo';
+import { detectLang, setLang } from './i18n';
 import { API_BASE } from './data/remoteRepo';
 
 /**
@@ -30,7 +31,8 @@ async function loadManifest(): Promise<ModuleManifest> {
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
-  const manifest = await loadManifest();
+  // Texts first, so the very first frame is already in the player's language.
+  const [manifest] = await Promise.all([loadManifest(), setLang(detectLang())]);
   // Guests keep a draft in this tab; after login the game switches to the server.
   const guest = new LocalRepo([manifest]);
   const game = new Game(canvas, manifest, guest);

@@ -85,7 +85,17 @@ function outlineMaterial(scene: Scene): StandardMaterial {
  * Inflated inside-out copy of a mesh: only its far side is drawn, so it shows
  * as a dark line around the silhouette.
  */
+/** Outlines are thinner than classic cartoons: just enough to read the shape. */
+export const OUTLINE_SCALE = 0.65;
+
+/** Ink-black outlines in the 3D world, softer dark contours over the camera. */
+export function setOutlineStyle(scene: Scene, realWorld: boolean): void {
+  const m = outlineMaterial(scene);
+  m.emissiveColor = Color3.FromHexString(realWorld ? '#4a4150' : PALETTE.outline);
+}
+
 export function outlineHull(part: Mesh, thickness: number, scene: Scene): Mesh {
+  thickness *= OUTLINE_SCALE;
   const h = part.clone(`${part.name}-hull`)!;
   h.makeGeometryUnique();
   const pos = h.getVerticesData(VertexBuffer.PositionKind)!;

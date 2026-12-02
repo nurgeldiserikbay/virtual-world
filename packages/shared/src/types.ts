@@ -70,6 +70,8 @@ export interface ItemDef {
   module: string;
   category: string;
   name: string;
+  /** Translations of the name by language code (e.g. en, kk); `name` is the fallback. */
+  names?: Record<string, string>;
   price: number;
   currency: Currency;
   placement: PlacementKind;

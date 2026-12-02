@@ -164,3 +164,18 @@ describe('catalogue refresh without a timer', () => {
     expect(selects).toBe(2);
   });
 });
+
+describe('item name translations', () => {
+  it('adds missing languages to existing items and keeps admin edits', async () => {
+    const { CatalogStore } = await import('../src/catalog.js');
+    // An item stored before translations existed, with an admin's English name.
+    const old = { ...newyear.catalog.find((d) => d.id === 'ny-snowman')!, names: { en: 'Frosty' } };
+    await db.query(`UPDATE catalog_items SET data = $2::jsonb WHERE id = $1`, ['ny-snowman', JSON.stringify(old)]);
+    const store = new CatalogStore(db, [newyear]);
+    await store.init(0);
+    const def = store.defs('ny-snowman')!;
+    expect(def.names?.en).toBe('Frosty');
+    expect(def.names?.kk).toBe('Аққала');
+    expect(def.names?.ja).toBe('雪だるま');
+  });
+});

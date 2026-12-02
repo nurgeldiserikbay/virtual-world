@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#2a4a8a" />
-    <title>virtual-world — Нарядить ёлку</title>
+    <title>virtual-world</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
   </head>
   <body>
@@ -20,18 +20,18 @@
           <button id="btn-login" class="profile">
             <span class="avatar" id="avatar">👤</span>
             <span class="profile-text">
-              <span id="profile-name" class="profile-name">Гость</span>
-              <span id="profile-sub" class="profile-sub">Войти ›</span>
+              <span id="profile-name" class="profile-name"></span>
+              <span id="profile-sub" class="profile-sub"></span>
             </span>
           </button>
           <span class="spacer"></span>
           <span id="menu-coins" class="coin-pill"><span class="coin">🪙</span><b>0</b></span>
         </header>
 
-        <div class="logo" aria-label="Нарядить ёлку">
+        <div class="logo" data-i18n-aria="logo.aria">
           <span class="logo-small">virtual-world</span>
-          <span class="logo-line logo-1">Нарядить</span>
-          <span class="logo-line logo-2">ёлку!</span>
+          <span class="logo-line logo-1" data-i18n="logo.1"></span>
+          <span class="logo-line logo-2" data-i18n="logo.2"></span>
         </div>
 
         <p id="space-info" class="bubble" hidden></p>
@@ -39,21 +39,24 @@
         <div class="menu-bottom">
           <button id="btn-play" class="btn-play">
             <span class="play-icon">▶</span>
-            <span id="play-label">Играть</span>
+            <span id="play-label"></span>
           </button>
-          <p id="account-status" class="ribbon">Ты играешь как гость — войди, чтобы ёлка сохранилась навсегда</p>
+          <p id="account-status" class="ribbon" data-i18n="menu.guestNote"></p>
           <div class="menu-buttons">
             <button id="btn-board" class="round-btn gold">
-              <span class="ico">🏆</span><span class="cap">Рейтинг</span>
+              <span class="ico">🏆</span><span class="cap" data-i18n="menu.rating"></span>
             </button>
             <button id="btn-my-space" class="round-btn green" hidden>
-              <span class="ico">🎄</span><span class="cap">Моя ёлка</span>
+              <span class="ico">🎄</span><span class="cap" data-i18n="menu.myTree"></span>
             </button>
             <button id="btn-sound" class="round-btn blue">
-              <span class="ico" id="sound-ico">🔊</span><span class="cap">Звук</span>
+              <span class="ico" id="sound-ico">🔊</span><span class="cap" data-i18n="menu.sound"></span>
+            </button>
+            <button id="btn-lang" class="round-btn purple">
+              <span class="ico">🌐</span><span class="cap" data-i18n="menu.language"></span>
             </button>
             <button id="btn-reset" class="round-btn red" hidden>
-              <span class="ico">↺</span><span class="cap">Заново</span>
+              <span class="ico">↺</span><span class="cap" data-i18n="menu.restart"></span>
             </button>
           </div>
         </div>
@@ -63,15 +66,26 @@
       <section id="profile-panel" class="modal" hidden data-ui-block>
         <div class="sheet">
           <div class="sheet-head">
-            <span class="sheet-title">Профиль</span>
-            <button id="btn-profile-close" class="close-btn" aria-label="Закрыть">✕</button>
+            <span class="sheet-title" data-i18n="profile.title"></span>
+            <button id="btn-profile-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
           <div class="profile-big">
             <span class="avatar big" id="avatar-big">🎅</span>
             <b id="profile-big-name"></b>
-            <span class="muted small">Ёлка и монеты сохраняются в аккаунте</span>
+            <span class="muted small" data-i18n="profile.note"></span>
           </div>
-          <button id="btn-logout" class="btn btn-red">Выйти из аккаунта</button>
+          <button id="btn-logout" class="btn btn-red" data-i18n="profile.logout"></button>
+        </div>
+      </section>
+
+      <!-- ============ Language ============ -->
+      <section id="lang-panel" class="modal" hidden data-ui-block>
+        <div class="sheet">
+          <div class="sheet-head">
+            <span class="sheet-title" data-i18n="lang.title"></span>
+            <button id="btn-lang-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+          </div>
+          <div id="lang-list" class="lang-list"></div>
         </div>
       </section>
 
@@ -79,26 +93,26 @@
       <section id="auth-panel" class="modal" hidden data-ui-block>
         <form id="auth-form" class="sheet">
           <div class="sheet-head">
-            <span class="sheet-title" id="auth-title">Вход</span>
-            <button type="button" id="btn-auth-close" class="close-btn" aria-label="Закрыть">✕</button>
+            <span class="sheet-title" id="auth-title"></span>
+            <button type="button" id="btn-auth-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
           <p id="auth-note" class="bubble small" hidden></p>
           <div class="seg">
-            <button type="button" data-auth="login" class="seg-btn active">Вход</button>
-            <button type="button" data-auth="register" class="seg-btn">Новый игрок</button>
+            <button type="button" data-auth="login" class="seg-btn active" data-i18n="auth.tabLogin"></button>
+            <button type="button" data-auth="register" class="seg-btn" data-i18n="auth.tabRegister"></button>
           </div>
-          <label class="field" id="field-name" hidden>Как тебя зовут?<input id="auth-name" autocomplete="nickname" maxlength="40" placeholder="Например, Снежок" /></label>
-          <label class="field">Email<input id="auth-email" type="email" autocomplete="email" required placeholder="you@mail.kz" /></label>
-          <label class="field">Пароль<input id="auth-password" type="password" autocomplete="current-password" minlength="6" required placeholder="от 6 символов" /></label>
+          <label class="field" id="field-name" hidden><span data-i18n="auth.name"></span><input id="auth-name" autocomplete="nickname" maxlength="40" data-i18n-ph="auth.namePh" /></label>
+          <label class="field"><span data-i18n="auth.email"></span><input id="auth-email" type="email" autocomplete="email" required placeholder="you@mail.kz" /></label>
+          <label class="field"><span data-i18n="auth.password"></span><input id="auth-password" type="password" autocomplete="current-password" minlength="6" required data-i18n-ph="auth.passwordPh" /></label>
           <p id="auth-error" class="error small" hidden></p>
-          <button id="btn-auth-submit" class="btn btn-green" type="submit">Войти</button>
-          <p class="muted small center">🎁 Всё, что ты уже украсил, перейдёт в аккаунт</p>
+          <button id="btn-auth-submit" class="btn btn-green" type="submit"></button>
+          <p class="muted small center" data-i18n="auth.carry"></p>
         </form>
       </section>
 
       <!-- ============ In-game HUD ============ -->
       <header id="topbar" class="hud-top" hidden data-ui-block>
-        <button id="btn-exit" class="icon-btn" aria-label="В меню">🏠</button>
+        <button id="btn-exit" class="icon-btn" data-i18n-aria="common.menu">🏠</button>
         <span id="mode-label" class="title-pill"></span>
         <span class="spacer"></span>
         <span id="presence" class="title-pill small" hidden></span>
@@ -107,11 +121,11 @@
       <div id="coin-fx" class="coin-fx" aria-hidden="true"></div>
 
       <nav id="side" class="hud-side" hidden data-ui-block>
-        <button id="btn-view" class="side-btn" hidden><span class="ico" id="view-ico">📷</span><span class="cap" id="view-cap">Камера</span></button>
-        <button id="btn-anchor" class="side-btn" hidden><span class="ico">📍</span><span class="cap">Место</span></button>
-        <button id="btn-photo" class="side-btn" hidden><span class="ico">📸</span><span class="cap">Фото</span></button>
-        <button id="btn-share" class="side-btn" hidden><span class="ico">💌</span><span class="cap">Друзья</span></button>
-        <button id="btn-rate" class="side-btn" hidden><span class="ico">⭐</span><span class="cap">Оценить</span></button>
+        <button id="btn-view" class="side-btn" hidden><span class="ico" id="view-ico">📷</span><span class="cap" id="view-cap"></span></button>
+        <button id="btn-anchor" class="side-btn" hidden><span class="ico">📍</span><span class="cap" data-i18n="side.place"></span></button>
+        <button id="btn-photo" class="side-btn" hidden><span class="ico">📸</span><span class="cap" data-i18n="side.photo"></span></button>
+        <button id="btn-share" class="side-btn" hidden><span class="ico">💌</span><span class="cap" data-i18n="side.friends"></span></button>
+        <button id="btn-rate" class="side-btn" hidden><span class="ico">⭐</span><span class="cap" data-i18n="side.rate"></span></button>
       </nav>
 
       <div id="crosshair" class="crosshair" hidden><span></span></div>
@@ -122,16 +136,16 @@
       <section id="anchor-panel" class="modal top" hidden data-ui-block>
         <div class="sheet">
           <div class="sheet-head">
-            <span class="sheet-title">📍 Где стоит ёлка?</span>
-            <button id="btn-anchor-close" class="close-btn" aria-label="Закрыть">✕</button>
+            <span class="sheet-title" data-i18n="anchor.title"></span>
+            <button id="btn-anchor-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
           <p id="anchor-status" class="bubble small"></p>
           <div class="chips" id="anchor-chips"></div>
           <div class="progress" id="anchor-progress" hidden><div></div></div>
-          <button id="btn-anchor-set" class="btn btn-green">📍 Ёлка будет здесь!</button>
-          <button id="btn-anchor-align" class="btn btn-blue">🧭 Я на месте — подогнать</button>
+          <button id="btn-anchor-set" class="btn btn-green"></button>
+          <button id="btn-anchor-align" class="btn btn-blue" data-i18n="anchor.align"></button>
           <details class="fine">
-            <summary>Ёлка стоит не там? Подвинуть</summary>
+            <summary data-i18n="anchor.fine"></summary>
             <div class="align-grid">
               <button data-align="yaw-" class="key">⟲</button>
               <button data-align="fwd" class="key">▲</button>
@@ -148,20 +162,20 @@
       <section id="share-panel" class="modal top" hidden data-ui-block>
         <div class="sheet">
           <div class="sheet-head">
-            <span class="sheet-title">💌 Позвать друзей</span>
-            <button id="btn-share-close" class="close-btn" aria-label="Закрыть">✕</button>
+            <span class="sheet-title" data-i18n="share.title"></span>
+            <button id="btn-share-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
-          <p class="label">Кто видит твою ёлку</p>
+          <p class="label" data-i18n="share.who"></p>
           <div class="seg" id="visibility">
-            <button data-visibility="private" class="seg-btn">🔒 Свои</button>
-            <button data-visibility="link" class="seg-btn">🔗 По ссылке</button>
-            <button data-visibility="public" class="seg-btn">🌍 Все</button>
+            <button data-visibility="private" class="seg-btn" data-i18n="share.private"></button>
+            <button data-visibility="link" class="seg-btn" data-i18n="share.link"></button>
+            <button data-visibility="public" class="seg-btn" data-i18n="share.public"></button>
           </div>
-          <p class="label">Пригласить друга</p>
+          <p class="label" data-i18n="share.invite"></p>
           <div class="invite-grid">
-            <button data-invite="editor" class="invite"><span class="ico">🎨</span><b>Украшать вместе</b><span>меняет всё</span></button>
-            <button data-invite="contributor" class="invite"><span class="ico">🎁</span><b>Дарить игрушки</b><span>добавляет свои</span></button>
-            <button data-invite="viewer" class="invite"><span class="ico">👀</span><b>Смотреть</b><span>только любоваться</span></button>
+            <button data-invite="editor" class="invite"><span class="ico">🎨</span><b data-i18n="share.editor"></b><span data-i18n="share.editorSub"></span></button>
+            <button data-invite="contributor" class="invite"><span class="ico">🎁</span><b data-i18n="share.contributor"></b><span data-i18n="share.contributorSub"></span></button>
+            <button data-invite="viewer" class="invite"><span class="ico">👀</span><b data-i18n="share.viewer"></b><span data-i18n="share.viewerSub"></span></button>
           </div>
           <p class="muted small" id="share-roles" hidden></p>
           <input id="share-link" class="share-link" readonly hidden />
@@ -172,12 +186,12 @@
       <section id="photo-panel" class="modal top" hidden data-ui-block>
         <div class="sheet">
           <div class="sheet-head">
-            <span class="sheet-title">📸 Похвастаться</span>
-            <button id="btn-photo-close" class="close-btn" aria-label="Закрыть">✕</button>
+            <span class="sheet-title" data-i18n="photo.title"></span>
+            <button id="btn-photo-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
           <div class="invite-grid two">
-            <button data-photo="save" class="invite"><span class="ico">📷</span><b>Фото</b><span>сохранить или отправить</span></button>
-            <button data-photo="snapshot" class="invite"><span class="ico">🧊</span><b>3D-ёлка</b><span>друг покрутит по ссылке</span></button>
+            <button data-photo="save" class="invite"><span class="ico">📷</span><b data-i18n="photo.save"></b><span data-i18n="photo.saveSub"></span></button>
+            <button data-photo="snapshot" class="invite"><span class="ico">🧊</span><b data-i18n="photo.snapshot"></b><span data-i18n="photo.snapshotSub"></span></button>
           </div>
           <input id="snapshot-link" class="share-link" readonly hidden />
         </div>
@@ -187,8 +201,8 @@
       <section id="rate-panel" class="modal top" hidden data-ui-block>
         <div class="sheet">
           <div class="sheet-head">
-            <span class="sheet-title">Как тебе эта ёлка?</span>
-            <button id="btn-rate-close" class="close-btn" aria-label="Закрыть">✕</button>
+            <span class="sheet-title" data-i18n="rate.title"></span>
+            <button id="btn-rate-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
           <p id="rate-summary" class="muted small center"></p>
           <div class="stars" id="stars">
@@ -202,15 +216,15 @@
       <section id="board-panel" class="modal" hidden data-ui-block>
         <div class="sheet board-card">
           <div class="sheet-head">
-            <span class="sheet-title" id="board-title">🏆 Рейтинг</span>
-            <button id="btn-board-close" class="close-btn" aria-label="Закрыть">✕</button>
+            <span class="sheet-title" id="board-title"></span>
+            <button id="btn-board-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
           <div class="seg scroll">
-            <button data-board="global" class="seg-btn active">Лучшие</button>
-            <button data-board="nearby" class="seg-btn">Рядом</button>
-            <button data-board="friends" class="seg-btn">Друзья</button>
-            <button data-board="new" class="seg-btn">Новые</button>
-            <button data-board="hall" class="seg-btn">👑 Слава</button>
+            <button data-board="global" class="seg-btn active" data-i18n="board.top"></button>
+            <button data-board="nearby" class="seg-btn" data-i18n="board.nearby"></button>
+            <button data-board="friends" class="seg-btn" data-i18n="board.friends"></button>
+            <button data-board="new" class="seg-btn" data-i18n="board.new"></button>
+            <button data-board="hall" class="seg-btn" data-i18n="board.fame"></button>
           </div>
           <div id="board-list" class="board-list"></div>
         </div>
@@ -222,8 +236,8 @@
         <div id="actions" class="actions"></div>
         <div class="drawer-box">
           <div class="drawer-tabs">
-            <button data-tab="shop" class="drawer-tab active">🛍️ Магазин</button>
-            <button data-tab="storage" class="drawer-tab">📦 Склад <span id="storage-count" class="badge"></span></button>
+            <button data-tab="shop" class="drawer-tab active" data-i18n="shop.tab"></button>
+            <button data-tab="storage" class="drawer-tab"><span data-i18n="shop.storage"></span> <span id="storage-count" class="badge"></span></button>
           </div>
           <div id="catalog" class="catalog"></div>
         </div>

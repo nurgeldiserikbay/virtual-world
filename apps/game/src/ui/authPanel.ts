@@ -1,14 +1,10 @@
+import { t, type Key } from '../i18n';
 import { RepoError } from '@vw/shared';
 import { auth } from '../data/remoteRepo';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const ERRORS: Record<string, string> = {
-  email_taken: 'Этот email уже зарегистрирован',
-  invalid_credentials: 'Неверный email или пароль',
-  bad_request: 'Проверьте поля: пароль — от 6 символов',
-  network: 'Нет связи с сервером',
-};
+const ERRORS = ['email_taken', 'invalid_credentials', 'bad_request', 'network'];
 
 /**
  * Login / registration dialog. Resolves with the session token, or null when
@@ -22,8 +18,8 @@ export function openAuth(note?: string): Promise<string | null> {
 
   const setMode = (m: 'login' | 'register'): void => {
     mode = m;
-    $('auth-title').textContent = m === 'login' ? 'С возвращением! 👋' : 'Новый игрок 🎅';
-    $('btn-auth-submit').textContent = m === 'login' ? 'Войти' : 'Начать играть';
+    $('auth-title').textContent = m === 'login' ? t('auth.welcome') : t('auth.newPlayer');
+    $('btn-auth-submit').textContent = m === 'login' ? t('auth.submitLogin') : t('auth.submitRegister');
     $('field-name').hidden = m === 'login';
     $<HTMLInputElement>('auth-password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
     document.querySelectorAll<HTMLButtonElement>('[data-auth]').forEach((b) => b.classList.toggle('active', b.dataset.auth === m));
@@ -50,7 +46,7 @@ export function openAuth(note?: string): Promise<string | null> {
       err.hidden = true;
       const email = $<HTMLInputElement>('auth-email').value;
       const password = $<HTMLInputElement>('auth-password').value;
-      const name = $<HTMLInputElement>('auth-name').value.trim() || email.split('@')[0] || 'Игрок';
+      const name = $<HTMLInputElement>('auth-name').value.trim() || email.split('@')[0] || t('auth.defaultName');
       const submit = $<HTMLButtonElement>('btn-auth-submit');
       submit.disabled = true;
       try {
@@ -58,7 +54,7 @@ export function openAuth(note?: string): Promise<string | null> {
         finish(token);
       } catch (e2) {
         const code = e2 instanceof RepoError ? (e2.code === 'network' ? 'network' : e2.message) : '';
-        err.textContent = ERRORS[code] ?? 'Не получилось. Попробуйте ещё раз';
+        err.textContent = ERRORS.includes(code) ? t(`auth.err.${code}` as Key) : t('auth.err.generic');
         err.hidden = false;
       } finally {
         submit.disabled = false;
