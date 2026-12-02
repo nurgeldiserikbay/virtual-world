@@ -32,6 +32,10 @@ export class ItemRenderer {
   private readonly ghostValid: StandardMaterial;
   private readonly ghostInvalid: StandardMaterial;
   private readonly selectionRing: Mesh;
+  private readonly blobShadows = new Set<AbstractMesh>();
+  private blobsVisible = true;
+  /** Called for every new item instance (used to add shadow casters). */
+  onInstance: ((mesh: AbstractMesh) => void) | null = null;
 
   constructor(
     private readonly scene: Scene,
@@ -91,8 +95,9 @@ export class ItemRenderer {
       mesh.bakeCurrentTransformIntoVertices();
       const m = new StandardMaterial(`shadow-mat-${def.id}`, this.scene);
       m.diffuseColor = Color3.Black();
+      m.emissiveColor = Color3.FromHexString('#1d2347');
       m.specularColor = Color3.Black();
-      m.alpha = 0.28;
+      m.alpha = 0.22;
       m.disableLighting = true;
       mesh.material = m;
       mesh.isVisible = false;
@@ -133,11 +138,15 @@ export class ItemRenderer {
         inst.parent = node;
         inst.isPickable = true;
         inst.metadata = { placementId: p.id } satisfies PickInfo;
+        this.onInstance?.(inst);
         if (def.placement === 'floor') {
           const sh = this.shadow(def).createInstance(`shadow-${p.id}`);
           sh.parent = node;
           sh.position.y = 0.003;
           sh.isPickable = false;
+          sh.setEnabled(this.blobsVisible);
+          this.blobShadows.add(sh);
+          sh.onDisposeObservable.add(() => this.blobShadows.delete(sh));
         }
         this.nodes.set(p.id, node);
       }
@@ -157,6 +166,15 @@ export class ItemRenderer {
       if (slot) return new Vector3(slot.x, slot.y, slot.z);
     }
     return new Vector3(p.pos.x, p.pos.y, p.pos.z);
+  }
+
+  /**
+   * Soft round shadows under floor items. Used in AR and camera modes, where
+   * there is no ground to receive real shadows.
+   */
+  setBlobShadows(visible: boolean): void {
+    this.blobsVisible = visible;
+    for (const s of this.blobShadows) s.setEnabled(visible);
   }
 
   nodeOf(id: string): TransformNode | undefined {

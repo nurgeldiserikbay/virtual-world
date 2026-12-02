@@ -2,14 +2,8 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
-import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import {
   canPlace,
   catalogLookup,
@@ -29,6 +23,9 @@ import type { LocalRepo } from './data/localRepo';
 import { auth, RemoteRepo } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
 import { ItemRenderer } from './render/itemRenderer';
+import { Environment } from './render/environment';
+import { makeMaterialFactory } from './render/recipes';
+import { renderThumbnails } from './render/thumbnails';
 import { PlacementController } from './interaction/placementController';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
 import { Compass, Gps, requestOrientationPermission } from './geo/sensors';
@@ -58,7 +55,8 @@ export class Game {
   private readonly renderer: ItemRenderer;
   private readonly controller: PlacementController;
   private readonly defs: DefLookup;
-  private readonly environment: Mesh[] = [];
+  private readonly environment: Environment;
+  private thumbs = new Map<string, string>();
   private readonly compass = new Compass();
   private readonly gps = new Gps();
   private mode: ViewMode | null = null;
@@ -88,18 +86,11 @@ export class Game {
     this.repo = guest;
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, alpha: true, xrCompatible: true }, true);
     this.scene = new Scene(this.engine);
-    this.scene.clearColor = new Color4(0.05, 0.11, 0.17, 1);
-    this.scene.ambientColor = new Color3(0.3, 0.3, 0.35);
-
-    const hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), this.scene);
-    hemi.intensity = 0.85;
-    hemi.groundColor = new Color3(0.35, 0.38, 0.45);
-    const sun = new DirectionalLight('sun', new Vector3(-0.4, -1, 0.3), this.scene);
-    sun.intensity = 0.6;
     const glow = new GlowLayer('glow', this.scene, { blurKernelSize: 32 });
-    glow.intensity = 0.55;
+    glow.intensity = 0.6;
 
     this.root = new TransformNode('space-root', this.scene);
+    this.environment = new Environment(this.scene, this.root, makeMaterialFactory(this.scene), manifest.limits.radiusM);
     this.defs = catalogLookup([manifest]);
     this.renderer = new ItemRenderer(this.scene, this.root, this.defs);
     this.controller = new PlacementController({
@@ -112,7 +103,6 @@ export class Game {
       mode: () => this.mode,
     });
     this.controller.onChange = () => this.renderUi();
-    this.buildEnvironment();
 
     this.scene.onBeforeRenderObservable.add(() => {
       // In AR the floor height becomes known only after the first hit-tests.
@@ -158,6 +148,13 @@ export class Game {
       this.handleLoadError(e);
     }
     if (await isArSupported()) $('btn-mode-ar').hidden = false;
+    // Shop pictures are rendered with the game's own models.
+    void renderThumbnails(this.engine, this.manifest.catalog)
+      .then((t) => {
+        this.thumbs = t;
+        this.renderUi();
+      })
+      .catch((e) => console.warn(e));
   }
 
   // ---------- data ----------
@@ -320,8 +317,7 @@ export class Game {
     }
     this.mode.onTap = () => void this.handleTap();
     const real = this.mode.needsAnchor;
-    this.scene.clearColor = real ? new Color4(0, 0, 0, 0) : new Color4(0.05, 0.11, 0.17, 1);
-    for (const m of this.environment) m.setEnabled(!real);
+    this.environment.setRealWorld(real);
     this.root.position.setAll(0);
     this.root.rotation.setAll(0);
     this.aligned = false;
@@ -347,7 +343,7 @@ export class Game {
     this.gps.dispose();
     $('anchor-panel').hidden = true;
     $('start').hidden = false;
-    this.scene.clearColor = new Color4(0.05, 0.11, 0.17, 1);
+    this.environment.setRealWorld(false);
     this.renderUi();
   }
 
@@ -807,8 +803,16 @@ export class Game {
       b.disabled = disabled;
       const icon = document.createElement('div');
       icon.className = 'icon';
-      icon.textContent = iconOf(def);
-      if (def.visual.kind === 'procedural' && def.visual.recipe === 'ball') icon.style.color = def.visual.color ?? '';
+      const thumb = this.thumbs.get(def.id);
+      if (thumb) {
+        const img = document.createElement('img');
+        img.src = thumb;
+        img.alt = '';
+        icon.append(img);
+      } else {
+        icon.textContent = iconOf(def);
+        if (def.visual.kind === 'procedural' && def.visual.recipe === 'ball') icon.style.color = def.visual.color ?? '';
+      }
       const name = document.createElement('div');
       name.className = 'name';
       name.textContent = def.name;
@@ -855,36 +859,5 @@ export class Game {
     el.hidden = false;
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (el.hidden = true), 2600);
-  }
-
-  // ---------- 3D environment (only in the plain 3D view) ----------
-
-  private buildEnvironment(): void {
-    const r = this.manifest.limits.radiusM;
-    const ground = CreateDisc('ground', { radius: r + 4, tessellation: 64 }, this.scene);
-    ground.rotation.x = Math.PI / 2;
-    const gm = new StandardMaterial('ground-mat', this.scene);
-    gm.diffuseColor = Color3.FromHexString('#c9d6e4');
-    gm.specularColor = Color3.Black();
-    ground.material = gm;
-    ground.isPickable = false;
-    ground.parent = this.root;
-    ground.position.y = -0.002;
-
-    const ring = CreateTorus('boundary', { diameter: r * 2, thickness: 0.06, tessellation: 96 }, this.scene);
-    const rm = new StandardMaterial('boundary-mat', this.scene);
-    rm.diffuseColor = Color3.FromHexString('#8fb3d9');
-    rm.alpha = 0.6;
-    ring.material = rm;
-    ring.isPickable = false;
-    ring.parent = this.root;
-
-    const centre = CreateTorus('centre', { diameter: 0.6, thickness: 0.02, tessellation: 40 }, this.scene);
-    const cm = new StandardMaterial('centre-mat', this.scene);
-    cm.diffuseColor = Color3.FromHexString('#e8b04a');
-    centre.material = cm;
-    centre.isPickable = false;
-    centre.parent = this.root;
-    this.environment.push(ground, ring, centre);
   }
 }

@@ -16,7 +16,7 @@ export class View3D implements ViewMode {
   private readonly obs;
 
   constructor(private readonly scene: Scene, canvas: HTMLCanvasElement) {
-    const cam = new ArcRotateCamera('cam3d', -Math.PI / 2.4, 1.1, 7, new Vector3(0, 0.9, 0), scene);
+    const cam = new ArcRotateCamera('cam3d', -Math.PI / 2.3, 1.22, 8.5, new Vector3(0, 1.1, 0), scene);
     cam.lowerRadiusLimit = 1.5;
     cam.upperRadiusLimit = 30;
     cam.upperBetaLimit = Math.PI / 2.05;

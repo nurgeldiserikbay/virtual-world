@@ -1,139 +1,369 @@
 /**
- * Procedural meshes for prototyping without 3D assets. Each recipe builds the
- * item standing on its origin (bottom centre), facing +z. Real models (GLB)
- * will replace these through ItemDef.visual without touching game code.
+ * Cartoon-style procedural models. Every item stands on its origin (bottom
+ * centre) and faces +z. Bigger parts get an "inverted hull" outline — a
+ * slightly inflated, inside-out copy drawn in a dark colour — which gives the
+ * hand-drawn look and works with instancing, AR and any device.
+ *
+ * Real models (GLB) can replace a recipe through ItemDef.visual later.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
+import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
+import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
+import { ExtrudePolygon } from '@babylonjs/core/Meshes/Builders/polygonBuilder';
 import type { Scene } from '@babylonjs/core/scene';
+import earcut from 'earcut';
 import type { ItemDef } from '@vw/shared';
 import { TREE } from '@vw/module-newyear';
+import { ToonPlugin } from './toon';
 
-type MatFactory = (hex: string, opts?: { emissive?: boolean; alpha?: number }) => StandardMaterial;
+export const PALETTE = {
+  outline: '#2b2238',
+  pine: '#2f9e5b',
+  pineLight: '#41b56c',
+  snow: '#f4f8ff',
+  wood: '#a8683a',
+  woodDark: '#7a4b2a',
+  red: '#e0463e',
+  gold: '#f2c14e',
+  coal: '#2d2a32',
+  carrot: '#f2892b',
+  blush: '#ff9fb0',
+  ginger: '#c97a3d',
+  icing: '#fff6ee',
+  glowWarm: '#ffd27a',
+} as const;
+
+export interface MatOptions {
+  emissive?: boolean;
+  glossy?: boolean;
+  alpha?: number;
+}
+
+export type MatFactory = (hex: string, opts?: MatOptions) => StandardMaterial;
 
 export function makeMaterialFactory(scene: Scene): MatFactory {
   const cache = new Map<string, StandardMaterial>();
   return (hex, opts = {}) => {
-    const key = `${hex}|${opts.emissive ? 1 : 0}|${opts.alpha ?? 1}`;
+    const key = `${hex}|${opts.emissive ? 1 : 0}|${opts.glossy ? 1 : 0}|${opts.alpha ?? 1}`;
     let m = cache.get(key);
     if (!m) {
       m = new StandardMaterial(`mat-${key}`, scene);
       const c = Color3.FromHexString(hex);
       m.diffuseColor = c;
-      m.specularColor = new Color3(0.15, 0.15, 0.15);
-      if (opts.emissive) m.emissiveColor = c;
+      m.specularColor = opts.glossy ? new Color3(0.55, 0.55, 0.55) : new Color3(0.06, 0.06, 0.06);
+      m.specularPower = opts.glossy ? 48 : 16;
+      if (opts.emissive) m.emissiveColor = c.scale(0.85);
       if (opts.alpha !== undefined) m.alpha = opts.alpha;
+      if (!opts.emissive) new ToonPlugin(m);
       cache.set(key, m);
     }
     return m;
   };
 }
 
-function part(mesh: Mesh, mat: StandardMaterial, pos?: Vector3, rot?: Vector3): Mesh {
-  mesh.material = mat;
-  if (pos) mesh.position.copyFrom(pos);
-  if (rot) mesh.rotation.copyFrom(rot);
-  return mesh;
+function outlineMaterial(scene: Scene): StandardMaterial {
+  const existing = scene.getMaterialByName('outline-mat') as StandardMaterial | null;
+  if (existing) return existing;
+  const m = new StandardMaterial('outline-mat', scene);
+  m.disableLighting = true;
+  m.emissiveColor = Color3.FromHexString(PALETTE.outline);
+  m.diffuseColor = Color3.Black();
+  m.specularColor = Color3.Black();
+  m.backFaceCulling = true;
+  return m;
+}
+
+interface PartOpts {
+  pos?: [number, number, number];
+  rot?: [number, number, number];
+  scale?: [number, number, number];
+  /** Draw an outline around this part (default true). Off for tiny details. */
+  outline?: boolean;
+}
+
+/** Collects parts and their outlines, then merges them into one mesh. */
+class Model {
+  private readonly parts: Mesh[] = [];
+  private readonly outlined: Mesh[] = [];
+
+  constructor(
+    readonly scene: Scene,
+    readonly mat: MatFactory,
+    private readonly thickness: number,
+  ) {}
+
+  add(mesh: Mesh, material: StandardMaterial, o: PartOpts = {}): Mesh {
+    mesh.material = material;
+    if (o.pos) mesh.position.set(...o.pos);
+    if (o.rot) mesh.rotation.set(...o.rot);
+    if (o.scale) mesh.scaling.set(...o.scale);
+    this.parts.push(mesh);
+    if (o.outline !== false) this.outlined.push(mesh);
+    return mesh;
+  }
+
+  /** Inflated inside-out copy of a part: only its far side is drawn, around the silhouette. */
+  private hull(part: Mesh): Mesh {
+    const h = part.clone(`${part.name}-hull`)!;
+    h.makeGeometryUnique();
+    const pos = h.getVerticesData(VertexBuffer.PositionKind)!;
+    const nor = h.getVerticesData(VertexBuffer.NormalKind)!;
+    const s = part.scaling;
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i]! += (nor[i]! * this.thickness) / s.x;
+      pos[i + 1]! += (nor[i + 1]! * this.thickness) / s.y;
+      pos[i + 2]! += (nor[i + 2]! * this.thickness) / s.z;
+    }
+    h.setVerticesData(VertexBuffer.PositionKind, pos);
+    h.flipFaces(false);
+    h.material = outlineMaterial(this.scene);
+    return h;
+  }
+
+  build(name: string): Mesh {
+    const all = [...this.parts, ...this.outlined.map((p) => this.hull(p))];
+    const merged = Mesh.MergeMeshes(all, true, true, undefined, false, true);
+    if (!merged) throw new Error(`Failed to build ${name}`);
+    merged.name = name;
+    return merged;
+  }
+}
+
+function star(scene: Scene, name: string, outer: number, inner: number, depth: number): Mesh {
+  const shape: Vector3[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const r = i % 2 === 0 ? outer : inner;
+    shape.push(new Vector3(Math.sin(a) * r, 0, Math.cos(a) * r));
+  }
+  const m = ExtrudePolygon(name, { shape, depth }, scene, earcut);
+  // Built in the XZ plane, extruded down: stand it up, facing +z, centred.
+  m.bakeTransformIntoVertices(Matrix.Translation(0, depth / 2, 0).multiply(Matrix.RotationX(-Math.PI / 2)));
+  return m;
 }
 
 /** Builds one merged multi-material mesh for an item definition. */
 export function buildRecipe(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
-  if (def.visual.kind !== 'procedural') {
-    // GLB loading is added together with the first real assets.
-    return fallbackBox(def, scene, mat);
-  }
+  const name = `base-${def.id}`;
+  if (def.visual.kind !== 'procedural') return fallbackBox(def, scene, mat);
   const color = def.visual.color ?? '#cccccc';
   const p = def.visual.params ?? {};
-  const glow = def.components?.light !== undefined;
-  const parts: Mesh[] = [];
-  const name = `base-${def.id}`;
+  const P = PALETTE;
 
   switch (def.visual.recipe) {
     case 'tree': {
-      const trunkH = TREE.trunkHeight + 0.1;
-      parts.push(part(CreateCylinder(`${name}-trunk`, { height: trunkH, diameter: 0.16, tessellation: 10 }, scene), mat('#5b3a1e'), new Vector3(0, trunkH / 2, 0)));
+      const m = new Model(scene, mat, 0.022);
+      // Red pot with a golden rim and a short trunk.
+      m.add(CreateCylinder(`${name}-pot`, { height: 0.3, diameterTop: 0.6, diameterBottom: 0.46, tessellation: 24 }, scene), mat(P.red, { glossy: true }), { pos: [0, 0.15, 0] });
+      m.add(CreateTorus(`${name}-rim`, { diameter: 0.6, thickness: 0.06, tessellation: 28 }, scene), mat(P.gold, { glossy: true }), { pos: [0, 0.3, 0] });
+      m.add(CreateCylinder(`${name}-trunk`, { height: 0.2, diameter: 0.16, tessellation: 12 }, scene), mat(P.woodDark), { pos: [0, 0.38, 0], outline: false });
+      // Four fluffy tiers, each with a snow cap.
       const tiers = 4;
-      const crownH = TREE.height - TREE.trunkHeight;
       for (let i = 0; i < tiers; i++) {
-        const t0 = i / tiers;
-        const bottomY = TREE.trunkHeight + t0 * crownH * 0.82;
-        const topY = TREE.height - (i < tiers - 1 ? crownH * (0.45 - i * 0.12) : 0);
-        const h = topY - bottomY;
-        const radius = TREE.baseRadius * (1 - t0 * 0.78);
-        parts.push(part(CreateCylinder(`${name}-tier${i}`, { height: h, diameterTop: 0, diameterBottom: radius * 2, tessellation: 18 }, scene), mat(i % 2 ? '#22773f' : color), new Vector3(0, bottomY + h / 2, 0)));
+        const bottom = TREE.trunkHeight + i * 0.38;
+        const h = i === tiers - 1 ? TREE.height - bottom : 0.74 - i * 0.05;
+        const r = TREE.baseRadius * (1 - i * 0.2);
+        m.add(CreateCylinder(`${name}-tier${i}`, { height: h, diameterTop: 0, diameterBottom: r * 2, tessellation: 20 }, scene), mat(i % 2 ? P.pineLight : color), { pos: [0, bottom + h / 2, 0] });
+        const capH = h * 0.38;
+        const capR = r * (capH / h) * 1.12;
+        m.add(CreateCylinder(`${name}-snow${i}`, { height: capH, diameterTop: 0, diameterBottom: capR * 2, tessellation: 20 }, scene), mat(P.snow), { pos: [0, bottom + h - capH / 2 + 0.01, 0], outline: false });
       }
-      break;
+      return m.build(name);
     }
+
     case 'ball': {
       const r = p.radius ?? 0.055;
-      parts.push(part(CreateSphere(`${name}-ball`, { diameter: r * 2, segments: 12 }, scene), mat(color, { emissive: glow })));
-      parts.push(part(CreateCylinder(`${name}-cap`, { height: r * 0.35, diameter: r * 0.5, tessellation: 8 }, scene), mat('#c9a227'), new Vector3(0, r, 0)));
-      break;
+      const glow = def.components?.light !== undefined;
+      const m = new Model(scene, mat, 0.006);
+      m.add(CreateSphere(`${name}-ball`, { diameter: r * 2, segments: 16 }, scene), mat(color, { glossy: true, emissive: glow }));
+      m.add(CreateCylinder(`${name}-cap`, { height: r * 0.4, diameter: r * 0.55, tessellation: 10 }, scene), mat(P.gold, { glossy: true }), { pos: [0, r * 0.95, 0], outline: false });
+      m.add(CreateTorus(`${name}-loop`, { diameter: r * 0.4, thickness: r * 0.12, tessellation: 10 }, scene), mat(P.gold), { pos: [0, r * 1.28, 0], rot: [0, 0, Math.PI / 2], outline: false });
+      return m.build(name);
     }
+
     case 'star': {
-      const m = mat(color, { emissive: true });
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const ray = CreateCylinder(`${name}-ray${i}`, { height: 0.11, diameterTop: 0, diameterBottom: 0.07, tessellation: 4 }, scene);
-        // Rays lie in the vertical XY plane, pointing outwards from the centre.
-        parts.push(part(ray, m, new Vector3(Math.sin(a) * 0.07, 0.12 + Math.cos(a) * 0.07, 0), new Vector3(0, 0, -a)));
-      }
-      parts.push(part(CreateSphere(`${name}-core`, { diameter: 0.09, segments: 8 }, scene), m, new Vector3(0, 0.12, 0)));
-      break;
+      const m = new Model(scene, mat, 0.008);
+      m.add(star(scene, `${name}-star`, 0.15, 0.065, 0.05), mat(color, { emissive: true }), { pos: [0, 0.16, 0] });
+      return m.build(name);
     }
+
     case 'gift': {
       const s = p.size ?? 0.3;
-      parts.push(part(CreateBox(`${name}-box`, { size: s }, scene), mat(color), new Vector3(0, s / 2, 0)));
-      const ribbon = mat('#f2c94c');
-      parts.push(part(CreateBox(`${name}-r1`, { width: s * 1.02, height: s * 1.02, depth: s * 0.14 }, scene), ribbon, new Vector3(0, s / 2, 0)));
-      parts.push(part(CreateBox(`${name}-r2`, { width: s * 0.14, height: s * 1.02, depth: s * 1.02 }, scene), ribbon, new Vector3(0, s / 2, 0)));
-      parts.push(part(CreateTorus(`${name}-bow`, { diameter: s * 0.3, thickness: s * 0.07, tessellation: 12 }, scene), ribbon, new Vector3(0, s + s * 0.05, 0), new Vector3(Math.PI / 2, 0, 0)));
-      break;
+      const m = new Model(scene, mat, s > 0.25 ? 0.012 : 0.007);
+      m.add(CreateBox(`${name}-box`, { size: s }, scene), mat(color), { pos: [0, s / 2, 0] });
+      const ribbon = mat(P.gold, { glossy: true });
+      m.add(CreateBox(`${name}-r1`, { width: s * 1.03, height: s * 1.03, depth: s * 0.16 }, scene), ribbon, { pos: [0, s / 2, 0], outline: false });
+      m.add(CreateBox(`${name}-r2`, { width: s * 0.16, height: s * 1.03, depth: s * 1.03 }, scene), ribbon, { pos: [0, s / 2, 0], outline: false });
+      // A bow of two loops and a knot.
+      for (const side of [-1, 1]) {
+        m.add(CreateTorus(`${name}-bow${side}`, { diameter: s * 0.34, thickness: s * 0.08, tessellation: 16 }, scene), ribbon, {
+          pos: [side * s * 0.15, s + s * 0.1, 0],
+          rot: [Math.PI / 2, 0, side * 0.5],
+          scale: [1, 1, 0.75],
+        });
+      }
+      m.add(CreateSphere(`${name}-knot`, { diameter: s * 0.14, segments: 8 }, scene), ribbon, { pos: [0, s + s * 0.03, 0], outline: false });
+      return m.build(name);
     }
+
     case 'snowman': {
-      const white = mat('#f4f7fb');
-      parts.push(part(CreateSphere(`${name}-b1`, { diameter: 0.6, segments: 14 }, scene), white, new Vector3(0, 0.28, 0)));
-      parts.push(part(CreateSphere(`${name}-b2`, { diameter: 0.42, segments: 14 }, scene), white, new Vector3(0, 0.68, 0)));
-      parts.push(part(CreateSphere(`${name}-b3`, { diameter: 0.3, segments: 14 }, scene), white, new Vector3(0, 0.95, 0)));
-      parts.push(part(CreateCylinder(`${name}-nose`, { height: 0.14, diameterTop: 0, diameterBottom: 0.04, tessellation: 8 }, scene), mat('#f28c28'), new Vector3(0, 0.95, 0.2), new Vector3(Math.PI / 2, 0, 0)));
-      const black = mat('#1d1d1f');
-      parts.push(part(CreateSphere(`${name}-e1`, { diameter: 0.035 }, scene), black, new Vector3(-0.05, 1.0, 0.13)));
-      parts.push(part(CreateSphere(`${name}-e2`, { diameter: 0.035 }, scene), black, new Vector3(0.05, 1.0, 0.13)));
-      parts.push(part(CreateCylinder(`${name}-hat`, { height: 0.16, diameter: 0.2, tessellation: 14 }, scene), black, new Vector3(0, 1.13, 0)));
-      parts.push(part(CreateCylinder(`${name}-brim`, { height: 0.02, diameter: 0.3, tessellation: 14 }, scene), black, new Vector3(0, 1.05, 0)));
-      break;
+      const m = new Model(scene, mat, 0.014);
+      const white = mat('#f4f7fc');
+      m.add(CreateSphere(`${name}-b1`, { diameter: 0.62, segments: 20 }, scene), white, { pos: [0, 0.29, 0], scale: [1, 0.92, 1] });
+      m.add(CreateSphere(`${name}-b2`, { diameter: 0.44, segments: 20 }, scene), white, { pos: [0, 0.68, 0] });
+      m.add(CreateSphere(`${name}-b3`, { diameter: 0.32, segments: 20 }, scene), white, { pos: [0, 0.96, 0] });
+      const coal = mat(P.coal);
+      for (const [x, y] of [[-0.055, 1.0], [0.055, 1.0]] as const) {
+        m.add(CreateSphere(`${name}-eye${x}`, { diameter: 0.04, segments: 8 }, scene), coal, { pos: [x, y, 0.135], outline: false });
+      }
+      for (const [x, y] of [[-0.095, 0.95], [0.095, 0.95]] as const) {
+        m.add(CreateSphere(`${name}-cheek${x}`, { diameter: 0.05, segments: 8 }, scene), mat(P.blush), { pos: [x, y, 0.12], scale: [1, 0.6, 0.4], outline: false });
+      }
+      for (const y of [0.74, 0.64, 0.4]) {
+        m.add(CreateSphere(`${name}-btn${y}`, { diameter: 0.045, segments: 8 }, scene), coal, { pos: [0, y, y > 0.5 ? 0.21 : 0.29], outline: false });
+      }
+      m.add(CreateCylinder(`${name}-nose`, { height: 0.16, diameterTop: 0, diameterBottom: 0.05, tessellation: 10 }, scene), mat(P.carrot), { pos: [0, 0.96, 0.22], rot: [Math.PI / 2, 0, 0] });
+      // Scarf.
+      m.add(CreateTorus(`${name}-scarf`, { diameter: 0.33, thickness: 0.07, tessellation: 24 }, scene), mat(P.red), { pos: [0, 0.83, 0] });
+      m.add(CreateBox(`${name}-tail`, { width: 0.08, height: 0.2, depth: 0.04 }, scene), mat(P.red), { pos: [0.1, 0.72, 0.15], rot: [0.3, 0, 0.2] });
+      // Stick arms.
+      for (const side of [-1, 1]) {
+        m.add(CreateCylinder(`${name}-arm${side}`, { height: 0.36, diameter: 0.025, tessellation: 6 }, scene), mat(P.woodDark), {
+          pos: [side * 0.33, 0.78, 0],
+          rot: [0, 0, side * -1.05],
+        });
+      }
+      // Hat with a band.
+      m.add(CreateCylinder(`${name}-brim`, { height: 0.025, diameter: 0.32, tessellation: 20 }, scene), coal, { pos: [0, 1.09, 0] });
+      m.add(CreateCylinder(`${name}-hat`, { height: 0.18, diameter: 0.21, tessellation: 20 }, scene), coal, { pos: [0, 1.19, 0] });
+      m.add(CreateCylinder(`${name}-band`, { height: 0.04, diameter: 0.215, tessellation: 20 }, scene), mat(P.red), { pos: [0, 1.125, 0], outline: false });
+      return m.build(name);
     }
+
     case 'table': {
-      const wood = mat(color);
+      const m = new Model(scene, mat, 0.012);
       const top = def.surface?.height ?? 0.75;
       const sx = def.surface?.size.x ?? 0.9;
       const sz = def.surface?.size.z ?? 0.55;
-      parts.push(part(CreateBox(`${name}-top`, { width: sx, height: 0.05, depth: sz }, scene), wood, new Vector3(0, top - 0.025, 0)));
+      m.add(CreateBox(`${name}-top`, { width: sx, height: 0.06, depth: sz }, scene), mat(color), { pos: [0, top - 0.03, 0] });
+      m.add(CreateBox(`${name}-cloth`, { width: sx * 0.5, height: 0.01, depth: sz * 1.02 }, scene), mat(P.red), { pos: [0, top + 0.002, 0], outline: false });
       for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-        parts.push(part(CreateBox(`${name}-leg${lx}${lz}`, { width: 0.05, height: top - 0.05, depth: 0.05 }, scene), wood, new Vector3(lx * (sx / 2 - 0.05), (top - 0.05) / 2, lz * (sz / 2 - 0.05))));
+        m.add(CreateCylinder(`${name}-leg${lx}${lz}`, { height: top - 0.06, diameterTop: 0.06, diameterBottom: 0.045, tessellation: 10 }, scene), mat(P.woodDark), {
+          pos: [lx * (sx / 2 - 0.07), (top - 0.06) / 2, lz * (sz / 2 - 0.07)],
+        });
       }
-      break;
+      return m.build(name);
     }
+
     case 'lantern': {
-      parts.push(part(CreateBox(`${name}-base`, { width: 0.14, height: 0.03, depth: 0.14 }, scene), mat('#2b2b2b'), new Vector3(0, 0.015, 0)));
-      parts.push(part(CreateBox(`${name}-glass`, { width: 0.11, height: 0.16, depth: 0.11 }, scene), mat(color, { emissive: true }), new Vector3(0, 0.11, 0)));
-      parts.push(part(CreateCylinder(`${name}-roof`, { height: 0.05, diameterTop: 0, diameterBottom: 0.17, tessellation: 4 }, scene), mat('#2b2b2b'), new Vector3(0, 0.215, 0), new Vector3(0, Math.PI / 4, 0)));
-      break;
+      const m = new Model(scene, mat, 0.006);
+      const dark = mat('#3a3442');
+      m.add(CreateBox(`${name}-base`, { width: 0.15, height: 0.035, depth: 0.15 }, scene), dark, { pos: [0, 0.018, 0] });
+      m.add(CreateBox(`${name}-glass`, { width: 0.11, height: 0.15, depth: 0.11 }, scene), mat(color, { emissive: true }), { pos: [0, 0.11, 0] });
+      m.add(CreateCylinder(`${name}-roof`, { height: 0.06, diameterTop: 0, diameterBottom: 0.19, tessellation: 4 }, scene), dark, { pos: [0, 0.215, 0], rot: [0, Math.PI / 4, 0] });
+      m.add(CreateTorus(`${name}-handle`, { diameter: 0.07, thickness: 0.012, tessellation: 12 }, scene), dark, { pos: [0, 0.265, 0], rot: [Math.PI / 2, 0, 0], outline: false });
+      return m.build(name);
     }
+
+    case 'candycane': {
+      const m = new Model(scene, mat, 0.01);
+      const h = p.height ?? 0.9;
+      const r = p.radius ?? 0.045;
+      const hook = 0.13;
+      // Centre line: straight up, then a half circle hook.
+      const line: Vector3[] = [];
+      for (let y = 0; y <= h - hook; y += 0.02) line.push(new Vector3(0, y, 0));
+      for (let i = 0; i <= 20; i++) {
+        const a = (i / 20) * Math.PI;
+        line.push(new Vector3(hook - Math.cos(a) * hook, h - hook + Math.sin(a) * hook, 0));
+      }
+      // Alternating red and white segments make the stripes.
+      const seg = 6;
+      for (let i = 0, k = 0; i < line.length - 1; i += seg, k++) {
+        const path = line.slice(i, Math.min(i + seg + 1, line.length));
+        if (path.length < 2) continue;
+        m.add(CreateTube(`${name}-s${k}`, { path, radius: r, tessellation: 14, cap: Mesh.CAP_ALL }, scene), mat(k % 2 ? '#ffffff' : P.red, { glossy: true }));
+      }
+      return m.build(name);
+    }
+
+    case 'gingerhouse': {
+      const m = new Model(scene, mat, 0.014);
+      const w = 0.8;
+      const d = 0.62;
+      const wall = 0.5;
+      const ginger = mat(P.ginger);
+      const icing = mat(P.icing);
+      m.add(CreateBox(`${name}-walls`, { width: w, height: wall, depth: d }, scene), ginger, { pos: [0, wall / 2, 0] });
+      // Two roof slopes with icing on the edges.
+      const slope = Math.PI / 4.2;
+      const roofLen = (w / 2) / Math.cos(slope) + 0.08;
+      for (const side of [-1, 1]) {
+        m.add(CreateBox(`${name}-roof${side}`, { width: roofLen, height: 0.06, depth: d + 0.12 }, scene), mat('#8a4b25'), {
+          pos: [side * (w / 4), wall + Math.tan(slope) * (w / 4) + 0.02, 0],
+          rot: [0, 0, -side * slope],
+        });
+        m.add(CreateBox(`${name}-icing${side}`, { width: roofLen, height: 0.03, depth: 0.05 }, scene), icing, {
+          pos: [side * (w / 4), wall + Math.tan(slope) * (w / 4) + 0.04, d / 2 + 0.07],
+          rot: [0, 0, -side * slope],
+          outline: false,
+        });
+      }
+      m.add(CreateBox(`${name}-chimney`, { width: 0.1, height: 0.22, depth: 0.1 }, scene), mat(P.red), { pos: [0.2, wall + 0.25, -0.1] });
+      m.add(CreateBox(`${name}-door`, { width: 0.16, height: 0.26, depth: 0.02 }, scene), mat('#6b3a1c'), { pos: [0, 0.13, d / 2 + 0.01], outline: false });
+      for (const x of [-0.26, 0.26]) {
+        m.add(CreateBox(`${name}-win${x}`, { width: 0.13, height: 0.13, depth: 0.02 }, scene), mat(P.glowWarm, { emissive: true }), { pos: [x, 0.3, d / 2 + 0.01], outline: false });
+        m.add(CreateBox(`${name}-winc${x}`, { width: 0.15, height: 0.02, depth: 0.025 }, scene), icing, { pos: [x, 0.3, d / 2 + 0.012], outline: false });
+      }
+      // Candy dots along the base.
+      const candy = [P.red, '#3cb46a', P.gold, '#ffffff'];
+      for (let i = 0; i < 7; i++) {
+        const x = -w / 2 + 0.07 + i * ((w - 0.14) / 6);
+        m.add(CreateSphere(`${name}-candy${i}`, { diameter: 0.05, segments: 8 }, scene), mat(candy[i % candy.length]!, { glossy: true }), { pos: [x, 0.035, d / 2 + 0.02], outline: false });
+      }
+      return m.build(name);
+    }
+
+    case 'sock': {
+      const m = new Model(scene, mat, 0.005);
+      const red = mat(color);
+      // Hangs down from the slot.
+      m.add(CreateBox(`${name}-cuff`, { width: 0.085, height: 0.035, depth: 0.05 }, scene), mat(P.snow), { pos: [0, -0.02, 0] });
+      m.add(CreateBox(`${name}-leg`, { width: 0.07, height: 0.11, depth: 0.04 }, scene), red, { pos: [0, -0.09, 0] });
+      m.add(CreateCapsule(`${name}-foot`, { height: 0.1, radius: 0.025, tessellation: 10 }, scene), red, { pos: [0.025, -0.145, 0], rot: [0, 0, Math.PI / 2] });
+      return m.build(name);
+    }
+
+    case 'gingerman': {
+      const m = new Model(scene, mat, 0.005);
+      const ginger = mat(P.ginger);
+      const icing = mat(P.icing);
+      m.add(CreateSphere(`${name}-body`, { diameter: 0.1, segments: 12 }, scene), ginger, { pos: [0, 0.09, 0], scale: [1, 1.2, 0.45] });
+      m.add(CreateSphere(`${name}-head`, { diameter: 0.075, segments: 12 }, scene), ginger, { pos: [0, 0.18, 0], scale: [1, 1, 0.5] });
+      for (const side of [-1, 1]) {
+        m.add(CreateCapsule(`${name}-arm${side}`, { height: 0.08, radius: 0.016, tessellation: 8 }, scene), ginger, { pos: [side * 0.065, 0.11, 0], rot: [0, 0, side * 1.1] });
+        m.add(CreateCapsule(`${name}-leg${side}`, { height: 0.08, radius: 0.017, tessellation: 8 }, scene), ginger, { pos: [side * 0.025, 0.035, 0], rot: [0, 0, side * 0.25] });
+      }
+      for (const y of [0.075, 0.105]) {
+        m.add(CreateSphere(`${name}-btn${y}`, { diameter: 0.014, segments: 6 }, scene), mat(P.red), { pos: [0, y, 0.022], outline: false });
+      }
+      for (const x of [-0.013, 0.013]) {
+        m.add(CreateSphere(`${name}-eye${x}`, { diameter: 0.01, segments: 6 }, scene), icing, { pos: [x, 0.19, 0.018], outline: false });
+      }
+      return m.build(name);
+    }
+
     default:
       return fallbackBox(def, scene, mat);
   }
-
-  const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
-  if (!merged) throw new Error(`Failed to build ${def.id}`);
-  merged.name = name;
-  return merged;
 }
 
 function fallbackBox(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
