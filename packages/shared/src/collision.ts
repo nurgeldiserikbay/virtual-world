@@ -12,6 +12,19 @@ import type { ItemDef, Placement, Quat, Vec3 } from './types.js';
 /** Items may touch: overlaps smaller than this (metres) are allowed. */
 export const CONTACT_TOLERANCE = 0.01;
 
+/**
+ * Wrap slots sit on the host's axis at its foot (y = 0); a tiny offset from the
+ * axis only sets the turn of what wraps there. Ornament slots are never there.
+ */
+export function isWrapSlot(s: Vec3): boolean {
+  return Math.abs(s.y) < 1e-6 && s.x * s.x + s.z * s.z < 0.02 * 0.02;
+}
+
+/** True when the item spirals round its host rather than hanging at one spot. */
+export function isWrapItem(def: ItemDef): boolean {
+  return def.components?.wrap === true;
+}
+
 export interface WorldTransform {
   pos: Vec3;
   yaw: number;
@@ -249,6 +262,7 @@ export function canPlace(input: PlaceCheckInput): PlaceResult {
         (p) => p.parentId === candidate.parentId && p.slotIndex === candidate.slotIndex,
       );
       if (taken) return { ok: false, reason: 'slot_taken', conflictIds: [taken.id] };
+      if (isWrapSlot(slots[candidate.slotIndex]!) !== isWrapItem(def)) return { ok: false, reason: 'bad_slot' };
       // Ornaments are small and live in slots: no free-form collision check.
       return { ok: true };
     }
@@ -324,7 +338,7 @@ export function nearestFreeSlot(
   let best: number | null = null;
   let bestD = Infinity;
   slots.forEach((s, i) => {
-    if (taken.has(i)) return;
+    if (taken.has(i) || isWrapSlot(s)) return;
     const d = (s.x - localPoint.x) ** 2 + (s.y - localPoint.y) ** 2 + (s.z - localPoint.z) ** 2;
     if (d < bestD) {
       bestD = d;

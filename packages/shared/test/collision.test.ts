@@ -158,3 +158,21 @@ describe('canPlace', () => {
     expect(Math.hypot(pos!.x - 0.2, pos!.z)).toBeLessThanOrEqual(1.0 + 1e-9);
   });
 });
+
+describe('wrap slots', () => {
+  const tree: ItemDef = { ...defs.pole!, id: 'tree', hangSlots: [{ x: 0.5, y: 1, z: 0 }, { x: 0, y: 0, z: 0.01 }] };
+  const spiral: ItemDef = { ...defs.ball!, id: 'spiral', components: { wrap: true } };
+  const all: Record<string, ItemDef> = { ...defs, tree, spiral };
+  const look = (id: string) => all[id];
+  const host = placed('tree', 0, 0);
+
+  it('takes spiral garlands only, and ornaments only elsewhere', () => {
+    const at = (item: string, slotIndex: number) =>
+      canPlace({ placements: [host], defs: look, limits, candidate: cand(item, 0, 0, { parentId: host.id, slotIndex }) });
+    expect(at('spiral', 1).ok).toBe(true);
+    expect(at('spiral', 0).ok).toBe(false);
+    expect(at('ball', 1).ok).toBe(false);
+    expect(at('ball', 0).ok).toBe(true);
+    expect(nearestFreeSlot(host, tree, [host], { x: 0, y: 0, z: 0 })).toBe(0);
+  });
+});

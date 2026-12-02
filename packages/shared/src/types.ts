@@ -55,6 +55,11 @@ export type VisualDef =
 /** Data-driven behaviour, extended by modules (see architecture doc, "components"). */
 export interface ItemComponents {
   light?: { color: string; blink?: 'none' | 'slow' | 'fast' };
+  /**
+   * Wraps around the whole host (a garland spiralling round the tree) instead
+   * of hanging at one spot: it takes one of the host's wrap slots.
+   */
+  wrap?: boolean;
   animated?: { clip: string };
   interactive?: { action: string };
   variants?: { colors: string[] };

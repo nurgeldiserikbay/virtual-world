@@ -12,6 +12,8 @@ import '@babylonjs/core/Culling/ray';
 import {
   canPlace,
   findNearestFreePosition,
+  isWrapItem,
+  isWrapSlot,
   quatFromYaw,
   type CandidatePlacement,
   type DefLookup,
@@ -142,7 +144,7 @@ export class PlacementController {
       const d = this.ctx.defs(p.itemDefId);
       if (!d?.hangSlots?.length) continue;
       const used = new Set(placements.filter((x) => x.parentId === p.id && x.status === 'placed').map((x) => x.slotIndex));
-      free += d.hangSlots.filter((_, i) => !used.has(i)).length;
+      free += d.hangSlots.filter((s, i) => !used.has(i) && !isWrapSlot(s)).length;
     }
     return free;
   }
@@ -269,6 +271,7 @@ export class PlacementController {
     rot: ReturnType<typeof quatFromYaw>,
   ): { candidate: CandidatePlacement | null; valid: boolean; hint: PlacingHint; display: { parent: TransformNode; pos: Vector3 } | null } {
     const placements = this.ctx.placements();
+    const wrap = isWrapItem(st.def);
     type Best = { host: Placement; slot: number; d: number; node: TransformNode };
     let best: Best | null = null;
     let anyTree = false;
@@ -285,8 +288,22 @@ export class PlacementController {
       );
       const wm = node.computeWorldMatrix(true);
       const centre = Vector3.TransformCoordinates(Vector3.Zero(), wm);
+      if (wrap) {
+        // A spiral garland goes round the whole tree: aiming anywhere at it is enough.
+        const slot = hd.hangSlots.findIndex((s, i) => isWrapSlot(s) && !used.has(i));
+        if (slot < 0) continue;
+        anyFree = true;
+        const height = hd.hangSlots.reduce((m, s) => Math.max(m, s.y), 1);
+        const mid = Vector3.TransformCoordinates(new Vector3(0, height / 2, 0), wm);
+        const v = mid.subtract(ray.origin);
+        const along = Vector3.Dot(v, ray.direction);
+        if (along <= 0) continue;
+        const d = v.subtract(ray.direction.scale(along)).length();
+        if (d < height * 0.6 && (!best || d < best.d)) best = { host, slot, d, node };
+        continue;
+      }
       hd.hangSlots.forEach((s, i) => {
-        if (used.has(i)) return;
+        if (used.has(i) || isWrapSlot(s)) return;
         anyFree = true;
         const wp = Vector3.TransformCoordinates(new Vector3(s.x, s.y, s.z), wm);
         // Spots on the far side of the tree are hidden behind it.
@@ -309,7 +326,7 @@ export class PlacementController {
       this.onSnap?.();
     }
     // Face away from the trunk, so flat ornaments and garlands show their front.
-    const outward = s.x * s.x + s.z * s.z > 1e-4 ? Math.atan2(s.x, s.z) : 0;
+    const outward = s.x * s.x + s.z * s.z > 1e-8 ? Math.atan2(s.x, s.z) : 0;
     st.hangYaw = outward;
     const candidate: CandidatePlacement = { itemDefId: st.def.id, parentId: found.host.id, slotIndex: found.slot, pos: { ...s }, rot: quatFromYaw(outward) };
     const check = canPlace({ ...base, candidate });

@@ -26,8 +26,17 @@ export function treeSlots(): Vec3[] {
       slots.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r });
     }
   }
-  return slots.map((s) => ({ x: round(s.x), y: round(s.y), z: round(s.z) }));
+  const out = slots.map((s) => ({ x: round(s.x), y: round(s.y), z: round(s.z) }));
+  // Wrap slots for spiral garlands: on the axis at the foot, each turned by a
+  // third of a circle, so up to three spirals interleave.
+  for (let i = 0; i < WRAP_SLOTS; i++) {
+    const a = (i / WRAP_SLOTS) * Math.PI * 2;
+    out.push({ x: round(Math.sin(a) * 0.01), y: 0, z: round(Math.cos(a) * 0.01) });
+  }
+  return out;
 }
+
+export const WRAP_SLOTS = 3;
 
 function round(n: number): number {
   return Math.round(n * 1000) / 1000;
@@ -75,6 +84,12 @@ function hangItem(
     weight: recipe === 'mishura' || recipe === 'tinsel' ? 2 : 1,
     ...(light ? { components: { light } } : {}),
   };
+}
+
+/** A garland that spirals round the whole tree; takes one of its wrap slots. */
+function spiral(id: string, name: string, color: string, price: number, light?: { color: string; blink: 'none' | 'slow' | 'fast' }): ItemDef {
+  const base = hangItem(id, name, light ? 'spiral' : 'spiralMishura', color, price, {}, { r: 0.05, h: 0.05 }, light);
+  return { ...base, weight: 6, components: { ...(base.components ?? {}), wrap: true } };
 }
 
 export const catalog: ItemDef[] = [
@@ -282,6 +297,11 @@ export const catalog: ItemDef[] = [
   hangItem('ny-garland-warm', 'Гирлянда тёплая', 'garland', '#ffd48a', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd48a', blink: 'slow' }),
   hangItem('ny-garland-color', 'Гирлянда разноцветная', 'garland', '#ff5a5a,#ffd04a,#4ad06a,#4aa0ff', 45, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#ffd04a', blink: 'fast' }),
   hangItem('ny-garland-blue', 'Гирлянда холодная', 'garland', '#bfe2ff', 40, { width: 0.5, sag: 0.13 }, { r: 0.05, h: 0.2 }, { color: '#bfe2ff', blink: 'slow' }),
+  // ——— Spiral garlands round the whole tree ———
+  spiral('ny-spiral-warm', 'Гирлянда на всю ёлку, тёплая', '#ffd48a', 120, { color: '#ffd48a', blink: 'slow' }),
+  spiral('ny-spiral-color', 'Гирлянда на всю ёлку, разноцветная', '#ff5a5a,#ffd04a,#4ad06a,#4aa0ff', 140, { color: '#ffd04a', blink: 'fast' }),
+  spiral('ny-spiral-blue', 'Гирлянда на всю ёлку, холодная', '#bfe2ff', 120, { color: '#bfe2ff', blink: 'slow' }),
+  spiral('ny-spiral-mishura', 'Мишура на всю ёлку, золотая', '#e9c46a,#c9993a', 90),
   // ——— Tinsel ropes ———
   hangItem('ny-mishura-silver', 'Серебряная мишура', 'mishura', '#dfe3ea,#b9c0cc', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
   hangItem('ny-mishura-gold', 'Золотая мишура', 'mishura', '#e9c46a,#c9993a', 30, { width: 0.5, sag: 0.12 }, { r: 0.05, h: 0.18 }),
@@ -323,6 +343,10 @@ const NAMES: Record<string, Record<string, string>> = {
   'ny-garland-warm': { en: 'Warm fairy lights', kk: 'Жылы гирлянда', zh: '暖光灯串', es: 'Guirnalda cálida', hi: 'गर्म रोशनी की लड़ी', ar: 'أضواء دافئة', pt: 'Pisca-pisca quente', fr: 'Guirlande chaude', de: 'Lichterkette warm', ja: '暖色のイルミネーション' },
   'ny-garland-color': { en: 'Colourful fairy lights', kk: 'Түрлі түсті гирлянда', zh: '彩色灯串', es: 'Guirnalda de colores', hi: 'रंगीन रोशनी की लड़ी', ar: 'أضواء ملونة', pt: 'Pisca-pisca colorido', fr: 'Guirlande multicolore', de: 'Bunte Lichterkette', ja: 'カラフルなイルミネーション' },
   'ny-garland-blue': { en: 'Cool fairy lights', kk: 'Салқын гирлянда', zh: '冷光灯串', es: 'Guirnalda fría', hi: 'ठंडी रोशनी की लड़ी', ar: 'أضواء باردة', pt: 'Pisca-pisca frio', fr: 'Guirlande froide', de: 'Lichterkette kaltweiß', ja: '寒色のイルミネーション' },
+  'ny-spiral-warm': { en: 'Tree-wrap lights, warm', kk: 'Шыршаға толық гирлянда, жылы', zh: '整树暖光灯串', es: 'Luces para todo el árbol, cálidas', hi: 'पूरे पेड़ की गर्म रोशनी', ar: 'أضواء دافئة للشجرة كلها', pt: 'Luzes para a árvore toda, quentes', fr: 'Guirlande pour tout le sapin, chaude', de: 'Lichterkette für den ganzen Baum, warm', ja: 'ツリー全体のイルミネーション（暖色）' },
+  'ny-spiral-color': { en: 'Tree-wrap lights, colourful', kk: 'Шыршаға толық гирлянда, түрлі түсті', zh: '整树彩色灯串', es: 'Luces para todo el árbol, de colores', hi: 'पूरे पेड़ की रंगीन रोशनी', ar: 'أضواء ملونة للشجرة كلها', pt: 'Luzes para a árvore toda, coloridas', fr: 'Guirlande pour tout le sapin, multicolore', de: 'Lichterkette für den ganzen Baum, bunt', ja: 'ツリー全体のイルミネーション（カラフル）' },
+  'ny-spiral-blue': { en: 'Tree-wrap lights, cool', kk: 'Шыршаға толық гирлянда, салқын', zh: '整树冷光灯串', es: 'Luces para todo el árbol, frías', hi: 'पूरे पेड़ की ठंडी रोशनी', ar: 'أضواء باردة للشجرة كلها', pt: 'Luzes para a árvore toda, frias', fr: 'Guirlande pour tout le sapin, froide', de: 'Lichterkette für den ganzen Baum, kaltweiß', ja: 'ツリー全体のイルミネーション（寒色）' },
+  'ny-spiral-mishura': { en: 'Tree-wrap gold tinsel', kk: 'Шыршаға толық алтын мишура', zh: '整树金色彩带', es: 'Espumillón dorado para todo el árbol', hi: 'पूरे पेड़ का सुनहरा टिनसेल', ar: 'زينة ذهبية للشجرة كلها', pt: 'Festão dourado para a árvore toda', fr: 'Guirlande dorée pour tout le sapin', de: 'Goldgirlande für den ganzen Baum', ja: 'ツリー全体の金のモール' },
   'ny-mishura-silver': { en: 'Silver tinsel', kk: 'Күміс мишура', zh: '银色彩带', es: 'Espumillón plateado', hi: 'चाँदी का टिनसेल', ar: 'زينة فضية', pt: 'Festão prateado', fr: 'Guirlande argentée', de: 'Silbergirlande', ja: '銀のモール' },
   'ny-mishura-gold': { en: 'Gold tinsel', kk: 'Алтын мишура', zh: '金色彩带', es: 'Espumillón dorado', hi: 'सुनहरा टिनसेल', ar: 'زينة ذهبية', pt: 'Festão dourado', fr: 'Guirlande dorée', de: 'Goldgirlande', ja: '金のモール' },
   'ny-mishura-red': { en: 'Red tinsel', kk: 'Қызыл мишура', zh: '红色彩带', es: 'Espumillón rojo', hi: 'लाल टिनसेल', ar: 'زينة حمراء', pt: 'Festão vermelho', fr: 'Guirlande rouge', de: 'Rote Girlande', ja: '赤いモール' },
@@ -390,7 +414,7 @@ export const manifest: ModuleManifest = {
   centrepieceItemId: 'ny-tree',
   limits: { maxItems: 300, radiusM: 20 },
   // Raise when item sizes or shapes change, so stored catalogues pick them up.
-  catalogRevision: 2,
+  catalogRevision: 3,
   catalog,
 };
 

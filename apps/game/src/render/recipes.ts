@@ -152,6 +152,19 @@ class Model {
   }
 }
 
+/** Outer radius of the tree's tiers at height y (matches the 'tree' recipe). */
+function treeRadiusAt(y: number): number {
+  let r = 0;
+  const tiers = 4;
+  for (let i = 0; i < tiers; i++) {
+    const bottom = TREE.trunkHeight + i * 0.38;
+    const h = i === tiers - 1 ? TREE.height - bottom : 0.74 - i * 0.05;
+    const R = TREE.baseRadius * (1 - i * 0.2);
+    if (y >= bottom && y <= bottom + h) r = Math.max(r, R * (1 - (y - bottom) / h));
+  }
+  return r;
+}
+
 function star(scene: Scene, name: string, outer: number, inner: number, depth: number): Mesh {
   const shape: Vector3[] = [];
   for (let i = 0; i < 10; i++) {
@@ -525,6 +538,53 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
         const pt = pts[Math.round(t * N)]!;
         m.add(CreateCapsule(`${name}-bulb${i}`, { height: 0.035, radius: 0.011, tessellation: 8 }, scene), colors[i % colors.length]!, {
           pos: [pt.x, pt.y - 0.016, pt.z], outline: false,
+        });
+      }
+      return m.build(name);
+    }
+
+    case 'spiral':
+    case 'spiralMishura': {
+      // Spirals round the whole tree from the bottom of the crown to under the
+      // star, just outside the branches. Built in the tree's own coordinates.
+      const m = new Model(scene, mat, 0.002);
+      const turns = 4.5;
+      const y0 = TREE.trunkHeight + 0.08;
+      const y1 = TREE.height - 0.3;
+      const N = 220;
+      const pts: Vector3[] = [];
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const y = y0 + (y1 - y0) * t;
+        // Lies on the tiers (smoothed over a hand's height), not on a plain cone.
+        let sum = 0;
+        for (let k = -3; k <= 3; k++) sum += treeRadiusAt(y + k * 0.025);
+        const r = sum / 7 + 0.035;
+        const a = t * turns * Math.PI * 2;
+        // A gentle droop between "branches" makes it read as hung, not drawn.
+        pts.push(new Vector3(Math.sin(a) * r, y - 0.02 * Math.abs(Math.sin(a * 3)), Math.cos(a) * r));
+      }
+      const colors = (color.includes(',') ? color.split(',') : [color]);
+      if (def.visual.kind === 'procedural' && def.visual.recipe === 'spiralMishura') {
+        const shiny = colors.map((c) => mat(c, { glossy: true, emissive: true }));
+        let seed = 5;
+        const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        pts.forEach((pt, i) => {
+          for (let k = 0; k < 3; k++) {
+            m.add(CreateBox(`${name}-f${i}-${k}`, { width: 0.005, height: 0.07, depth: 0.002 }, scene), shiny[(i + k) % shiny.length]!, {
+              pos: [pt.x, pt.y, pt.z], rot: [rnd() * Math.PI, rnd() * Math.PI, rnd() * Math.PI], outline: false,
+            });
+          }
+        });
+        return m.build(name);
+      }
+      m.add(CreateTube(`${name}-wire`, { path: pts, radius: 0.004, tessellation: 5 }, scene), mat('#24302a'), { outline: false });
+      const bulbMats = colors.map((c) => mat(c, { emissive: true }));
+      const bulbs = 70;
+      for (let i = 0; i < bulbs; i++) {
+        const pt = pts[Math.round(((i + 0.5) / bulbs) * N)]!;
+        m.add(CreateSphere(`${name}-b${i}`, { diameter: 0.04, segments: 6 }, scene), bulbMats[i % bulbMats.length]!, {
+          pos: [pt.x, pt.y - 0.012, pt.z], scale: [1, 1.3, 1], outline: false,
         });
       }
       return m.build(name);
