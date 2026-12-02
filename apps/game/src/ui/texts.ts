@@ -18,8 +18,9 @@ const HINTS: Record<Exclude<PlacingHint, null>, string> = {
   no_free_slot: 'На этой ёлке нет свободных мест',
 };
 
-export function hintText(h: PlacingHint): string {
-  return h ? HINTS[h] : '';
+/** Text for a local hint or a server rejection reason (same codes). */
+export function hintText(h: PlacingHint | string | null | undefined): string {
+  return h ? (HINTS as Record<string, string>)[h] ?? '' : '';
 }
 
 const ICONS: Record<string, string> = {

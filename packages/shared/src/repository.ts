@@ -1,4 +1,4 @@
-import type { Anchor, Placement, Space } from './types.js';
+import type { Anchor, Placement, Role, Space } from './types.js';
 
 export interface Wallet {
   coins: number;
@@ -7,7 +7,15 @@ export interface Wallet {
 export interface SpaceSnapshot {
   space: Space;
   placements: Placement[];
+  /** Role of the current player in this space. */
+  role: Role;
 }
+
+/** Live changes of a space pushed by the server. */
+export type SpaceEvent =
+  | { type: 'changed' }
+  | { type: 'deleted' }
+  | { type: 'presence'; users: { userId: string; displayName: string }[] };
 
 /**
  * Everything the game reads and writes goes through this interface.
@@ -16,7 +24,11 @@ export interface SpaceSnapshot {
  */
 export interface SpaceRepository {
   readonly kind: 'local' | 'remote';
+  /** Id of the current player ('guest' in guest mode). */
+  readonly userId: string;
   loadMySpace(moduleId: string): Promise<SpaceSnapshot>;
+  /** Opens someone else's space (shared by link or invite). */
+  loadSpace?(spaceId: string): Promise<SpaceSnapshot>;
   setAnchor(spaceId: string, anchor: Anchor): Promise<Space>;
   /** Places a new item. Buys it first when the inventory has none. */
   place(spaceId: string, placement: Omit<Placement, 'id' | 'version' | 'updatedAt' | 'spaceId'>, price: number): Promise<Placement>;
@@ -26,12 +38,25 @@ export interface SpaceRepository {
   store(spaceId: string, id: string): Promise<void>;
   wallet(): Promise<Wallet>;
   inventory(): Promise<Record<string, number>>;
+  /** Live updates; returns an unsubscribe function. */
+  subscribe?(spaceId: string, onEvent: (e: SpaceEvent) => void): () => void;
 }
+
+export type RepoErrorCode =
+  | 'not_enough_coins'
+  | 'version_conflict'
+  | 'not_found'
+  | 'rejected'
+  | 'forbidden'
+  | 'unauthorized'
+  | 'network';
 
 export class RepoError extends Error {
   constructor(
-    public readonly code: 'not_enough_coins' | 'version_conflict' | 'not_found' | 'rejected',
+    public readonly code: RepoErrorCode,
     message?: string,
+    /** Placement failure reason when code is 'rejected'. */
+    public readonly reason?: string,
   ) {
     super(message ?? code);
   }

@@ -1,0 +1,331 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import cors from '@fastify/cors';
+import websocket from '@fastify/websocket';
+import { z } from 'zod';
+import { catalogLookup, type ModuleManifest, type Role } from '@vw/shared';
+import type { Db } from './db.js';
+import { ApiError } from './errors.js';
+import { bearer, checkCredentials, createSession, createUser, deleteSession, userByToken, type AuthUser } from './auth.js';
+import { SIGNUP_BONUS, SPACE_SLOT_PRICE, addEntitlement, balanceOf, changeBalance, entitlement, inventoryOf, FREE_SPACES } from './economy.js';
+import {
+  acceptInvite,
+  createInvite,
+  createSpace,
+  deleteSpace,
+  getPlacements,
+  getSpace,
+  members,
+  moveItem,
+  mySpace,
+  nearby,
+  placeItem,
+  requireRole,
+  roleIn,
+  setAnchor,
+  storeItem,
+  type Ctx,
+} from './spaces.js';
+import { importGuest } from './guestImport.js';
+import { RealtimeHub } from './realtime.js';
+
+// ---------- validation ----------
+
+const vec3 = z.object({ x: z.number().finite(), y: z.number().finite(), z: z.number().finite() });
+const quat = z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()]);
+const anchor = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  headingDeg: z.number().min(0).max(360),
+  accuracyM: z.number().min(0).max(10_000),
+  createdAt: z.string().max(40),
+});
+const registerBody = z.object({ email: z.string().email().max(200), password: z.string().min(6).max(200), displayName: z.string().trim().min(1).max(40) });
+const loginBody = z.object({ email: z.string().max(200), password: z.string().max(200) });
+const placeBody = z.object({ itemDefId: z.string().max(100), parentId: z.string().max(100).nullable(), slotIndex: z.number().int().min(0).max(1000).nullable(), pos: vec3, rot: quat });
+const moveBody = placeBody.omit({ itemDefId: true }).extend({ version: z.number().int().min(1) });
+const spacePatch = z.object({ title: z.string().trim().min(1).max(60).optional(), visibility: z.enum(['private', 'link', 'public']).optional() });
+const inviteBody = z.object({
+  role: z.enum(['editor', 'contributor', 'viewer']),
+  hours: z.number().int().min(1).max(24 * 30).default(72),
+  maxUses: z.number().int().min(1).max(500).default(20),
+});
+const guestDraft = z.object({
+  module: z.string().max(50),
+  anchor: anchor.nullable(),
+  placements: z
+    .array(
+      z.object({
+        id: z.string().max(100),
+        itemDefId: z.string().max(100),
+        parentId: z.string().max(100).nullable(),
+        slotIndex: z.number().int().min(0).max(1000).nullable(),
+        pos: vec3,
+        rot: quat,
+        status: z.enum(['placed', 'stored']),
+      }),
+    )
+    .max(1000),
+});
+const wsClientMsg = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('drag'), placementId: z.string().max(100), pos: vec3, rot: quat }),
+  z.object({ type: z.literal('ping') }),
+]);
+
+function parse<T>(schema: z.ZodType<T>, data: unknown): T {
+  const r = schema.safeParse(data);
+  if (!r.success) throw new ApiError('bad_request', { issues: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
+  return r.data;
+}
+
+export interface AppOptions {
+  db: Db;
+  modules: ModuleManifest[];
+  logger?: boolean;
+  corsOrigin?: string | string[] | boolean;
+}
+
+export interface App {
+  server: FastifyInstance;
+  hub: RealtimeHub;
+}
+
+export async function buildApp(opts: AppOptions): Promise<App> {
+  const { db } = opts;
+  const ctx: Ctx = { modules: opts.modules, defs: catalogLookup(opts.modules) };
+  const hub = new RealtimeHub();
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1_000_000 });
+
+  await app.register(cors, { origin: opts.corsOrigin ?? true });
+  await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, ...err.details });
+    const e = err as { validation?: unknown; statusCode?: number; message?: string };
+    if (e.validation || e.statusCode === 400) return reply.status(400).send({ error: 'bad_request', message: e.message });
+    app.log.error(err);
+    return reply.status(500).send({ error: 'internal' });
+  });
+
+  const currentUser = (req: FastifyRequest): Promise<AuthUser | null> => userByToken(db, bearer(req.headers.authorization));
+  const requireUser = async (req: FastifyRequest): Promise<AuthUser> => {
+    const u = await currentUser(req);
+    if (!u) throw new ApiError('unauthorized');
+    return u;
+  };
+
+  // ---------- health & catalog ----------
+
+  app.get('/api/health', async () => ({ ok: true }));
+
+  app.get<{ Params: { module: string } }>('/api/catalog/:module', async (req) => {
+    const m = opts.modules.find((x) => x.id === req.params.module);
+    if (!m) throw new ApiError('not_found');
+    return m;
+  });
+
+  // ---------- auth ----------
+
+  app.post('/api/auth/register', async (req) => {
+    const body = parse(registerBody, req.body);
+    return db.tx(async (q) => {
+      const user = await createUser(q, body.email, body.password, body.displayName);
+      await changeBalance(q, user.id, SIGNUP_BONUS, 'signup_bonus', user.id);
+      return { token: await createSession(q, user.id), user };
+    });
+  });
+
+  app.post('/api/auth/login', async (req) => {
+    const body = parse(loginBody, req.body);
+    const user = await checkCredentials(db, body.email, body.password);
+    return { token: await createSession(db, user.id), user };
+  });
+
+  app.post('/api/auth/logout', async (req) => {
+    const token = bearer(req.headers.authorization);
+    if (token) await deleteSession(db, token);
+    return { ok: true };
+  });
+
+  // ---------- me ----------
+
+  app.get('/api/me', async (req) => {
+    const user = await requireUser(req);
+    const [coins, inventory, slots, spaces] = await Promise.all([
+      balanceOf(db, user.id),
+      inventoryOf(db, user.id),
+      entitlement(db, user.id, 'space_slot'),
+      db.query<{ id: string; module: string; title: string }>('SELECT id, module, title FROM spaces WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY created_at', [user.id]),
+    ]);
+    return { user, wallet: { coins }, inventory, spaceSlots: FREE_SPACES + slots, spaceSlotPrice: SPACE_SLOT_PRICE, spaces: spaces.rows };
+  });
+
+  app.post<{ Querystring: { module?: string } }>('/api/me/space', async (req) => {
+    const user = await requireUser(req);
+    const moduleId = req.query.module ?? opts.modules[0]!.id;
+    return db.tx(async (q) => {
+      const space = await mySpace(q, ctx, user.id, moduleId);
+      return { space, placements: await getPlacements(q, space.id), role: 'owner' as Role };
+    });
+  });
+
+  app.post('/api/me/space-slots', async (req) => {
+    const user = await requireUser(req);
+    return db.tx(async (q) => {
+      const coins = await changeBalance(q, user.id, -SPACE_SLOT_PRICE, 'space_slot', null);
+      await addEntitlement(q, user.id, 'space_slot', 1);
+      return { coins, spaceSlots: FREE_SPACES + (await entitlement(q, user.id, 'space_slot')) };
+    });
+  });
+
+  app.post('/api/me/import-guest', async (req) => {
+    const user = await requireUser(req);
+    const draft = parse(guestDraft, req.body);
+    const result = await db.tx((q) => importGuest(q, ctx, user.id, draft));
+    hub.publish(result.spaceId, { type: 'space.updated', spaceVersion: (await getSpace(db, result.spaceId)).version });
+    return result;
+  });
+
+  // ---------- spaces ----------
+
+  app.post('/api/spaces', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(z.object({ module: z.string().max(50), title: z.string().trim().min(1).max(60) }), req.body);
+    return db.tx((q) => createSpace(q, ctx, user.id, body.module, body.title));
+  });
+
+  app.get<{ Querystring: { lat?: string; lng?: string; radiusM?: string } }>('/api/spaces/nearby', async (req) => {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const radiusM = Math.min(Number(req.query.radiusM ?? 2000), 20_000);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(radiusM)) throw new ApiError('bad_request');
+    return { spaces: await nearby(db, lat, lng, radiusM) };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/spaces/:id', async (req) => {
+    const user = await currentUser(req);
+    const space = await getSpace(db, req.params.id);
+    const role = await requireRole(db, space, user?.id ?? null, ['owner', 'editor', 'contributor', 'viewer']);
+    return { space, placements: await getPlacements(db, space.id), role };
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/spaces/:id', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(spacePatch, req.body);
+    const space = await db.tx(async (q) => {
+      const s = await getSpace(q, req.params.id, true);
+      await requireRole(q, s, user.id, ['owner']);
+      await q.query('UPDATE spaces SET title = COALESCE($2, title), visibility = COALESCE($3, visibility), version = version + 1 WHERE id = $1', [
+        s.id,
+        body.title ?? null,
+        body.visibility ?? null,
+      ]);
+      return getSpace(q, s.id);
+    });
+    hub.publish(space.id, { type: 'space.updated', spaceVersion: space.version });
+    return space;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/spaces/:id', async (req) => {
+    const user = await requireUser(req);
+    await db.tx((q) => deleteSpace(q, req.params.id, user.id));
+    hub.publish(req.params.id, { type: 'space.deleted' });
+    return { ok: true };
+  });
+
+  app.put<{ Params: { id: string } }>('/api/spaces/:id/anchor', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(anchor, req.body);
+    const space = await db.tx(async (q) => {
+      const s = await getSpace(q, req.params.id, true);
+      await requireRole(q, s, user.id, ['owner', 'editor']);
+      return setAnchor(q, s.id, body);
+    });
+    hub.publish(space.id, { type: 'space.updated', spaceVersion: space.version });
+    return space;
+  });
+
+  app.post<{ Params: { id: string } }>('/api/spaces/:id/placements', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(placeBody, req.body);
+    const change = await db.tx((q) => placeItem(q, ctx, req.params.id, user.id, body));
+    hub.publish(req.params.id, { type: 'placement.upsert', placements: [change.placement], spaceVersion: change.spaceVersion, by: user.id });
+    return change;
+  });
+
+  app.patch<{ Params: { id: string; pid: string } }>('/api/spaces/:id/placements/:pid', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(moveBody, req.body);
+    const change = await db.tx((q) => moveItem(q, ctx, req.params.id, user.id, req.params.pid, body));
+    hub.publish(req.params.id, { type: 'placement.upsert', placements: [change.placement], spaceVersion: change.spaceVersion, by: user.id });
+    return change;
+  });
+
+  app.post<{ Params: { id: string; pid: string } }>('/api/spaces/:id/placements/:pid/store', async (req) => {
+    const user = await requireUser(req);
+    const result = await db.tx((q) => storeItem(q, req.params.id, user.id, req.params.pid));
+    hub.publish(req.params.id, { type: 'placement.upsert', placements: result.placements, spaceVersion: result.spaceVersion, by: user.id });
+    return result;
+  });
+
+  app.get<{ Params: { id: string } }>('/api/spaces/:id/members', async (req) => {
+    const user = await requireUser(req);
+    const space = await getSpace(db, req.params.id);
+    await requireRole(db, space, user.id, ['owner', 'editor', 'contributor', 'viewer']);
+    return { members: await members(db, space.id) };
+  });
+
+  app.delete<{ Params: { id: string; uid: string } }>('/api/spaces/:id/members/:uid', async (req) => {
+    const user = await requireUser(req);
+    await db.tx(async (q) => {
+      const space = await getSpace(q, req.params.id);
+      // The owner removes anyone; a member may leave on their own.
+      if (req.params.uid !== user.id) await requireRole(q, space, user.id, ['owner']);
+      await q.query('DELETE FROM space_members WHERE space_id = $1 AND user_id = $2', [space.id, req.params.uid]);
+    });
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/spaces/:id/invites', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(inviteBody, req.body ?? {});
+    const token = await db.tx((q) => createInvite(q, req.params.id, user.id, body.role, body.hours, body.maxUses));
+    return { token, role: body.role };
+  });
+
+  app.post<{ Params: { token: string } }>('/api/invites/:token/accept', async (req) => {
+    const user = await requireUser(req);
+    return db.tx((q) => acceptInvite(q, req.params.token, user.id));
+  });
+
+  // ---------- realtime ----------
+
+  app.get<{ Querystring: { space?: string; token?: string } }>('/api/ws', { websocket: true }, async (socket, req) => {
+    try {
+      const user = await userByToken(db, req.query.token);
+      const space = await getSpace(db, req.query.space ?? '');
+      const role = await roleIn(db, space, user?.id ?? null);
+      if (!role) {
+        socket.close(4403, 'forbidden');
+        return;
+      }
+      const leave = hub.join(space.id, { socket, userId: user?.id ?? 'anon', displayName: user?.displayName ?? 'Гость', role });
+      socket.send(JSON.stringify({ type: 'hello', spaceId: space.id, role, spaceVersion: space.version }));
+      socket.on('message', (raw: Buffer) => {
+        let msg: z.infer<typeof wsClientMsg>;
+        try {
+          msg = parse(wsClientMsg, JSON.parse(raw.toString()));
+        } catch {
+          return;
+        }
+        if (msg.type === 'ping') return void socket.send(JSON.stringify({ type: 'pong' }));
+        if (role === 'viewer' || !user) return;
+        hub.publish(space.id, { type: 'drag', placementId: msg.placementId, pos: msg.pos, rot: msg.rot, by: user.id }, socket);
+      });
+      socket.on('close', leave);
+    } catch {
+      socket.close(4404, 'not_found');
+    }
+  });
+
+  return { server: app, hub };
+}

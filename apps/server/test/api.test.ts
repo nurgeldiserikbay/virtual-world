@@ -1,0 +1,273 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import newyear from '@vw/module-newyear';
+import { quatFromYaw, type Placement } from '@vw/shared';
+import { buildApp, type App } from '../src/app.js';
+import { migrate, PgDb, PgliteDb, type Db } from '../src/db.js';
+
+let app: App;
+let db: Db;
+
+beforeAll(async () => {
+  // Set TEST_DATABASE_URL to run the same suite against a real PostgreSQL.
+  db = process.env.TEST_DATABASE_URL ? new PgDb(process.env.TEST_DATABASE_URL) : new PgliteDb();
+  await migrate(db);
+  app = await buildApp({ db, modules: [newyear] });
+  await app.server.ready();
+});
+
+afterAll(async () => {
+  await app.server.close();
+  await db.close();
+});
+
+type Json = Record<string, any>;
+
+async function call(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, token?: string, payload?: unknown): Promise<{ status: number; body: Json }> {
+  const res = await app.server.inject({
+    method,
+    url,
+    ...(payload !== undefined ? { payload: payload as object } : {}),
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  return { status: res.statusCode, body: res.body ? (res.json() as Json) : {} };
+}
+
+let n = 0;
+async function register(name = 'Игрок'): Promise<string> {
+  const r = await call('POST', '/api/auth/register', undefined, { email: `p${++n}@test.kz`, password: 'secret123', displayName: name });
+  expect(r.status).toBe(200);
+  return r.body.token as string;
+}
+
+const rot0 = quatFromYaw(0);
+const floor = (itemDefId: string, x: number, z: number) => ({ itemDefId, parentId: null, slotIndex: null, pos: { x, y: 0, z }, rot: rot0 });
+const hang = (itemDefId: string, parentId: string, slotIndex: number) => ({ itemDefId, parentId, slotIndex, pos: { x: 0, y: 0, z: 0 }, rot: rot0 });
+
+describe('auth', () => {
+  it('registers with the sign-up bonus, logs in and out', async () => {
+    const token = await register();
+    expect((await call('GET', '/api/me', token)).body.wallet.coins).toBe(1000);
+    const email = `p${n}@test.kz`;
+    expect((await call('POST', '/api/auth/register', undefined, { email, password: 'secret123', displayName: 'x' })).body.error).toBe('email_taken');
+    expect((await call('POST', '/api/auth/login', undefined, { email, password: 'wrong' })).status).toBe(401);
+    const login = await call('POST', '/api/auth/login', undefined, { email, password: 'secret123' });
+    expect(login.status).toBe(200);
+    await call('POST', '/api/auth/logout', login.body.token);
+    expect((await call('GET', '/api/me', login.body.token)).status).toBe(401);
+  });
+
+  it('validates input', async () => {
+    const r = await call('POST', '/api/auth/register', undefined, { email: 'bad', password: '1', displayName: '' });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('bad_request');
+  });
+});
+
+describe('placing', () => {
+  let token: string;
+  let spaceId: string;
+  let tree: Placement;
+
+  beforeAll(async () => {
+    token = await register('Айгерим');
+    const s = await call('POST', '/api/me/space', token);
+    spaceId = s.body.space.id;
+    expect(s.body.role).toBe('owner');
+  });
+
+  it('buys and places a tree', async () => {
+    const r = await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('ny-tree', 0, 0));
+    expect(r.status).toBe(200);
+    tree = r.body.placement;
+    expect((await call('GET', '/api/me', token)).body.wallet.coins).toBe(700);
+  });
+
+  it('rejects an item in an occupied spot', async () => {
+    const r = await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('ny-snowman', 0.3, 0));
+    expect(r.status).toBe(422);
+    expect(r.body).toMatchObject({ error: 'rejected', reason: 'collision', conflictIds: [tree.id] });
+    // Nothing was charged.
+    expect((await call('GET', '/api/me', token)).body.wallet.coins).toBe(700);
+  });
+
+  it('hangs ornaments, one per slot, at the slot position', async () => {
+    const a = await call('POST', `/api/spaces/${spaceId}/placements`, token, hang('ny-ball-red', tree.id, 3));
+    expect(a.status).toBe(200);
+    expect(a.body.placement.pos).toEqual(newyear.catalog[0]!.hangSlots![3]);
+    const b = await call('POST', `/api/spaces/${spaceId}/placements`, token, hang('ny-ball-gold', tree.id, 3));
+    expect(b.body.reason).toBe('slot_taken');
+  });
+
+  it('moves with optimistic locking', async () => {
+    const r = await call('PATCH', `/api/spaces/${spaceId}/placements/${tree.id}`, token, { parentId: null, slotIndex: null, pos: { x: 1, y: 0, z: 1 }, rot: rot0, version: tree.version });
+    expect(r.status).toBe(200);
+    expect(r.body.placement.version).toBe(tree.version + 1);
+    const stale = await call('PATCH', `/api/spaces/${spaceId}/placements/${tree.id}`, token, { parentId: null, slotIndex: null, pos: { x: 2, y: 0, z: 2 }, rot: rot0, version: tree.version });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error).toBe('version_conflict');
+  });
+
+  it('rejects items outside the radius and unknown items', async () => {
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('ny-gift', 30, 0))).body.reason).toBe('out_of_radius');
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('nope', 3, 0))).body.reason).toBe('unknown_item');
+  });
+
+  it('stores an item with everything on it', async () => {
+    const r = await call('POST', `/api/spaces/${spaceId}/placements/${tree.id}/store`, token);
+    expect(r.status).toBe(200);
+    expect(r.body.placements).toHaveLength(2);
+    const s = await call('GET', `/api/spaces/${spaceId}`, token);
+    expect(s.body.placements.every((p: Placement) => p.status === 'stored')).toBe(true);
+  });
+
+  it('refuses when coins run out', async () => {
+    const poor = await register();
+    const s = (await call('POST', '/api/me/space', poor)).body.space.id;
+    for (let i = 0; i < 3; i++) expect((await call('POST', `/api/spaces/${s}/placements`, poor, floor('ny-tree', i * 4 - 4, 0))).status).toBe(200);
+    // 100 coins left: one snowman (80) fits, the second does not.
+    expect((await call('POST', `/api/spaces/${s}/placements`, poor, floor('ny-snowman', 0, 5))).status).toBe(200);
+    const r = await call('POST', `/api/spaces/${s}/placements`, poor, floor('ny-snowman', 2, 5));
+    expect(r.status).toBe(402);
+    expect(r.body.error).toBe('not_enough_coins');
+  });
+});
+
+describe('access', () => {
+  it('owner invites; roles limit what others can do', async () => {
+    const owner = await register('Владелец');
+    const friend = await register('Друг');
+    const stranger = await register('Чужой');
+    const spaceId = (await call('POST', '/api/me/space', owner)).body.space.id;
+    const tree = (await call('POST', `/api/spaces/${spaceId}/placements`, owner, floor('ny-tree', 0, 0))).body.placement as Placement;
+
+    // Private space is hidden from strangers.
+    expect((await call('GET', `/api/spaces/${spaceId}`, stranger)).status).toBe(403);
+    expect((await call('GET', `/api/spaces/${spaceId}`)).status).toBe(401);
+
+    // Only the owner creates invites.
+    expect((await call('POST', `/api/spaces/${spaceId}/invites`, friend, { role: 'editor' })).status).toBe(403);
+    const inv = await call('POST', `/api/spaces/${spaceId}/invites`, owner, { role: 'contributor' });
+    const acc = await call('POST', `/api/invites/${inv.body.token}/accept`, friend);
+    expect(acc.body).toEqual({ spaceId, role: 'contributor' });
+
+    // A contributor hangs their own ornament, paid from their own wallet...
+    const ball = await call('POST', `/api/spaces/${spaceId}/placements`, friend, hang('ny-ball-blue', tree.id, 1));
+    expect(ball.status).toBe(200);
+    expect((await call('GET', '/api/me', friend)).body.wallet.coins).toBe(990);
+    expect((await call('GET', '/api/me', owner)).body.wallet.coins).toBe(700);
+    // ...but cannot move the owner's tree.
+    const mv = await call('PATCH', `/api/spaces/${spaceId}/placements/${tree.id}`, friend, { parentId: null, slotIndex: null, pos: { x: 2, y: 0, z: 0 }, rot: rot0, version: tree.version });
+    expect(mv.status).toBe(403);
+
+    // A viewer only looks.
+    const vInv = await call('POST', `/api/spaces/${spaceId}/invites`, owner, { role: 'viewer' });
+    await call('POST', `/api/invites/${vInv.body.token}/accept`, stranger);
+    expect((await call('GET', `/api/spaces/${spaceId}`, stranger)).body.role).toBe('viewer');
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, stranger, floor('ny-gift', 3, 0))).status).toBe(403);
+
+    // An invite never lowers a role; a bad token is refused.
+    const low = await call('POST', `/api/spaces/${spaceId}/invites`, owner, { role: 'viewer' });
+    expect((await call('POST', `/api/invites/${low.body.token}/accept`, friend)).body.role).toBe('contributor');
+    expect((await call('POST', '/api/invites/nope/accept', friend)).status).toBe(410);
+
+    const list = await call('GET', `/api/spaces/${spaceId}/members`, owner);
+    expect(list.body.members.map((m: Json) => m.role)).toEqual(['owner', 'contributor', 'viewer']);
+
+    // After the owner removes the contributor, their ornament stays.
+    const friendId = (await call('GET', '/api/me', friend)).body.user.id;
+    expect((await call('DELETE', `/api/spaces/${spaceId}/members/${friendId}`, owner)).status).toBe(200);
+    expect((await call('GET', `/api/spaces/${spaceId}`, friend)).status).toBe(403);
+    const after = await call('GET', `/api/spaces/${spaceId}`, owner);
+    expect(after.body.placements.some((p: Placement) => p.id === ball.body.placement.id && p.status === 'placed')).toBe(true);
+  });
+
+  it('public spaces are visible nearby and to anyone', async () => {
+    const owner = await register('Публичный');
+    const spaceId = (await call('POST', '/api/me/space', owner)).body.space.id;
+    await call('PUT', `/api/spaces/${spaceId}/anchor`, owner, { lat: 43.2389, lng: 76.8897, headingDeg: 10, accuracyM: 5, createdAt: new Date().toISOString() });
+    expect((await call('GET', '/api/spaces/nearby?lat=43.239&lng=76.89&radiusM=500')).body.spaces).toHaveLength(0);
+    await call('PATCH', `/api/spaces/${spaceId}`, owner, { visibility: 'public' });
+    const near = await call('GET', '/api/spaces/nearby?lat=43.239&lng=76.89&radiusM=500');
+    expect(near.body.spaces[0]).toMatchObject({ id: spaceId, ownerName: 'Публичный' });
+    expect(near.body.spaces[0].distanceM).toBeLessThan(100);
+    expect((await call('GET', '/api/spaces/nearby?lat=43.3&lng=76.89&radiusM=500')).body.spaces).toHaveLength(0);
+    expect((await call('GET', `/api/spaces/${spaceId}`)).body.role).toBe('viewer');
+  });
+});
+
+describe('spaces and slots', () => {
+  it('one free space; more cost coins; deleting returns items to the inventory', async () => {
+    const t = await register();
+    const first = (await call('POST', '/api/me/space', t)).body.space.id;
+    await call('POST', `/api/spaces/${first}/placements`, t, floor('ny-tree', 0, 0));
+    expect((await call('POST', '/api/spaces', t, { module: 'newyear', title: 'Второе' })).body.error).toBe('no_space_slots');
+    const buy = await call('POST', '/api/me/space-slots', t);
+    expect(buy.body).toEqual({ coins: 200, spaceSlots: 2 });
+    const second = await call('POST', '/api/spaces', t, { module: 'newyear', title: 'Второе' });
+    expect(second.status).toBe(200);
+
+    expect((await call('DELETE', `/api/spaces/${first}`, t)).status).toBe(200);
+    const me = (await call('GET', '/api/me', t)).body;
+    expect(me.inventory).toEqual({ 'ny-tree': 1 });
+    // The tree from the inventory is placed without paying.
+    await call('POST', `/api/spaces/${second.body.id}/placements`, t, floor('ny-tree', 0, 0));
+    const after = (await call('GET', '/api/me', t)).body;
+    expect(after.wallet.coins).toBe(200);
+    expect(after.inventory).toEqual({});
+  });
+});
+
+describe('guest import', () => {
+  it('re-buys the draft at catalogue prices, once', async () => {
+    const t = await register();
+    const draft = {
+      module: 'newyear',
+      anchor: { lat: 43.25, lng: 76.9, headingDeg: 45, accuracyM: 6, createdAt: new Date().toISOString() },
+      placements: [
+        { id: 'g-ball', itemDefId: 'ny-ball-red', parentId: 'g-tree', slotIndex: 2, pos: { x: 0, y: 0, z: 0 }, rot: rot0, status: 'placed' },
+        { id: 'g-tree', itemDefId: 'ny-tree', parentId: null, slotIndex: null, pos: { x: 0, y: 0, z: 0 }, rot: rot0, status: 'placed' },
+        { id: 'g-clash', itemDefId: 'ny-snowman', parentId: null, slotIndex: null, pos: { x: 0.2, y: 0, z: 0 }, rot: rot0, status: 'placed' },
+        { id: 'g-gift', itemDefId: 'ny-gift', parentId: null, slotIndex: null, pos: { x: 3, y: 0, z: 0 }, rot: rot0, status: 'stored' },
+      ],
+    };
+    const r = await call('POST', '/api/me/import-guest', t, draft);
+    expect(r.body).toMatchObject({ imported: 3, skipped: 1 });
+    const s = await call('GET', `/api/spaces/${r.body.spaceId}`, t);
+    expect(s.body.space.anchor.lat).toBe(43.25);
+    const ball = s.body.placements.find((p: Placement) => p.itemDefId === 'ny-ball-red');
+    const tree = s.body.placements.find((p: Placement) => p.itemDefId === 'ny-tree');
+    expect(ball.parentId).toBe(tree.id);
+    expect((await call('GET', '/api/me', t)).body.wallet.coins).toBe(1000 - 300 - 10 - 20);
+    expect((await call('POST', '/api/me/import-guest', t, draft)).body.error).toBe('already_imported');
+  });
+});
+
+describe('realtime', () => {
+  it('pushes changes to everyone watching the space', async () => {
+    const owner = await register('Хозяин');
+    const spaceId = (await call('POST', '/api/me/space', owner)).body.space.id;
+    await call('PATCH', `/api/spaces/${spaceId}`, owner, { visibility: 'link' });
+
+    const received: Json[] = [];
+    const ws = await app.server.injectWS(`/api/ws?space=${spaceId}`, {}, {
+      onInit: (s) => s.on('message', (d: Buffer) => received.push(JSON.parse(d.toString()))),
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    await call('POST', `/api/spaces/${spaceId}/placements`, owner, floor('ny-gift', 1, 1));
+    await new Promise((r) => setTimeout(r, 50));
+    ws.terminate();
+
+    expect(received.find((m) => m.type === 'presence')?.users).toEqual([{ userId: 'anon', displayName: 'Гость' }]);
+    const up = received.find((m) => m.type === 'placement.upsert');
+    expect(up?.placements[0].itemDefId).toBe('ny-gift');
+  });
+
+  it('closes the socket for a private space', async () => {
+    const owner = await register();
+    const spaceId = (await call('POST', '/api/me/space', owner)).body.space.id;
+    const code = await new Promise<number>((r) => {
+      void app.server.injectWS(`/api/ws?space=${spaceId}`, {}, { onInit: (s) => s.on('close', (c: number) => r(c)) });
+    });
+    expect(code).toBe(4403);
+  });
+});

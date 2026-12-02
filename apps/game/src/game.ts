@@ -20,9 +20,14 @@ import {
   type ItemDef,
   type ModuleManifest,
   type Placement,
+  type Role,
   type SpaceRepository,
   type SpaceSnapshot,
+  type SpaceVisibility,
 } from '@vw/shared';
+import type { LocalRepo } from './data/localRepo';
+import { auth, RemoteRepo } from './data/remoteRepo';
+import { openAuth } from './ui/authPanel';
 import { ItemRenderer } from './render/itemRenderer';
 import { PlacementController } from './interaction/placementController';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
@@ -40,6 +45,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 
 const ROTATE_STEP = Math.PI / 12; // 15°
+
+const ROLE_LABELS: Record<Role, string> = { owner: 'владелец', editor: 'редактор', contributor: 'дарящий', viewer: 'зритель' };
 
 /**
  * Wires everything together: scene, view mode, placement, data and the DOM UI.
@@ -63,12 +70,22 @@ export class Game {
   private aligned = false;
   private busy = false;
   private toastTimer = 0;
+  /** Guest draft (LocalRepo) or the server (RemoteRepo). */
+  private repo: SpaceRepository;
+  /** Someone else's space opened by link; null — the player's own space. */
+  private openSpaceId: string | null = null;
+  private role: Role = 'owner';
+  private presence: { userId: string; displayName: string }[] = [];
+  private unsubscribe: (() => void) | null = null;
+  private subscribedTo: string | null = null;
+  private reloadQueued = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly manifest: ModuleManifest,
-    private readonly repo: SpaceRepository & { reset?: () => void },
+    private readonly guest: LocalRepo,
   ) {
+    this.repo = guest;
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, alpha: true, xrCompatible: true }, true);
     this.scene = new Scene(this.engine);
     this.scene.clearColor = new Color4(0.05, 0.11, 0.17, 1);
@@ -115,18 +132,160 @@ export class Game {
   }
 
   async init(): Promise<void> {
-    await this.reload();
+    const params = new URLSearchParams(location.search);
+    const invite = params.get('invite');
+    const sharedSpace = params.get('space');
+    if (invite || sharedSpace) history.replaceState(null, '', location.pathname);
+
+    const token = auth.storedToken();
+    if (token) {
+      try {
+        const remote = await RemoteRepo.connect(token);
+        if (remote) this.repo = remote;
+      } catch {
+        this.toast('Сервер недоступен — работаем в гостевом режиме');
+      }
+    }
+    if (invite) {
+      await this.acceptInvite(invite);
+    } else if (sharedSpace) {
+      this.openSpaceId = sharedSpace;
+      if (this.repo.kind === 'local') this.repo = RemoteRepo.anonymous();
+    }
+    try {
+      await this.reload();
+    } catch (e) {
+      this.handleLoadError(e);
+    }
     if (await isArSupported()) $('btn-mode-ar').hidden = false;
   }
 
   // ---------- data ----------
 
   private async reload(): Promise<void> {
-    this.snapshot = await this.repo.loadMySpace(this.manifest.id);
-    this.coins = (await this.repo.wallet()).coins;
+    const snap =
+      this.openSpaceId && this.repo.loadSpace ? await this.repo.loadSpace(this.openSpaceId) : await this.repo.loadMySpace(this.manifest.id);
+    this.snapshot = snap;
+    this.role = snap.role;
+    this.coins = this.repo.kind === 'remote' && this.repo.userId === 'anon' ? 0 : (await this.repo.wallet()).coins;
     this.inventory = await this.repo.inventory();
-    this.renderer.sync(this.snapshot.placements);
+    this.renderer.sync(snap.placements);
+    if (this.controller.selectedId && !snap.placements.some((p) => p.id === this.controller.selectedId && p.status === 'placed')) {
+      this.controller.select(null);
+    }
+    this.resubscribe();
     this.renderUi();
+  }
+
+  /** Live updates from other players: reload the space when it changes. */
+  private resubscribe(): void {
+    const id = this.snapshot?.space.id ?? null;
+    if (id === this.subscribedTo) return;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.subscribedTo = id;
+    this.presence = [];
+    if (!id || !this.repo.subscribe) return;
+    this.unsubscribe = this.repo.subscribe(id, (e) => {
+      if (e.type === 'presence') {
+        this.presence = e.users;
+        this.renderUi();
+      } else if (e.type === 'deleted') {
+        this.toast('Владелец удалил это пространство');
+        this.openSpaceId = null;
+        void this.reload().catch((err) => this.handleLoadError(err));
+      } else {
+        void this.queueReload();
+      }
+    });
+  }
+
+  /** Coalesces bursts of change events; never reloads in the middle of an action. */
+  private async queueReload(): Promise<void> {
+    if (this.reloadQueued) return;
+    this.reloadQueued = true;
+    await new Promise((r) => setTimeout(r, 150));
+    while (this.busy) await new Promise((r) => setTimeout(r, 100));
+    this.reloadQueued = false;
+    await this.reload().catch(() => undefined);
+  }
+
+  private handleLoadError(e: unknown): void {
+    console.error(e);
+    const code = e instanceof RepoError ? e.code : '';
+    this.toast(
+      code === 'forbidden' || code === 'unauthorized'
+        ? 'Нет доступа к этому пространству'
+        : code === 'not_found'
+          ? 'Пространство не найдено'
+          : 'Не удалось загрузить пространство',
+    );
+    if (this.openSpaceId) {
+      this.openSpaceId = null;
+      if (this.repo instanceof RemoteRepo && !this.repo.token) this.repo = this.guest;
+      void this.reload().catch(() => undefined);
+    }
+  }
+
+  // ---------- account ----------
+
+  private get remote(): RemoteRepo | null {
+    return this.repo instanceof RemoteRepo && this.repo.token ? this.repo : null;
+  }
+
+  private async login(note?: string): Promise<boolean> {
+    const token = await openAuth(note);
+    if (!token) return false;
+    const remote = await RemoteRepo.connect(token);
+    if (!remote) return false;
+    this.repo = remote;
+    this.subscribedTo = null;
+    if (this.guest.hasDraft()) {
+      try {
+        const r = await remote.importGuest(this.guest.draft());
+        this.guest.reset();
+        this.toast(r.skipped ? `Черновик перенесён: ${r.imported} предм., не поместилось: ${r.skipped}` : `Черновик перенесён: ${r.imported} предм.`);
+      } catch (e) {
+        // Already imported earlier: keep the account as is.
+        if (!(e instanceof RepoError)) throw e;
+        this.guest.reset();
+      }
+    } else {
+      this.toast(`Вы вошли как ${remote.me?.user.displayName ?? ''}`);
+    }
+    await this.reload();
+    return true;
+  }
+
+  private async logout(): Promise<void> {
+    const r = this.remote;
+    if (r?.token) await auth.logout(r.token);
+    this.repo = this.guest;
+    this.openSpaceId = null;
+    this.subscribedTo = null;
+    await this.reload();
+    this.toast('Вы вышли. Снова гостевой режим');
+  }
+
+  private async acceptInvite(token: string): Promise<void> {
+    if (!this.remote && !(await this.login('Войдите или зарегистрируйтесь, чтобы принять приглашение'))) return;
+    try {
+      const r = await this.remote!.acceptInvite(token);
+      this.openSpaceId = r.spaceId;
+      this.toast(`Приглашение принято: ${ROLE_LABELS[r.role]}`);
+    } catch {
+      this.toast('Приглашение недействительно или истекло');
+    }
+  }
+
+  /** Whether the current player may move or store this placement. */
+  private canChange(p: Placement): boolean {
+    if (this.role === 'owner' || this.role === 'editor') return true;
+    return this.role === 'contributor' && p.placedBy === this.repo.userId;
+  }
+
+  private get canPlace(): boolean {
+    return this.role !== 'viewer' && this.repo.userId !== 'anon';
   }
 
   private def(id: string): ItemDef | undefined {
@@ -271,10 +430,15 @@ export class Game {
     parts.push(heading === null ? 'Компас: нет данных.' : `Компас: ${Math.round(heading)}°.`);
     $('anchor-status').textContent = parts.join(' ');
     $<HTMLButtonElement>('btn-anchor-align').disabled = !anchor;
+    $<HTMLButtonElement>('btn-anchor-set').hidden = this.role !== 'owner' && this.role !== 'editor';
   }
 
   private async setAnchorHere(): Promise<void> {
     if (!this.snapshot || this.busy) return;
+    if (this.role !== 'owner' && this.role !== 'editor') {
+      this.toast('Якорь ставит владелец или редактор');
+      return;
+    }
     if (!this.gps.supported) {
       this.toast('GPS недоступен на этом устройстве');
       return;
@@ -304,6 +468,8 @@ export class Game {
       this.manual = { ...NO_MANUAL };
       this.align(false);
       this.toast(`Якорь поставлен (±${Math.round(avg.accuracyM)} м)`);
+    } catch (e) {
+      this.toast(this.errorText(e));
     } finally {
       bar.hidden = true;
       fill.style.width = '0';
@@ -325,6 +491,10 @@ export class Game {
 
   private startPlacing(def: ItemDef, moving: Placement | null = null): void {
     if (!this.mode) return;
+    if (!this.canPlace) {
+      this.toast(this.repo.userId === 'anon' ? 'Войдите, чтобы украшать' : 'У вас доступ только на просмотр');
+      return;
+    }
     if (!moving && this.coins < def.price && (this.inventory[def.id] ?? 0) === 0) {
       this.toast('Не хватает монет');
       return;
@@ -348,7 +518,7 @@ export class Game {
       } else {
         await this.repo.place(
           this.snapshot.space.id,
-          { itemDefId: c.itemDefId, parentId: c.parentId, slotIndex: c.slotIndex, pos: c.pos, rot: c.rot, scale: 1, status: 'placed', placedBy: 'guest' },
+          { itemDefId: c.itemDefId, parentId: c.parentId, slotIndex: c.slotIndex, pos: c.pos, rot: c.rot, scale: 1, status: 'placed', placedBy: this.repo.userId },
           st.def.price,
         );
         // Ornaments and small decor are usually placed in series.
@@ -359,10 +529,32 @@ export class Game {
         this.controller.cancel();
       }
     } catch (e) {
-      this.toast(e instanceof RepoError && e.code === 'not_enough_coins' ? 'Не хватает монет' : 'Не получилось сохранить');
-      console.error(e);
+      await this.onWriteError(e);
     } finally {
       this.busy = false;
+    }
+  }
+
+  private errorText(e: unknown): string {
+    if (!(e instanceof RepoError)) return 'Не получилось сохранить';
+    switch (e.code) {
+      case 'not_enough_coins': return 'Не хватает монет';
+      case 'version_conflict': return 'Этот предмет только что изменил другой игрок';
+      case 'rejected': return hintText(e.reason) || 'Сервер не принял изменение';
+      case 'forbidden': return 'Нет прав на это действие';
+      case 'unauthorized': return 'Войдите заново';
+      case 'network': return 'Нет связи с сервером';
+      default: return 'Не получилось сохранить';
+    }
+  }
+
+  /** Shows the reason and, when our copy is stale, reloads the space. */
+  private async onWriteError(e: unknown): Promise<void> {
+    console.error(e);
+    this.toast(this.errorText(e));
+    if (e instanceof RepoError && (e.code === 'version_conflict' || e.code === 'rejected')) {
+      if (e.code === 'version_conflict') this.controller.cancel();
+      await this.reload().catch(() => undefined);
     }
   }
 
@@ -389,6 +581,8 @@ export class Game {
       await this.repo.move(this.snapshot.space.id, p.id, { pos: p.pos, rot, parentId: p.parentId, slotIndex: p.slotIndex }, p.version);
       await this.reload();
       this.controller.select(p.id);
+    } catch (e) {
+      await this.onWriteError(e);
     } finally {
       this.busy = false;
     }
@@ -403,6 +597,8 @@ export class Game {
       this.controller.select(null);
       await this.reload();
       this.toast('Убрано на склад');
+    } catch (e) {
+      await this.onWriteError(e);
     } finally {
       this.busy = false;
     }
@@ -423,10 +619,50 @@ export class Game {
     $('btn-exit').onclick = () => void this.exit();
     $('btn-reset').onclick = async () => {
       if (!confirm('Удалить временную расстановку и начать заново?')) return;
-      this.repo.reset?.();
+      this.guest.reset();
       await this.reload();
       this.toast('Начинаем заново');
     };
+    $('btn-login').onclick = () => void this.login().catch((e) => this.toast(this.errorText(e)));
+    $('btn-logout').onclick = () => void this.logout();
+    $('btn-my-space').onclick = async () => {
+      this.openSpaceId = null;
+      if (!this.remote) this.repo = this.guest;
+      await this.reload().catch((e) => this.handleLoadError(e));
+    };
+    $('btn-share').onclick = () => {
+      $('share-panel').hidden = false;
+      $('share-link').hidden = true;
+      this.renderUi();
+    };
+    $('btn-share-close').onclick = () => ($('share-panel').hidden = true);
+    document.querySelectorAll<HTMLButtonElement>('[data-visibility]').forEach((b) => {
+      b.onclick = async () => {
+        const r = this.remote;
+        if (!r || !this.snapshot) return;
+        try {
+          const space = await r.setVisibility(this.snapshot.space.id, b.dataset.visibility as SpaceVisibility);
+          this.snapshot = { ...this.snapshot, space };
+          if (space.visibility !== 'private') this.showShareLink(`${location.origin}${location.pathname}?space=${space.id}`, 'Ссылка на просмотр');
+          this.renderUi();
+        } catch (e) {
+          this.toast(this.errorText(e));
+        }
+      };
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-invite]').forEach((b) => {
+      b.onclick = async () => {
+        const r = this.remote;
+        if (!r || !this.snapshot) return;
+        try {
+          const role = b.dataset.invite as Exclude<Role, 'owner'>;
+          const token = await r.createInvite(this.snapshot.space.id, role);
+          this.showShareLink(`${location.origin}${location.pathname}?invite=${token}`, `Приглашение: ${ROLE_LABELS[role]}`);
+        } catch (e) {
+          this.toast(this.errorText(e));
+        }
+      };
+    });
     $('btn-anchor').onclick = () => this.openAnchorPanel();
     $('btn-anchor-close').onclick = () => ($('anchor-panel').hidden = true);
     $('btn-anchor-set').onclick = () => void this.setAnchorHere();
@@ -449,8 +685,54 @@ export class Game {
     }, 1000);
   }
 
+  private async showShareLink(url: string, title: string): Promise<void> {
+    const input = $<HTMLInputElement>('share-link');
+    input.value = url;
+    input.hidden = false;
+    input.select();
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    try {
+      if (nav.share) await nav.share({ title, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        this.toast('Ссылка скопирована');
+      }
+    } catch {
+      /* the link stays visible in the field */
+    }
+  }
+
+  private renderAccount(): void {
+    const r = this.remote;
+    const me = r?.me;
+    $('account-status').textContent = me
+      ? `Вы вошли как ${me.user.displayName}. Всё сохраняется в аккаунте.`
+      : 'Гостевой режим: расстановка временная и пропадёт, когда закроешь вкладку.';
+    $('btn-login').hidden = !!me;
+    $('btn-logout').hidden = !me;
+    $('btn-reset').hidden = this.repo !== this.guest;
+    $('btn-my-space').hidden = !this.openSpaceId;
+    const info = $('space-info');
+    if (this.openSpaceId && this.snapshot) {
+      info.hidden = false;
+      info.textContent = `Открыто пространство «${this.snapshot.space.title}». Ваша роль: ${ROLE_LABELS[this.role]}.`;
+    } else {
+      info.hidden = true;
+    }
+    document.querySelectorAll<HTMLButtonElement>('[data-visibility]').forEach((b) =>
+      b.classList.toggle('selected', b.dataset.visibility === this.snapshot?.space.visibility),
+    );
+  }
+
   private renderUi(): void {
+    this.renderAccount();
     const inGame = this.mode !== null;
+    const isOwnerOnline = !!this.remote && this.role === 'owner';
+    $('btn-share').hidden = !(inGame && isOwnerOnline);
+    if (!isOwnerOnline) $('share-panel').hidden = true;
+    const others = this.presence.filter((u) => u.userId !== this.repo.userId).length;
+    $('presence').hidden = !(inGame && others > 0);
+    $('presence').textContent = `👥 ${others + 1}`;
     $('topbar').hidden = !inGame;
     $('bottom').hidden = !inGame;
     $('crosshair').hidden = !(inGame && this.mode?.aimsWithCentre);
@@ -499,6 +781,10 @@ export class Game {
       return;
     }
     const selected = this.snapshot?.placements.find((p) => p.id === this.controller.selectedId);
+    if (selected && !this.canChange(selected)) {
+      add(`Нельзя менять: ${this.role === 'viewer' ? 'вы зритель' : 'это чужой предмет'}`, '', () => this.controller.select(null));
+      return;
+    }
     if (selected) {
       const def = this.def(selected.itemDefId);
       add('Переместить', '', () => this.moveSelected());
@@ -533,6 +819,13 @@ export class Game {
       b.onclick = onClick;
       return b;
     };
+    if (!this.canPlace) {
+      const e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = this.repo.userId === 'anon' ? 'Режим просмотра. Войдите, чтобы украшать своё пространство.' : 'У вас доступ только на просмотр.';
+      box.append(e);
+      return;
+    }
     if (this.tab === 'shop') {
       for (const def of this.manifest.catalog) {
         const owned = this.inventory[def.id] ?? 0;
@@ -549,7 +842,7 @@ export class Game {
       return;
     }
     const groups = new Map<string, Placement[]>();
-    for (const p of stored) groups.set(p.itemDefId, [...(groups.get(p.itemDefId) ?? []), p]);
+    for (const p of stored.filter((x) => this.canChange(x))) groups.set(p.itemDefId, [...(groups.get(p.itemDefId) ?? []), p]);
     for (const [defId, items] of groups) {
       const def = this.def(defId);
       if (def) box.append(card(def, `×${items.length}`, () => this.startPlacing(def, items[0]!), false));

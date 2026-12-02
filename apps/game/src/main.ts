@@ -4,9 +4,9 @@ import { Game } from './game';
 import { LocalRepo } from './data/localRepo';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
-// No server yet: every player is a guest and the draft lives in this tab.
-const repo = new LocalRepo([newyear]);
-const game = new Game(canvas, newyear, repo);
+// Guests keep a draft in this tab; after login the game switches to the server.
+const guest = new LocalRepo([newyear]);
+const game = new Game(canvas, newyear, guest);
 void game.init();
 
 // Handy for debugging from the browser console.

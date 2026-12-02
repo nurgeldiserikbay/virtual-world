@@ -1,0 +1,351 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  canPlace,
+  type Anchor,
+  type CandidatePlacement,
+  type DefLookup,
+  type ModuleManifest,
+  type Placement,
+  type Quat,
+  type Role,
+  type Space,
+  type SpaceVisibility,
+  type Vec3,
+} from '@vw/shared';
+import type { Queryable } from './db.js';
+import { ApiError } from './errors.js';
+import { FREE_SPACES, entitlement, giveItems, takeOrBuy } from './economy.js';
+
+interface SpaceRow {
+  id: string;
+  owner_id: string;
+  module: string;
+  title: string;
+  anchor: Anchor | null;
+  radius_m: number;
+  visibility: SpaceVisibility;
+  max_items: number;
+  version: number;
+}
+
+interface PlacementRow {
+  id: string;
+  space_id: string;
+  item_def_id: string;
+  parent_id: string | null;
+  slot_index: number | null;
+  pos: Vec3;
+  rot: Quat;
+  scale: number;
+  status: 'placed' | 'stored';
+  state: Record<string, unknown> | null;
+  placed_by: string;
+  version: number;
+  updated_at: string | Date;
+}
+
+const SPACE_COLS = 'id, owner_id, module, title, anchor, radius_m, visibility, max_items, version';
+const PLACEMENT_COLS = 'id, space_id, item_def_id, parent_id, slot_index, pos, rot, scale, status, state, placed_by, version, updated_at';
+
+export function toSpace(r: SpaceRow): Space {
+  return {
+    id: r.id,
+    ownerId: r.owner_id,
+    module: r.module,
+    title: r.title,
+    anchor: r.anchor,
+    radiusM: Number(r.radius_m),
+    visibility: r.visibility,
+    maxItems: r.max_items,
+    version: r.version,
+  };
+}
+
+export function toPlacement(r: PlacementRow): Placement {
+  return {
+    id: r.id,
+    spaceId: r.space_id,
+    itemDefId: r.item_def_id,
+    parentId: r.parent_id,
+    slotIndex: r.slot_index,
+    pos: r.pos,
+    rot: r.rot,
+    scale: Number(r.scale),
+    status: r.status,
+    ...(r.state ? { state: r.state } : {}),
+    placedBy: r.placed_by,
+    version: r.version,
+    updatedAt: new Date(r.updated_at).toISOString(),
+  };
+}
+
+export interface Ctx {
+  modules: ModuleManifest[];
+  defs: DefLookup;
+}
+
+/** Space row; `lock` takes a row lock so placements are checked one at a time. */
+export async function getSpace(q: Queryable, id: string, lock = false): Promise<Space> {
+  const { rows } = await q.query<SpaceRow>(`SELECT ${SPACE_COLS} FROM spaces WHERE id = $1 AND deleted_at IS NULL${lock ? ' FOR UPDATE' : ''}`, [id]);
+  if (!rows[0]) throw new ApiError('not_found');
+  return toSpace(rows[0]);
+}
+
+export async function getPlacements(q: Queryable, spaceId: string): Promise<Placement[]> {
+  const { rows } = await q.query<PlacementRow>(`SELECT ${PLACEMENT_COLS} FROM placements WHERE space_id = $1 ORDER BY updated_at`, [spaceId]);
+  return rows.map(toPlacement);
+}
+
+/** Role of a user in a space, or null when the space is not visible to them. */
+export async function roleIn(q: Queryable, space: Space, userId: string | null): Promise<Role | null> {
+  if (userId && space.ownerId === userId) return 'owner';
+  if (userId) {
+    const { rows } = await q.query<{ role: Role }>('SELECT role FROM space_members WHERE space_id = $1 AND user_id = $2', [space.id, userId]);
+    if (rows[0]) return rows[0].role;
+  }
+  return space.visibility === 'private' ? null : 'viewer';
+}
+
+export async function requireRole(q: Queryable, space: Space, userId: string | null, allowed: Role[]): Promise<Role> {
+  const role = await roleIn(q, space, userId);
+  if (!role) throw new ApiError(userId ? 'forbidden' : 'unauthorized');
+  if (!allowed.includes(role)) throw new ApiError('forbidden', { role });
+  return role;
+}
+
+async function bumpVersion(q: Queryable, spaceId: string): Promise<number> {
+  const { rows } = await q.query<{ version: number }>('UPDATE spaces SET version = version + 1 WHERE id = $1 RETURNING version', [spaceId]);
+  return rows[0]!.version;
+}
+
+export async function createSpace(q: Queryable, ctx: Ctx, ownerId: string, moduleId: string, title: string): Promise<Space> {
+  const manifest = ctx.modules.find((m) => m.id === moduleId);
+  if (!manifest) throw new ApiError('bad_request', { message: 'unknown module' });
+  const { rows } = await q.query<{ n: number }>('SELECT count(*)::int AS n FROM spaces WHERE owner_id = $1 AND deleted_at IS NULL', [ownerId]);
+  const slots = FREE_SPACES + (await entitlement(q, ownerId, 'space_slot'));
+  if ((rows[0]?.n ?? 0) >= slots) throw new ApiError('no_space_slots', { slots });
+  const id = randomUUID();
+  const r = await q.query<SpaceRow>(
+    `INSERT INTO spaces (id, owner_id, module, title, radius_m, max_items) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${SPACE_COLS}`,
+    [id, ownerId, moduleId, title, manifest.limits.radiusM, manifest.limits.maxItems],
+  );
+  return toSpace(r.rows[0]!);
+}
+
+/** The player's space for a module, created on first request. */
+export async function mySpace(q: Queryable, ctx: Ctx, userId: string, moduleId: string): Promise<Space> {
+  const { rows } = await q.query<SpaceRow>(
+    `SELECT ${SPACE_COLS} FROM spaces WHERE owner_id = $1 AND module = $2 AND deleted_at IS NULL ORDER BY created_at LIMIT 1`,
+    [userId, moduleId],
+  );
+  if (rows[0]) return toSpace(rows[0]);
+  return createSpace(q, ctx, userId, moduleId, 'Моё пространство');
+}
+
+export async function setAnchor(q: Queryable, spaceId: string, anchor: Anchor): Promise<Space> {
+  const { rows } = await q.query<SpaceRow>(
+    `UPDATE spaces SET anchor = $2::jsonb, anchor_lat = $3, anchor_lng = $4, version = version + 1 WHERE id = $1 RETURNING ${SPACE_COLS}`,
+    [spaceId, JSON.stringify(anchor), anchor.lat, anchor.lng],
+  );
+  return toSpace(rows[0]!);
+}
+
+export interface PlaceInput {
+  itemDefId: string;
+  parentId: string | null;
+  slotIndex: number | null;
+  pos: Vec3;
+  rot: Quat;
+}
+
+function check(ctx: Ctx, space: Space, placements: Placement[], candidate: CandidatePlacement, movingId?: string): void {
+  const def = ctx.defs(candidate.itemDefId);
+  if (!def || def.module !== space.module) throw new ApiError('rejected', { reason: 'unknown_item' });
+  const r = canPlace({
+    candidate,
+    ...(movingId ? { movingId } : {}),
+    placements,
+    defs: ctx.defs,
+    limits: { radiusM: space.radiusM, maxItems: space.maxItems },
+  });
+  if (!r.ok) throw new ApiError('rejected', { reason: r.reason, ...(r.conflictIds ? { conflictIds: r.conflictIds } : {}) });
+}
+
+/** Hang items take the slot position; everything else keeps the given one. */
+function normalise(ctx: Ctx, placements: Placement[], input: PlaceInput): PlaceInput {
+  const def = ctx.defs(input.itemDefId);
+  if (def?.placement === 'floor') return { ...input, parentId: null, slotIndex: null, pos: { ...input.pos, y: 0 } };
+  if (def?.placement === 'hang' && input.parentId !== null && input.slotIndex !== null) {
+    const parent = placements.find((p) => p.id === input.parentId);
+    const slot = parent ? ctx.defs(parent.itemDefId)?.hangSlots?.[input.slotIndex] : undefined;
+    if (slot) return { ...input, pos: { ...slot } };
+  }
+  if (def?.placement === 'surface' && input.parentId !== null) {
+    const parent = placements.find((p) => p.id === input.parentId);
+    const top = parent ? ctx.defs(parent.itemDefId)?.surface?.height : undefined;
+    if (top !== undefined) return { ...input, slotIndex: null, pos: { ...input.pos, y: top } };
+  }
+  return input;
+}
+
+export interface Change {
+  placement: Placement;
+  spaceVersion: number;
+}
+
+/** Places a new item, paid by the player who places it. */
+export async function placeItem(q: Queryable, ctx: Ctx, spaceId: string, userId: string, raw: PlaceInput): Promise<Change> {
+  const space = await getSpace(q, spaceId, true);
+  await requireRole(q, space, userId, ['owner', 'editor', 'contributor']);
+  const placements = await getPlacements(q, spaceId);
+  const input = normalise(ctx, placements, raw);
+  check(ctx, space, placements, input);
+  await takeOrBuy(q, userId, ctx.defs(input.itemDefId)!);
+  const id = randomUUID();
+  const { rows } = await q.query<PlacementRow>(
+    `INSERT INTO placements (id, space_id, item_def_id, parent_id, slot_index, pos, rot, status, placed_by)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, 'placed', $8) RETURNING ${PLACEMENT_COLS}`,
+    [id, spaceId, input.itemDefId, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), userId],
+  );
+  return { placement: toPlacement(rows[0]!), spaceVersion: await bumpVersion(q, spaceId) };
+}
+
+function mayChange(role: Role, p: Placement, userId: string): boolean {
+  return role === 'owner' || role === 'editor' || (role === 'contributor' && p.placedBy === userId);
+}
+
+/** Moves an item (also used to put a stored item back into the scene). */
+export async function moveItem(
+  q: Queryable,
+  ctx: Ctx,
+  spaceId: string,
+  userId: string,
+  id: string,
+  raw: Omit<PlaceInput, 'itemDefId'> & { version: number },
+): Promise<Change> {
+  const space = await getSpace(q, spaceId, true);
+  const role = await requireRole(q, space, userId, ['owner', 'editor', 'contributor']);
+  const placements = await getPlacements(q, spaceId);
+  const cur = placements.find((p) => p.id === id);
+  if (!cur) throw new ApiError('not_found');
+  if (!mayChange(role, cur, userId)) throw new ApiError('forbidden', { role });
+  if (cur.version !== raw.version) throw new ApiError('version_conflict', { placement: cur });
+  const input = normalise(ctx, placements, { ...raw, itemDefId: cur.itemDefId });
+  check(ctx, space, placements, input, id);
+  const { rows } = await q.query<PlacementRow>(
+    `UPDATE placements SET parent_id = $2, slot_index = $3, pos = $4::jsonb, rot = $5::jsonb, status = 'placed',
+       version = version + 1, updated_at = now() WHERE id = $1 RETURNING ${PLACEMENT_COLS}`,
+    [id, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot)],
+  );
+  return { placement: toPlacement(rows[0]!), spaceVersion: await bumpVersion(q, spaceId) };
+}
+
+/** Detaches an item and everything on it into the space storage. */
+export async function storeItem(q: Queryable, spaceId: string, userId: string, id: string): Promise<{ placements: Placement[]; spaceVersion: number }> {
+  const space = await getSpace(q, spaceId, true);
+  const role = await requireRole(q, space, userId, ['owner', 'editor', 'contributor']);
+  const placements = await getPlacements(q, spaceId);
+  const cur = placements.find((p) => p.id === id);
+  if (!cur) throw new ApiError('not_found');
+  if (!mayChange(role, cur, userId)) throw new ApiError('forbidden', { role });
+  const ids = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const p of placements) {
+      if (p.parentId && ids.has(p.parentId) && !ids.has(p.id)) {
+        ids.add(p.id);
+        grew = true;
+      }
+    }
+  }
+  const { rows } = await q.query<PlacementRow>(
+    `UPDATE placements SET status = 'stored', parent_id = NULL, slot_index = NULL, version = version + 1, updated_at = now()
+     WHERE id = ANY($1::text[]) RETURNING ${PLACEMENT_COLS}`,
+    [[...ids]],
+  );
+  return { placements: rows.map(toPlacement), spaceVersion: await bumpVersion(q, spaceId) };
+}
+
+/** Deletes a space; all its items go to the owner's inventory. */
+export async function deleteSpace(q: Queryable, spaceId: string, userId: string): Promise<void> {
+  const space = await getSpace(q, spaceId, true);
+  await requireRole(q, space, userId, ['owner']);
+  const { rows } = await q.query<{ item_def_id: string; n: number }>(
+    'SELECT item_def_id, count(*)::int AS n FROM placements WHERE space_id = $1 GROUP BY item_def_id',
+    [spaceId],
+  );
+  for (const r of rows) await giveItems(q, space.ownerId, r.item_def_id, r.n);
+  await q.query('DELETE FROM placements WHERE space_id = $1', [spaceId]);
+  await q.query('UPDATE spaces SET deleted_at = now(), version = version + 1 WHERE id = $1', [spaceId]);
+}
+
+export async function createInvite(q: Queryable, spaceId: string, userId: string, role: Exclude<Role, 'owner'>, hours: number, maxUses: number): Promise<string> {
+  const space = await getSpace(q, spaceId);
+  await requireRole(q, space, userId, ['owner']);
+  const token = randomBytes(16).toString('base64url');
+  await q.query(
+    `INSERT INTO space_invites (token, space_id, role, created_by, expires_at, max_uses) VALUES ($1, $2, $3, $4, now() + ($5 || ' hours')::interval, $6)`,
+    [token, spaceId, role, userId, String(hours), maxUses],
+  );
+  return token;
+}
+
+const ROLE_RANK: Record<Role, number> = { viewer: 0, contributor: 1, editor: 2, owner: 3 };
+
+export async function acceptInvite(q: Queryable, token: string, userId: string): Promise<{ spaceId: string; role: Role }> {
+  const { rows } = await q.query<{ space_id: string; role: Exclude<Role, 'owner'> }>(
+    `UPDATE space_invites SET uses = uses + 1 WHERE token = $1 AND expires_at > now() AND uses < max_uses RETURNING space_id, role`,
+    [token],
+  );
+  const inv = rows[0];
+  if (!inv) throw new ApiError('invite_invalid');
+  const space = await getSpace(q, inv.space_id);
+  const current = await roleIn(q, { ...space, visibility: 'private' }, userId);
+  // An invite never lowers an existing role.
+  if (current && ROLE_RANK[current] >= ROLE_RANK[inv.role]) return { spaceId: space.id, role: current };
+  await q.query(
+    `INSERT INTO space_members (space_id, user_id, role) VALUES ($1, $2, $3)
+     ON CONFLICT (space_id, user_id) DO UPDATE SET role = $3`,
+    [space.id, userId, inv.role],
+  );
+  return { spaceId: space.id, role: inv.role };
+}
+
+export async function members(q: Queryable, spaceId: string): Promise<{ userId: string; displayName: string; role: Role }[]> {
+  const space = await getSpace(q, spaceId);
+  const { rows } = await q.query<{ user_id: string; display_name: string; role: Role }>(
+    `SELECT m.user_id, u.display_name, m.role FROM space_members m JOIN users u ON u.id = m.user_id WHERE m.space_id = $1 ORDER BY m.created_at`,
+    [spaceId],
+  );
+  const owner = await q.query<{ display_name: string }>('SELECT display_name FROM users WHERE id = $1', [space.ownerId]);
+  return [
+    { userId: space.ownerId, displayName: owner.rows[0]?.display_name ?? '', role: 'owner' },
+    ...rows.map((r) => ({ userId: r.user_id, displayName: r.display_name, role: r.role })),
+  ];
+}
+
+/** Public spaces with an anchor within `radiusM` of a point (bounding-box prefilter + exact distance). */
+export async function nearby(q: Queryable, lat: number, lng: number, radiusM: number): Promise<(Space & { distanceM: number; ownerName: string })[]> {
+  const dLat = radiusM / 111_320;
+  const dLng = radiusM / (111_320 * Math.max(0.05, Math.cos((lat * Math.PI) / 180)));
+  const { rows } = await q.query<SpaceRow & { owner_name: string }>(
+    `SELECT s.${SPACE_COLS.split(', ').join(', s.')}, u.display_name AS owner_name FROM spaces s JOIN users u ON u.id = s.owner_id
+     WHERE s.deleted_at IS NULL AND s.visibility = 'public' AND s.anchor_lat BETWEEN $1 AND $2 AND s.anchor_lng BETWEEN $3 AND $4
+     LIMIT 200`,
+    [lat - dLat, lat + dLat, lng - dLng, lng + dLng],
+  );
+  const R = 6_371_000;
+  const rad = Math.PI / 180;
+  return rows
+    .map((r) => {
+      const s = toSpace(r);
+      const a = s.anchor!;
+      const h = Math.sin(((a.lat - lat) * rad) / 2) ** 2 + Math.cos(lat * rad) * Math.cos(a.lat * rad) * Math.sin(((a.lng - lng) * rad) / 2) ** 2;
+      return { ...s, ownerName: r.owner_name, distanceM: 2 * R * Math.asin(Math.sqrt(h)) };
+    })
+    .filter((s) => s.distanceM <= radiusM)
+    .sort((a, b) => a.distanceM - b.distanceM);
+}
+
+export { mayChange };

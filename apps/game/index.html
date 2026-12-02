@@ -23,15 +23,66 @@
             <button id="btn-mode-camera" class="btn">Камера + гироскоп</button>
             <button id="btn-mode-3d" class="btn">3D-просмотр</button>
           </div>
-          <p class="guest-note">Гостевой режим: расстановка временная и пропадёт, когда закроешь вкладку.</p>
+          <p id="space-info" class="space-info" hidden></p>
+          <div id="account" class="account">
+            <p id="account-status" class="guest-note">Гостевой режим: расстановка временная и пропадёт, когда закроешь вкладку.</p>
+            <div class="row">
+              <button id="btn-login" class="btn">Войти или зарегистрироваться</button>
+              <button id="btn-my-space" class="btn" hidden>Моё пространство</button>
+              <button id="btn-logout" class="btn-link" hidden>Выйти</button>
+            </div>
+          </div>
           <button id="btn-reset" class="btn-link">Начать заново</button>
         </div>
+      </section>
+
+      <section id="auth-panel" class="modal" hidden data-ui-block>
+        <form id="auth-form" class="modal-card">
+          <div class="panel-head">
+            <strong id="auth-title">Вход</strong>
+            <button type="button" id="btn-auth-close" class="chip">✕</button>
+          </div>
+          <p id="auth-note" class="muted small" hidden></p>
+          <div class="tabs">
+            <button type="button" data-auth="login" class="tab active">Вход</button>
+            <button type="button" data-auth="register" class="tab">Регистрация</button>
+          </div>
+          <label class="field" id="field-name" hidden>Имя<input id="auth-name" autocomplete="nickname" maxlength="40" /></label>
+          <label class="field">Email<input id="auth-email" type="email" autocomplete="email" required /></label>
+          <label class="field">Пароль<input id="auth-password" type="password" autocomplete="current-password" minlength="6" required /></label>
+          <p id="auth-error" class="error small" hidden></p>
+          <button id="btn-auth-submit" class="btn btn-primary" type="submit">Войти</button>
+          <p class="muted small">Временная расстановка гостя перенесётся в аккаунт.</p>
+        </form>
+      </section>
+
+      <section id="share-panel" class="panel share-panel" hidden data-ui-block>
+        <div class="panel-head">
+          <strong>Поделиться пространством</strong>
+          <button id="btn-share-close" class="chip">✕</button>
+        </div>
+        <p class="muted small">Кто видит пространство:</p>
+        <div class="row" id="visibility">
+          <button data-visibility="private" class="btn">Только участники</button>
+          <button data-visibility="link" class="btn">По ссылке</button>
+          <button data-visibility="public" class="btn">Все рядом</button>
+        </div>
+        <p class="muted small">Пригласить по ссылке:</p>
+        <div class="row">
+          <button data-invite="editor" class="btn">Редактор</button>
+          <button data-invite="contributor" class="btn">Дарящий</button>
+          <button data-invite="viewer" class="btn">Зритель</button>
+        </div>
+        <p class="muted small" id="share-roles">Редактор меняет всё, дарящий добавляет свои игрушки, зритель только смотрит.</p>
+        <input id="share-link" class="share-link" readonly hidden />
       </section>
 
       <header id="topbar" class="topbar" hidden data-ui-block>
         <button id="btn-exit" class="chip" aria-label="Выйти">✕</button>
         <span id="mode-label" class="chip"></span>
         <button id="btn-anchor" class="chip" hidden>📍 Якорь</button>
+        <button id="btn-share" class="chip" hidden>🔗</button>
+        <span id="presence" class="chip" hidden></span>
         <span class="spacer"></span>
         <span id="coins" class="chip coins">🪙 0</span>
       </header>

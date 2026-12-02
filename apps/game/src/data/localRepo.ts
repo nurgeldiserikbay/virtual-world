@@ -32,6 +32,7 @@ function uid(): string {
  */
 export class LocalRepo implements SpaceRepository {
   readonly kind = 'local' as const;
+  readonly userId = 'guest';
   private state: GuestState | null = null;
 
   constructor(
@@ -83,7 +84,7 @@ export class LocalRepo implements SpaceRepository {
 
   async loadMySpace(moduleId: string): Promise<SpaceSnapshot> {
     const s = this.load(moduleId);
-    return { space: structuredClone(s.space), placements: structuredClone(s.placements) };
+    return { space: structuredClone(s.space), placements: structuredClone(s.placements), role: 'owner' };
   }
 
   async setAnchor(_spaceId: string, anchor: Anchor): Promise<Space> {
@@ -157,6 +158,30 @@ export class LocalRepo implements SpaceRepository {
 
   async inventory(): Promise<Record<string, number>> {
     return { ...this.require().inventory };
+  }
+
+  /** True when the guest has placed or stored anything. */
+  hasDraft(): boolean {
+    const raw = this.storage.getItem(this.key);
+    if (!raw) return false;
+    try {
+      const s = JSON.parse(raw) as GuestState;
+      return s.placements.length > 0 || s.space.anchor !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The draft in the form the server's import endpoint expects. */
+  draft(): { module: string; anchor: Anchor | null; placements: Pick<Placement, 'id' | 'itemDefId' | 'parentId' | 'slotIndex' | 'pos' | 'rot' | 'status'>[] } | null {
+    const raw = this.storage.getItem(this.key);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as GuestState;
+    return {
+      module: s.space.module,
+      anchor: s.space.anchor,
+      placements: s.placements.map(({ id, itemDefId, parentId, slotIndex, pos, rot, status }) => ({ id, itemDefId, parentId, slotIndex, pos, rot, status })),
+    };
   }
 
   /** Clears the guest draft (used by the "start over" button). */

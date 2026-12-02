@@ -6,7 +6,14 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 // opened on a phone; the browser will warn about the self-signed certificate.
 export default defineConfig(({ mode }) => ({
   plugins: mode === 'https' ? [basicSsl()] : [],
-  server: { host: true },
+  server: {
+    host: true,
+    // apps/server runs on :8787 (`pnpm dev:server`); REST and WebSocket go through here.
+    proxy: { '/api': { target: 'http://localhost:8787', ws: true } },
+  },
+  preview: {
+    proxy: { '/api': { target: 'http://localhost:8787', ws: true } },
+  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2500,

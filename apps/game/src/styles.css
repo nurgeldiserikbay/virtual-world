@@ -208,3 +208,37 @@ button.chip { cursor: pointer; }
 .card .name { font-size: 12px; margin-top: 2px; line-height: 1.2; min-height: 29px; }
 .card .price { font-size: 12px; color: var(--accent); margin-top: 2px; }
 .empty { color: var(--muted); font-size: 13px; padding: 14px 4px; }
+
+/* Account, auth and sharing */
+.account { margin-top: 6px; }
+.account .row { justify-content: center; align-items: center; }
+.account .row .btn { flex: 0 1 auto; }
+.space-info { background: rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 10px; font-size: 14px; }
+.modal { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(5, 10, 18, 0.6); }
+.modal-card {
+  width: 100%;
+  max-width: 380px;
+  display: grid;
+  gap: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.field input, .share-link {
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.error { color: #ff9a9b; }
+.share-panel { top: 60px; max-width: 420px; margin: 0 auto; display: grid; gap: 8px; }
+.share-panel .row .btn { font-size: 13px; padding: 9px 8px; }
+.btn.selected { border-color: var(--accent); color: var(--accent); }
+.share-link { width: 100%; font-size: 13px; }
