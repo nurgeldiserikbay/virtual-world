@@ -863,3 +863,35 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
   0%, 100% { transform: translateX(-26px) rotate(-12deg); }
   50% { transform: translateX(26px) rotate(12deg); }
 }
+
+/* ---------- Over the camera: keep the room in view ---------- */
+.drawer-fold {
+  width: 40px;
+  height: 34px;
+  border-radius: 999px;
+  border: var(--bw) solid var(--line);
+  background: var(--snow);
+  font-size: 18px;
+  font-weight: 900;
+  box-shadow: var(--drop-sm);
+}
+.drawer.collapsed .catalog { display: none; }
+.drawer.collapsed .drawer-box { padding-bottom: calc(4px + env(safe-area-inset-bottom)); margin-top: 8px; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border: 0; box-shadow: none; }
+.drawer.collapsed .drawer-tabs { transform: none; margin-bottom: 0; padding: 0 4px; }
+.real .hud-top { padding: 8px 10px; }
+.real .icon-btn { width: 42px; height: 42px; font-size: 20px; border-radius: 14px; }
+.real .coin-pill { font-size: 16px; padding: 2px 10px 2px 2px; }
+.real .coin-pill .coin { width: 28px; height: 28px; font-size: 16px; }
+.real .hud-side { top: 64px; gap: 8px; }
+.real .side-btn .ico { width: 44px; height: 44px; font-size: 20px; }
+.real .side-btn .cap { display: none; }
+.real .coach { font-size: 14px; padding: 7px 12px; }
+.real .drawer-tab { padding: 5px 12px; font-size: 14px; }
+.real .card { width: 82px; padding: 4px 4px 6px; border-radius: 16px; }
+.real .card .icon { height: 52px; border-radius: 12px; }
+.real .card .icon img { width: 54px; height: 54px; }
+.real .card .name { font-size: 11px; min-height: 24px; }
+.real .card .price { font-size: 12px; }
+.real .hint { top: 60px; font-size: 13px; padding: 6px 12px; }
+.real .actions .btn { font-size: 15px; padding: 9px 12px; }
+.real .actions .round { width: 44px; height: 44px; }

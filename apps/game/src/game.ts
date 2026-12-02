@@ -97,6 +97,10 @@ export class Game {
   /** Slowly circles the player's space behind the main menu. */
   private readonly menuCam: ArcRotateCamera;
   private arSupported = false;
+  /** Minimum ms between frames (0 = every display frame). */
+  private frameCap = 0;
+  /** The shop's item row is shown (it folds away over the camera). */
+  private drawerOpen = true;
   /** Session point the space's centre is put on when the player is near it. */
   private originAhead: { x: number; z: number } | null = null;
   /** The player put the space where they aimed: GPS no longer moves it this session. */
@@ -175,9 +179,16 @@ export class Game {
         this.pops = this.pops.filter((p) => p.t < 1 && !p.mesh.isDisposed());
       }
     });
+    let last = 0;
     this.engine.runRenderLoop(() => {
-      if (this.scene.activeCamera) this.scene.render();
+      if (!this.scene.activeCamera) return;
+      const now = performance.now();
+      // A frame budget a little under the cap absorbs the display's timing jitter.
+      if (this.frameCap && now - last < this.frameCap - 4) return;
+      last = now;
+      this.scene.render();
     });
+    this.engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2));
     window.addEventListener('resize', () => this.engine.resize());
     this.bindUi();
   }
@@ -576,7 +587,17 @@ export class Game {
     ToonPlugin.realism = real ? 0.7 : 0.3;
     setOutlineStyle(this.scene, real);
     this.renderer.setRealWorld(real);
-    this.glow.intensity = real ? 0.35 : 0.6;
+    // Over the camera the phone also runs tracking: fewer pixels and no glow
+    // keep it smooth. A phone screen at ~1.3 pixels per point still looks sharp
+    // over a camera picture; the 3D world gets up to 2.
+    this.glow.isEnabled = !real;
+    const dpr = window.devicePixelRatio || 1;
+    this.engine.setHardwareScalingLevel(1 / Math.min(dpr, real ? 1.3 : 2));
+    // Tracking in the page and the gyro camera run at a steady 30 fps.
+    this.frameCap = real && this.mode?.kind !== 'ar' ? 1000 / 30 : 0;
+    document.body.classList.toggle('real', real);
+    // Over the camera the shop starts folded, so the room stays in view.
+    this.drawerOpen = !real;
   }
 
   /** The best real-world view this device offers, or null (desktop). */
@@ -945,6 +966,8 @@ export class Game {
       return;
     }
     sfx.play('tap');
+    // While placing over the camera, the shop gets out of the way.
+    if (this.mode?.needsAnchor) this.drawerOpen = false;
     this.controller.start(def, moving);
   }
 
@@ -1052,6 +1075,11 @@ export class Game {
       void this.enterReal(real);
     };
     $('btn-camera-retry').onclick = () => void this.play();
+    $('drawer-fold').onclick = () => {
+      this.drawerOpen = !this.drawerOpen;
+      sfx.play('tap');
+      this.renderUi();
+    };
     $('btn-camera-3d').onclick = () => {
       $('camera-panel').hidden = true;
       void this.enter('3d');
@@ -1148,7 +1176,11 @@ export class Game {
     });
     document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
       b.onclick = () => {
-        this.tab = b.dataset.tab as 'shop' | 'storage';
+        const tab = b.dataset.tab as 'shop' | 'storage';
+        // Tapping the open tab folds the shop away; any tab opens it.
+        this.drawerOpen = !(this.drawerOpen && this.tab === tab);
+        this.tab = tab;
+        sfx.play('tap');
         this.renderUi();
       };
     });
@@ -1261,6 +1293,8 @@ export class Game {
     $('mode-label').textContent = this.spaceTitle();
     this.renderCoins();
     document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
+    $('bottom').classList.toggle('collapsed', !this.drawerOpen);
+    $('drawer-fold').textContent = this.drawerOpen ? '▾' : '▴';
     const stored = (this.snapshot?.placements ?? []).filter((p) => p.status === 'stored');
     $('storage-count').textContent = stored.length ? String(stored.length) : '';
     this.renderHint();

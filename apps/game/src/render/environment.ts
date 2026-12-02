@@ -259,7 +259,13 @@ export class Environment {
     for (const m of this.sceneryMeshes) m.setEnabled(!real);
     this.scene.fogEnabled = !real;
     this.scene.imageProcessingConfiguration.vignetteEnabled = !real;
-    this.snow.emitRate = real ? 60 : 160;
+    // No snow falling inside the player's room.
+    if (real) {
+      this.snow.stop();
+      this.snow.reset();
+    } else {
+      this.snow.start();
+    }
     this.scene.clearColor = real ? new Color4(0, 0, 0, 0) : new Color4(0.1, 0.13, 0.27, 1);
   }
 
