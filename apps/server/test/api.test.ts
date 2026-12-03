@@ -436,3 +436,15 @@ describe('daily quests', () => {
     }
   });
 });
+
+describe('cross-origin requests', () => {
+  it('lets the game (another origin) use every method it needs', async () => {
+    const res = await app.server.inject({
+      method: 'OPTIONS',
+      url: '/api/spaces/x/placements/y',
+      headers: { origin: 'https://vw-game.onrender.com', 'access-control-request-method': 'PATCH', 'access-control-request-headers': 'content-type,authorization' },
+    });
+    const allowed = String(res.headers['access-control-allow-methods']);
+    for (const m of ['GET', 'POST', 'PATCH', 'DELETE', 'PUT']) expect(allowed).toContain(m);
+  });
+});

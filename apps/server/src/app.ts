@@ -130,7 +130,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const ads = opts.ads ?? adsConfigFromEnv({});
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1_000_000 });
 
-  await app.register(cors, { origin: opts.corsOrigin ?? true });
+  // The game runs on another origin: every method it uses must pass the preflight
+  // (the plugin allows only GET, HEAD and POST unless told otherwise).
+  await app.register(cors, {
+    origin: opts.corsOrigin ?? true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    maxAge: 86400,
+  });
   app.addHook('onRequest', async () => {
     catalog.refreshIfStale();
   });
