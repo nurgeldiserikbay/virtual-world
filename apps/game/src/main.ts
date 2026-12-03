@@ -5,6 +5,7 @@ import './styles.css';
 import newyear from '@vw/module-newyear';
 import type { ModuleManifest } from '@vw/shared';
 import { Game } from './game';
+import { startTelemetry, track } from './telemetry';
 import { LocalRepo } from './data/localRepo';
 import { detectLang, setLang } from './i18n';
 import { API_BASE } from './data/remoteRepo';
@@ -57,6 +58,8 @@ async function loadManifest(): Promise<ModuleManifest> {
 async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   // Texts first, so the very first frame is already in the player's language.
+  startTelemetry();
+  track('app_open', { lang: navigator.language.slice(0, 10), phone: matchMedia('(pointer: coarse)').matches });
   performance.mark('vw-start');
   const [manifest] = await Promise.all([loadManifest(), setLang(detectLang())]);
   performance.mark('vw-manifest');
@@ -65,6 +68,7 @@ async function start(): Promise<void> {
   const game = new Game(canvas, manifest, guest);
   await game.init();
   performance.mark('vw-ready');
+  track('menu_ready', { ms: Math.round(performance.now()) });
   // Handy for debugging from the browser console.
   (window as unknown as { vw: Game }).vw = game;
 }

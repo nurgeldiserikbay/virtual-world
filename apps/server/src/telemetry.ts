@@ -1,0 +1,161 @@
+/**
+ * Our own, minimal analytics and error reports — no third-party service.
+ *
+ * The game sends small batches: named events (what players do) and errors
+ * (what broke on their phones). Players are told apart by a random id kept in
+ * the browser, plus the account id when signed in. Nothing else about the
+ * person is stored. Events older than 90 days are deleted.
+ */
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import type { Queryable } from './db.js';
+
+/** Event names the game may send; anything else is dropped. */
+export const EVENT_NAMES = [
+  'app_open',
+  'menu_ready',
+  'play_click',
+  'mode_start',
+  'mode_fail',
+  'shop_open',
+  'tree_placed',
+  'item_placed',
+  'rope_hung',
+  'photo',
+  'video',
+  'share',
+  'tip',
+  'ad_reward',
+  'login',
+  'quest_claim',
+] as const;
+
+/** Steps of the main path, in order: how many players get how far. */
+export const FUNNEL = ['app_open', 'play_click', 'mode_start', 'tree_placed', 'item_placed'] as const;
+
+const prop = z.union([z.string().max(120), z.number(), z.boolean(), z.null()]);
+export const telemetryBody = z.object({
+  anonId: z.string().regex(/^[a-zA-Z0-9-]{8,64}$/),
+  /** Sign-in token (beacons cannot send headers). */
+  token: z.string().max(200).optional(),
+  version: z.string().max(40).optional(),
+  events: z
+    .array(z.object({ name: z.string().max(40), props: z.record(z.string().max(40), prop).optional() }))
+    .max(50)
+    .default([]),
+  errors: z
+    .array(z.object({ message: z.string().max(500), stack: z.string().max(4000).optional(), url: z.string().max(300).optional() }))
+    .max(10)
+    .default([]),
+});
+export type TelemetryBody = z.infer<typeof telemetryBody>;
+
+/** A rough per-sender limit, so one broken phone cannot flood the tables. */
+const recent = new Map<string, { n: number; since: number }>();
+export function allowTelemetry(key: string, now = Date.now()): boolean {
+  const r = recent.get(key);
+  if (!r || now - r.since > 60_000) {
+    recent.set(key, { n: 1, since: now });
+    if (recent.size > 20_000) recent.clear();
+    return true;
+  }
+  r.n++;
+  return r.n <= 30;
+}
+
+/** Same error, same row: the message and the first line of code it points at. */
+export function errorFingerprint(message: string, stack = ''): string {
+  const frame = stack.split('\n').find((l) => /:\d+:\d+/.test(l)) ?? '';
+  // Build hashes in file names change with every release: keep only the file stem.
+  const where = frame.replace(/https?:\/\/[^/]+/, '').replace(/-[A-Za-z0-9_]{6,}\.js/, '.js').replace(/:\d+:\d+/, '');
+  return createHash('sha1').update(`${message.slice(0, 200)}|${where.trim()}`).digest('hex').slice(0, 20);
+}
+
+export async function recordTelemetry(q: Queryable, body: TelemetryBody, userId: string | null, ua: string): Promise<void> {
+  const allowed = new Set<string>(EVENT_NAMES);
+  for (const e of body.events) {
+    if (!allowed.has(e.name)) continue;
+    await q.query('INSERT INTO events (anon_id, user_id, name, props, version) VALUES ($1, $2, $3, $4::jsonb, $5)', [
+      body.anonId,
+      userId,
+      e.name,
+      JSON.stringify(e.props ?? {}),
+      body.version ?? null,
+    ]);
+  }
+  for (const err of body.errors) {
+    const fp = errorFingerprint(err.message, err.stack);
+    await q.query(
+      `INSERT INTO client_errors (fingerprint, message, stack, url, ua, version, players)
+       VALUES ($1, $2, $3, $4, $5, $6, ARRAY[$7])
+       ON CONFLICT (fingerprint) DO UPDATE SET
+         count = client_errors.count + 1, last_at = now(), version = EXCLUDED.version, ua = EXCLUDED.ua,
+         players = CASE WHEN $7 = ANY(client_errors.players) OR cardinality(client_errors.players) >= 200
+                        THEN client_errors.players ELSE array_append(client_errors.players, $7) END`,
+      [fp, err.message, err.stack ?? null, err.url ?? null, ua.slice(0, 300), body.version ?? null, body.anonId],
+    );
+  }
+}
+
+export async function pruneTelemetry(q: Queryable): Promise<void> {
+  await q.query(`DELETE FROM events WHERE at < now() - interval '90 days'`);
+  await q.query(`DELETE FROM client_errors WHERE last_at < now() - interval '90 days'`);
+}
+
+export interface Analytics {
+  days: number;
+  funnel: { step: string; players: number }[];
+  daily: { day: string; players: number; newPlayers: number }[];
+  /** Of the players first seen on a day, how many came back the next day. */
+  retention: { day: string; cohort: number; returned: number }[];
+  topItems: { item: string; n: number }[];
+  modes: { kind: string; n: number }[];
+  errors: { fingerprint: string; message: string; stack: string | null; count: number; players: number; firstAt: string; lastAt: string; version: string | null; ua: string | null }[];
+}
+
+export async function analytics(q: Queryable, days: number): Promise<Analytics> {
+  const since = `now() - interval '${Math.max(1, Math.min(90, Math.floor(days)))} days'`;
+  const funnel: Analytics['funnel'] = [];
+  for (const step of FUNNEL) {
+    const { rows } = await q.query<{ n: number }>(`SELECT count(DISTINCT anon_id)::int AS n FROM events WHERE name = $1 AND at > ${since}`, [step]);
+    funnel.push({ step, players: rows[0]!.n });
+  }
+  const { rows: daily } = await q.query<{ day: string; players: number; new_players: number }>(
+    `WITH first AS (SELECT anon_id, min(at)::date AS d FROM events GROUP BY anon_id)
+     SELECT to_char(e.at::date, 'YYYY-MM-DD') AS day, count(DISTINCT e.anon_id)::int AS players,
+            count(DISTINCT e.anon_id) FILTER (WHERE f.d = e.at::date)::int AS new_players
+       FROM events e JOIN first f USING (anon_id)
+      WHERE e.at > ${since} GROUP BY e.at::date ORDER BY e.at::date`,
+  );
+  const { rows: retention } = await q.query<{ day: string; cohort: number; returned: number }>(
+    `WITH first AS (SELECT anon_id, min(at)::date AS d FROM events GROUP BY anon_id),
+          seen AS (SELECT DISTINCT anon_id, at::date AS d FROM events)
+     SELECT to_char(f.d, 'YYYY-MM-DD') AS day, count(*)::int AS cohort,
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM seen s WHERE s.anon_id = f.anon_id AND s.d = f.d + 1))::int AS returned
+       FROM first f WHERE f.d > (${since})::date AND f.d < current_date
+      GROUP BY f.d ORDER BY f.d`,
+  );
+  const { rows: topItems } = await q.query<{ item: string; n: number }>(
+    `SELECT props->>'item' AS item, count(*)::int AS n FROM events
+      WHERE name = 'item_placed' AND at > ${since} AND props ? 'item' GROUP BY 1 ORDER BY 2 DESC LIMIT 15`,
+  );
+  const { rows: modes } = await q.query<{ kind: string; n: number }>(
+    `SELECT COALESCE(props->>'kind', '?') AS kind, count(DISTINCT anon_id)::int AS n FROM events
+      WHERE name = 'mode_start' AND at > ${since} GROUP BY 1 ORDER BY 2 DESC`,
+  );
+  const { rows: errors } = await q.query<{
+    fingerprint: string; message: string; stack: string | null; count: number; players: number; first_at: string; last_at: string; version: string | null; ua: string | null;
+  }>(
+    `SELECT fingerprint, message, stack, count, cardinality(players)::int AS players, first_at::text, last_at::text, version, ua
+       FROM client_errors WHERE last_at > ${since} ORDER BY last_at DESC LIMIT 50`,
+  );
+  return {
+    days,
+    funnel,
+    daily: daily.map((d) => ({ day: d.day, players: d.players, newPlayers: d.new_players })),
+    retention,
+    topItems,
+    modes,
+    errors: errors.map((e) => ({ fingerprint: e.fingerprint, message: e.message, stack: e.stack, count: e.count, players: e.players, firstAt: e.first_at, lastAt: e.last_at, version: e.version, ua: e.ua })),
+  };
+}

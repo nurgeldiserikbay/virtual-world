@@ -38,6 +38,7 @@ import { ToonPlugin } from './render/toon';
 import { renderThumbnails } from './render/thumbnails';
 import { PlacementController } from './interaction/placementController';
 import { RopePlacer, sliderFromSlack, slackFromSlider } from './interaction/ropePlacer';
+import { reportError, setTokenSource, track } from './telemetry';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
 import { Compass, Gps, requestOrientationPermission } from './geo/sensors';
 import type { ModeKind, ViewMode } from './modes/types';
@@ -228,6 +229,7 @@ export class Game {
   }
 
   async init(): Promise<void> {
+    setTokenSource(() => this.remote?.token ?? null);
     const params = new URLSearchParams(location.search);
     const invite = params.get('invite');
     const sharedSpace = params.get('space');
@@ -497,6 +499,7 @@ export class Game {
         this.coins = res.coins;
         this.renderUi();
         this.toast(t('toast.adReward', { n: res.reward }), 'reward');
+        track('ad_reward', { reward: res.reward });
       } else {
         this.toast(
           res.reason === 'daily_limit'
@@ -566,6 +569,7 @@ export class Game {
     const photo = await this.takePhoto();
     if (!photo) return;
     const result = await shareOrDownload(await toBlob(photo), `virtual-world-${Date.now()}.jpg`, t('photo.shareTitle'));
+    track('photo', { result: String(result), mode: this.mode?.kind ?? null });
     if (result === 'downloaded') this.toast(t('photo.saved'));
     // Only native WebXR keeps the camera picture away from the page.
     if (this.mode?.kind === 'ar') this.toast(t('photo.cameraNote'));
@@ -578,6 +582,7 @@ export class Game {
     try {
       const snap = await this.remote!.createSnapshot(this.snapshot.space.id, photo ? previewDataUrl(photo) : null);
       const url = `${location.origin}${location.pathname}?snapshot=${snap.id}`;
+      track('share', { kind: '3d' });
       const input = $<HTMLInputElement>('snapshot-link');
       input.value = url;
       input.hidden = false;
@@ -603,6 +608,7 @@ export class Game {
     if (!remote) return false;
     this.repo = remote;
     this.subscribedTo = null;
+    track('login');
     if (this.guest.hasDraft()) {
       try {
         const r = await remote.importGuest(this.guest.draft());
@@ -708,6 +714,7 @@ export class Game {
    * being dropped into 3D silently. Computers get the 3D view.
    */
   private async play(): Promise<void> {
+    track('play_click');
     sfx.unlock();
     sfx.play('start');
     $('camera-panel').hidden = true;
@@ -782,12 +789,15 @@ export class Game {
       }
     } catch (e) {
       console.error(e);
+      if (kind === '3d') reportError(e, 'start-3d');
+      track('mode_fail', { kind, reason: String((e as { name?: string })?.name ?? (e as Error)?.message ?? e).slice(0, 80) });
       this.mode = null;
       this.scene.activeCamera = this.menuCam;
       if (kind === '3d') this.toast(t('toast.startFailed'));
       return e ?? new Error('failed');
     }
     this.mode.onTap = () => void this.handleTap();
+    track('mode_start', { kind });
     this.syncScene();
     const real = this.mode.needsAnchor;
     this.setRealWorldLook(real);
@@ -1101,6 +1111,7 @@ export class Game {
           { itemDefId: c.itemDefId, parentId: c.parentId, slotIndex: c.slotIndex, pos: c.pos, rot: c.rot, scale: 1, status: 'placed', placedBy: this.repo.userId },
           st.def.price,
         );
+        track((st.def.hangSlots?.length ?? 0) > 0 ? 'tree_placed' : 'item_placed', { item: st.def.id, cat: st.def.category });
         // Ornaments and small decor are usually placed in series.
         if (st.def.placement === 'floor') this.controller.cancel();
       }
@@ -1137,6 +1148,8 @@ export class Game {
   /** Shows the reason and, when our copy is stale, reloads the space. */
   private async onWriteError(e: unknown): Promise<void> {
     console.error(e);
+    // Refusals the server explains are part of the game; anything else is a bug.
+    if (!(e instanceof RepoError)) reportError(e, 'save');
     this.toast(this.errorText(e), 'error');
     if (e instanceof RepoError && (e.code === 'version_conflict' || e.code === 'rejected')) {
       if (e.code === 'version_conflict') this.controller.cancel();
@@ -1282,6 +1295,7 @@ export class Game {
         // Tapping the open tab folds the shop away; any tab opens it.
         this.drawerOpen = !(this.drawerOpen && this.tab === tab);
         this.tab = tab;
+        if (this.drawerOpen && tab === 'shop') track('shop_open');
         sfx.play('tap');
         this.renderUi();
       };
@@ -1911,6 +1925,7 @@ export class Game {
           { itemDefId: rs.def.id, ...where, scale: 1, status: 'placed', placedBy: this.repo.userId, state: state as unknown as Record<string, unknown> },
           ropePrice(rs.def, rs.length),
         );
+        track('rope_hung', { item: rs.def.id, len: rs.length, points: state.points.length });
       }
       this.ropes.cancel();
       sfx.play('reward');

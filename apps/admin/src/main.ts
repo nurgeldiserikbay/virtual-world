@@ -93,6 +93,7 @@ function renderLogin(message = ''): void {
 
 const TABS = [
   ['overview', 'Обзор'],
+  ['analytics', 'Аналитика'],
   ['catalog', 'Каталог'],
   ['users', 'Игроки'],
   ['spaces', 'Пространства'],
@@ -123,6 +124,7 @@ async function renderTab(): Promise<void> {
   main.replaceChildren(h('p', { class: 'muted' }, 'Загрузка…'));
   try {
     if (tab === 'overview') await overview();
+    else if (tab === 'analytics') await analyticsTab();
     else if (tab === 'catalog') await catalog();
     else if (tab === 'users') await users();
     else if (tab === 'spaces') await spaces();
@@ -161,6 +163,73 @@ async function overview(): Promise<void> {
     table(['Причина', 'Операций', 'Сумма'], (s.ledgerToday as Json[]).map((r) => [r.reason, r.n, r.delta])),
   );
 }
+
+// ---------- analytics ----------
+
+const STEP_NAMES: Record<string, string> = {
+  app_open: 'Открыли игру',
+  play_click: 'Нажали «Играть»',
+  mode_start: 'Камера запустилась',
+  tree_placed: 'Поставили ёлку',
+  item_placed: 'Поставили украшение',
+};
+let analyticsDays = 14;
+
+async function analyticsTab(): Promise<void> {
+  const a = await api('GET', `/admin/analytics?days=${analyticsDays}`);
+  const funnel = a.funnel as { step: string; players: number }[];
+  const top = Math.max(1, funnel[0]?.players ?? 1);
+  const bar = (value: number, max: number, label: string) =>
+    h('div', { class: 'bar-row' }, h('span', { class: 'bar-label' }, label), h('span', { class: 'bar' }, h('span', { class: 'fill', style: `width:${Math.round((value / Math.max(1, max)) * 100)}%` })), h('b', {}, value));
+  const daily = a.daily as { day: string; players: number; newPlayers: number }[];
+  const maxDay = Math.max(1, ...daily.map((d) => d.players));
+  const days = h(
+    'div',
+    { class: 'toolbar' },
+    ...[1, 7, 14, 30, 90].map((d) =>
+      h('button', { class: d === analyticsDays ? 'active' : '', onclick: () => { analyticsDays = d; void renderTab(); } }, d === 1 ? 'Сутки' : `${d} дн.`),
+    ),
+  );
+  main.replaceChildren(
+    h('h2', {}, 'Аналитика'),
+    days,
+    h('h3', {}, 'Воронка: сколько игроков доходит до шага'),
+    ...funnel.map((f, i) => {
+      const prev = i === 0 ? f.players : funnel[i - 1]!.players;
+      const pct = prev ? Math.round((f.players / prev) * 100) : 0;
+      return bar(f.players, top, `${STEP_NAMES[f.step] ?? f.step}${i ? ` · ${pct}% от пред.` : ''}`);
+    }),
+    h('h3', {}, 'Игроки по дням (всего / новых)'),
+    ...(daily.length ? daily.map((d) => bar(d.players, maxDay, `${d.day} · новых ${d.newPlayers}`)) : [h('p', { class: 'muted' }, 'Пока нет данных')]),
+    h('h3', {}, 'Вернулись на следующий день'),
+    table(
+      ['Первый день', 'Новых', 'Вернулись', '%'],
+      (a.retention as { day: string; cohort: number; returned: number }[]).map((r) => [r.day, r.cohort, r.returned, r.cohort ? `${Math.round((r.returned / r.cohort) * 100)}%` : '—']),
+    ),
+    h('h3', {}, 'Режим камеры'),
+    table(['Режим', 'Игроков'], (a.modes as { kind: string; n: number }[]).map((m) => [MODE_NAMES[m.kind] ?? m.kind, m.n])),
+    h('h3', {}, 'Что ставят чаще всего'),
+    table(['Предмет', 'Раз'], (a.topItems as { item: string; n: number }[]).map((t) => [t.item, t.n])),
+    h('h3', {}, `Ошибки у игроков (${(a.errors as Json[]).length})`),
+    ...(a.errors as Json[]).length
+      ? (a.errors as Json[]).map((e) =>
+          h(
+            'details',
+            { class: 'err' },
+            h('summary', {}, h('b', {}, `×${e.count}`), ` · ${e.players} игрок. · ${String(e.lastAt).slice(0, 16)} · `, String(e.message)),
+            h('pre', { class: 'json small' }, `${e.stack ?? ''}\n\nВерсия: ${e.version ?? '?'}\n${e.ua ?? ''}`),
+          ),
+        )
+      : [h('p', { class: 'muted' }, 'Ошибок нет 🎉')],
+  );
+}
+
+const MODE_NAMES: Record<string, string> = {
+  ar: 'AR (ARCore / WebXR)',
+  slam: 'Слежение в браузере (8th Wall)',
+  camera: 'Камера + гироскоп',
+  '3d': '3D без камеры',
+};
 
 // ---------- catalogue ----------
 

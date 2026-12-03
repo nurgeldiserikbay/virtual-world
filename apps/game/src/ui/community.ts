@@ -1,5 +1,6 @@
 import { t, type Key } from '../i18n';
 import { RepoError } from '@vw/shared';
+import { track } from '../telemetry';
 import { API_BASE, type BoardEntry, type RatingInfo, type RemoteRepo, type TipsInfo } from '../data/remoteRepo';
 import type { Gps } from '../geo/sensors';
 
@@ -113,6 +114,7 @@ export class CommunityUi {
       const res = await r.tip(id, amount);
       this.ctx.setCoins(res.coins);
       this.ctx.sound('reward');
+      track('tip', { amount });
       flyCoins(from, Math.min(8, 2 + Math.round(Math.sqrt(amount) * 1.5)));
       $('tip-status').textContent = t('tip.thanks', { n: amount });
       this.tips = await r.tips(id).catch(() => this.tips);

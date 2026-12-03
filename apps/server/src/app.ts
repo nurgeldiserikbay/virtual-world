@@ -35,6 +35,7 @@ import {
 } from './spaces.js';
 import { importGuest } from './guestImport.js';
 import { TIP_AMOUNTS, tipSpace, tipsOf } from './tips.js';
+import { allowTelemetry, analytics, pruneTelemetry, recordTelemetry, telemetryBody } from './telemetry.js';
 import { createSnapshot, getSnapshot, listSnapshots, snapshotThumb } from './snapshots.js';
 import { RealtimeHub } from './realtime.js';
 
@@ -152,7 +153,26 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // ---------- health & catalog ----------
 
+  void pruneTelemetry(db).catch(() => undefined);
   app.get('/api/health', async () => ({ ok: true }));
+
+  // ---------- analytics and error reports from the game ----------
+  // Sent as text/plain so browsers can use sendBeacon across origins.
+  app.post('/api/t', async (req, reply) => {
+    let raw: unknown = req.body;
+    if (typeof raw === 'string') {
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        return reply.code(204).send();
+      }
+    }
+    const parsed = telemetryBody.safeParse(raw);
+    if (!parsed.success || !allowTelemetry(`${req.ip}|${parsed.data.anonId}`)) return reply.code(204).send();
+    const user = parsed.data.token ? await userByToken(db, parsed.data.token).catch(() => null) : null;
+    await recordTelemetry(db, parsed.data, user?.id ?? null, String(req.headers['user-agent'] ?? ''));
+    return reply.code(204).send();
+  });
 
   app.get<{ Params: { module: string } }>('/api/catalog/:module', async (req) => catalog.manifest(req.params.module));
 

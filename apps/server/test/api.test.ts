@@ -368,3 +368,31 @@ describe('coins thrown to a tree', () => {
     expect(info.body.recent[0]).toEqual({ name: 'Гость', amount: 10 });
   });
 });
+
+describe('analytics and error reports', () => {
+  it('keeps known events and groups the same error, then shows the funnel to admins', async () => {
+    const send = (body: unknown) =>
+      app.server.inject({ method: 'POST', url: '/api/t', headers: { 'content-type': 'text/plain' }, payload: JSON.stringify(body) });
+    const stack = 'Error: boom\n    at draw (https://vw-game.onrender.com/assets/index-AbC123xy.js:1:2345)';
+    expect((await send({ anonId: 'anon-aaaa-1111', events: [{ name: 'app_open' }, { name: 'play_click' }, { name: 'not_a_thing' }], errors: [{ message: 'boom', stack }] })).statusCode).toBe(204);
+    // A new build changes the file hash but it is the same error.
+    await send({ anonId: 'anon-bbbb-2222', events: [{ name: 'app_open' }], errors: [{ message: 'boom', stack: stack.replace('AbC123xy', 'ZZZ999qq') }] });
+    // Junk is ignored without an error.
+    expect((await send('not json')).statusCode).toBe(204);
+
+    const { rows } = await db.query<{ name: string }>('SELECT name FROM events ORDER BY id');
+    expect(rows.map((r) => r.name)).toEqual(['app_open', 'play_click', 'app_open']);
+    const errs = await db.query<{ count: number; players: string[] }>('SELECT count, players FROM client_errors');
+    expect(errs.rows).toHaveLength(1);
+    expect(errs.rows[0]!.count).toBe(2);
+    expect(errs.rows[0]!.players).toHaveLength(2);
+
+    const admin = await register('Админ');
+    await db.query(`UPDATE users SET is_admin = true WHERE display_name = 'Админ'`);
+    const a = await call('GET', '/api/admin/analytics?days=7', admin);
+    expect(a.status).toBe(200);
+    expect(a.body.funnel.slice(0, 2)).toEqual([{ step: 'app_open', players: 2 }, { step: 'play_click', players: 1 }]);
+    expect(a.body.errors[0].count).toBe(2);
+    expect((await call('GET', '/api/admin/analytics', await register('Игрок'))).status).toBe(403);
+  });
+});

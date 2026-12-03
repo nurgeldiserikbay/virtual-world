@@ -5,6 +5,7 @@ import { ApiError } from '../errors.js';
 import { changeBalance } from '../economy.js';
 import { closeSeason, listSeasons } from '../ratings.js';
 import { parse } from '../validation.js';
+import { analytics } from '../telemetry.js';
 import type { RouteDeps } from './ratings.js';
 import type { CatalogStore } from '../catalog.js';
 import type { AssetStore } from '../assets.js';
@@ -44,6 +45,11 @@ export function adminRoutes(app: FastifyInstance, d: RouteDeps & { catalog: Cata
       `SELECT reason, sum(delta)::int AS delta, count(*)::int AS n FROM ledger WHERE created_at > now() - interval '1 day' GROUP BY reason ORDER BY reason`,
     );
     return { users, usersToday, spaces, placements, coinsInWallets: coins, snapshots, ratings, adsToday, adRevenueToday: adRevenue, ledgerToday: ledger.rows };
+  });
+
+  app.get<{ Querystring: { days?: string } }>('/api/admin/analytics', async (req) => {
+    await requireAdmin(req);
+    return analytics(db, Number(req.query.days ?? 14) || 14);
   });
 
   app.get<{ Querystring: { q?: string } }>('/api/admin/users', async (req) => {

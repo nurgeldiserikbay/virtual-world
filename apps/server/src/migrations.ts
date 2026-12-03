@@ -226,4 +226,34 @@ CREATE INDEX tips_space_idx ON tips (space_id);
 
 CREATE INDEX tips_sender_idx ON tips (from_user, created_at)
 `,
+  `
+CREATE TABLE events (
+  id bigserial PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT now(),
+  anon_id text NOT NULL,
+  user_id text,
+  name text NOT NULL,
+  props jsonb NOT NULL DEFAULT '{}',
+  version text
+);
+
+CREATE INDEX events_name_at_idx ON events (name, at);
+
+CREATE INDEX events_anon_idx ON events (anon_id, at);
+
+CREATE TABLE client_errors (
+  fingerprint text PRIMARY KEY,
+  message text NOT NULL,
+  stack text,
+  url text,
+  ua text,
+  version text,
+  count integer NOT NULL DEFAULT 1,
+  players text[] NOT NULL DEFAULT '{}',
+  first_at timestamptz NOT NULL DEFAULT now(),
+  last_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE placements ADD COLUMN created_at timestamptz NOT NULL DEFAULT now()
+`,
 ];
