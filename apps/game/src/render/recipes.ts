@@ -369,7 +369,10 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       const m = new Model(scene, mat, 0.008);
       // A gold star on a short stem that slips over the top of the tree.
       const gold = def.id.includes('crystal') ? mat(color, { roughness: 0.05, emissive: true }) : mat(color, { metal: true, roughness: 0.18 });
-      m.add(star(scene, `${name}-star`, 0.15, 0.065, 0.045), gold, { pos: [0, 0.13, 0] });
+      // Two stars crossed at right angles: a full star from every side, never a thin edge.
+      m.add(star(scene, `${name}-star`, 0.15, 0.065, 0.04), gold, { pos: [0, 0.13, 0] });
+      m.add(star(scene, `${name}-star2`, 0.13, 0.056, 0.04), gold, { pos: [0, 0.13, 0], rot: [0, Math.PI / 2, 0] });
+      m.add(CreateSphere(`${name}-core`, { diameter: 0.07, segments: 12 }, scene), gold, { pos: [0, 0.13, 0] });
       m.add(CreateCylinder(`${name}-stem`, { height: 0.12, diameterTop: 0.03, diameterBottom: 0.045, tessellation: 12 }, scene), gold, { pos: [0, -0.02, 0] });
       return m.build(name);
     }

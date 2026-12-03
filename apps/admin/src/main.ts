@@ -318,6 +318,58 @@ function editItem(initial: Json, initialEnabled: boolean, isNew: boolean): void 
     return s;
   };
 
+  /**
+   * Garlands sold by the metre and items sold in sizes (trees) have fields of
+   * their own: the price field above is not what the player pays for them.
+   */
+  const extraFields = (): HTMLElement[] => {
+    const comp = (def.components ??= {}) as Json;
+    const out: HTMLElement[] = [];
+    if (comp.rope) {
+      const rope = comp.rope as Json;
+      const perM = h('input', { type: 'number', min: 1, value: String(rope.pricePerM ?? '') });
+      perM.addEventListener('input', () => {
+        rope.pricePerM = num(perM.value) ?? 1;
+        def.price = rope.pricePerM;
+        syncJson();
+      });
+      const lengths = h('input', { value: (rope.lengths as number[] | undefined)?.join(', ') ?? '' });
+      lengths.addEventListener('input', () => {
+        rope.lengths = lengths.value.split(/[,\s]+/).map(Number).filter((n) => n > 0 && n <= 100);
+        syncJson();
+      });
+      const colors = h('input', { value: (rope.colors as string[] | undefined)?.join(', ') ?? '' });
+      colors.addEventListener('input', () => {
+        rope.colors = colors.value.split(/[,\s]+/).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+        syncJson();
+      });
+      out.push(
+        h('h3', {}, 'Продаётся по метрам'),
+        h('p', { class: 'muted small' }, 'Игрок выбирает длину; платит цена за метр × длина. Поле «Цена» выше не используется.'),
+        h('div', { class: 'grid-form' }, h('label', {}, 'Цена за метр', perM), h('label', {}, 'Длины, м', lengths, h('small', { class: 'muted' }, 'через запятую, например 1, 2, 3, 5, 10')), h('label', {}, 'Цвета', colors, h('small', { class: 'muted' }, '#rrggbb через запятую'))),
+      );
+    }
+    if (comp.variant) {
+      const v = comp.variant as Json;
+      const group = h('input', { value: String(v.group ?? '') });
+      group.addEventListener('input', () => {
+        v.group = group.value.trim();
+        syncJson();
+      });
+      const size = h('input', { type: 'number', step: '0.1', min: 0, value: String(v.value ?? '') });
+      size.addEventListener('input', () => {
+        v.value = num(size.value) ?? 0;
+        syncJson();
+      });
+      out.push(
+        h('h3', {}, 'Один из размеров'),
+        h('p', { class: 'muted small' }, 'Товары с одной группой показываются в магазине одной карточкой; размер игрок выбирает после нажатия.'),
+        h('div', { class: 'grid-form' }, h('label', {}, 'Группа', group), h('label', {}, 'Размер, м', size)),
+      );
+    }
+    return out;
+  };
+
   // Model: GLB upload or a built-in recipe.
   const modelInfo = h('p', { class: 'muted small' });
   const renderModelInfo = () => {
@@ -447,6 +499,7 @@ function editItem(initial: Json, initialEnabled: boolean, isNew: boolean): void 
           field('Куда ставится', select(def.placement, [['floor', 'на пол'], ['hang', 'на ёлку (в слот)'], ['surface', 'на стол / подарок']], (v) => (def.placement = v))),
           h('label', { class: 'check' }, enabledBox, ' В продаже'),
         ),
+        ...extraFields(),
         h('h3', {}, 'Модель'),
         modelInfo,
         h(
