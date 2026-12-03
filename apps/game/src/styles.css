@@ -1129,3 +1129,29 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 }
 .quest-btn:disabled { background: #c9ccd2; box-shadow: none; color: #fff; }
 .quest-btn.claimed { background: transparent; color: var(--green); border-color: transparent; font-size: 20px; }
+
+/* ---------- Video ---------- */
+.invite-grid.three { grid-template-columns: repeat(3, 1fr); }
+.rec {
+  position: absolute;
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(20, 20, 30, 0.75);
+  border-radius: 999px;
+  pointer-events: none;
+}
+.rec[hidden] { display: none; }
+.rec .dot { width: 12px; height: 12px; background: #ff3b3b; border-radius: 50%; animation: rec-blink 1s steps(2) infinite; }
+.rec b { font-size: 18px; }
+@keyframes rec-blink { 50% { opacity: 0.2; } }
+.video-preview { width: 100%; max-height: 52vh; margin: 8px 0 12px; background: #000; border-radius: 14px; object-fit: contain; }
+.row-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

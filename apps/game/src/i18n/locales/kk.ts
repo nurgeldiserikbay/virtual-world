@@ -317,6 +317,14 @@ const kk: Dict = {
   'quest.decor2': '{n} декор қою',
   'quest.tip1': 'Басқаның шыршасына тиын лақтыру',
   'quest.rate1': 'Басқаның шыршасын бағалау',
+  'photo.video': 'Бейне',
+  'photo.videoSub': 'Сторис үшін 6 секунд',
+  'video.rec': 'Жазылуда — шыршаны баяу айнал',
+  'video.ready': '🎬 Бейне дайын',
+  'video.share': '📤 Бөлісу',
+  'video.save': '💾 Сақтау',
+  'video.unsupported': 'Мұнда бейне жазылмайды — сурет түсір',
+  'net.waking': '⏳ Сервер оянып жатыр — бірнеше секунд…',
 };
 
 export default kk;

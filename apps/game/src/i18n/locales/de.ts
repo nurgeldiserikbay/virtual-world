@@ -317,6 +317,14 @@ const de: Dict = {
   'quest.decor2': 'Stell {n} Deko-Stücke auf',
   'quest.tip1': 'Wirf eine Münze auf einen fremden Baum',
   'quest.rate1': 'Bewerte einen fremden Baum',
+  'photo.video': 'Video',
+  'photo.videoSub': '6 Sekunden für Storys',
+  'video.rec': 'Aufnahme — geh langsam um den Baum herum',
+  'video.ready': '🎬 Dein Video ist fertig',
+  'video.share': '📤 Teilen',
+  'video.save': '💾 Speichern',
+  'video.unsupported': 'Hier geht kein Video — mach ein Foto',
+  'net.waking': '⏳ Der Server wacht auf — ein paar Sekunden…',
 };
 
 export default de;

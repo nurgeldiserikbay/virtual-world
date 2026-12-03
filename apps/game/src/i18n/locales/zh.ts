@@ -317,6 +317,14 @@ const zh: Dict = {
   'quest.decor2': '放 {n} 件装饰',
   'quest.tip1': '给别人的树扔一枚金币',
   'quest.rate1': '给别人的树打分',
+  'photo.video': '视频',
+  'photo.videoSub': '6 秒，适合快拍',
+  'video.rec': '录制中——绕着树慢慢走',
+  'video.ready': '🎬 视频已就绪',
+  'video.share': '📤 分享',
+  'video.save': '💾 保存',
+  'video.unsupported': '这里无法录视频——拍张照片吧',
+  'net.waking': '⏳ 服务器正在唤醒——请稍等几秒…',
 };
 
 export default zh;

@@ -317,6 +317,14 @@ const ar: Dict = {
   'quest.decor2': 'ضع {n} قطع زينة',
   'quest.tip1': 'ارمِ عملة على شجرة غيرك',
   'quest.rate1': 'قيّم شجرة غيرك',
+  'photo.video': 'فيديو',
+  'photo.videoSub': '6 ثوانٍ للقصص',
+  'video.rec': 'جارٍ التسجيل — تجوّل حول الشجرة ببطء',
+  'video.ready': '🎬 الفيديو جاهز',
+  'video.share': '📤 مشاركة',
+  'video.save': '💾 حفظ',
+  'video.unsupported': 'لا يمكن تسجيل الفيديو هنا — التقط صورة',
+  'net.waking': '⏳ الخادم يستيقظ — بضع ثوانٍ…',
 };
 
 export default ar;

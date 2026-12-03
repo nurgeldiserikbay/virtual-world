@@ -317,6 +317,14 @@ const ru: Dict = {
   'quest.decor2': 'Поставь {n} предмета декора',
   'quest.tip1': 'Брось монетку на чужую ёлку',
   'quest.rate1': 'Оцени чужую ёлку',
+  'photo.video': 'Видео',
+  'photo.videoSub': '6 секунд для сторис',
+  'video.rec': 'Запись — медленно обойди ёлку',
+  'video.ready': '🎬 Видео готово',
+  'video.share': '📤 Поделиться',
+  'video.save': '💾 Сохранить',
+  'video.unsupported': 'Здесь видео не записать — сделай фото',
+  'net.waking': '⏳ Сервер просыпается — пара секунд…',
 };
 
 export default ru;

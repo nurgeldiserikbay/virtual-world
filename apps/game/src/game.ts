@@ -25,7 +25,7 @@ import {
   type SpaceVisibility,
 } from '@vw/shared';
 import type { LocalRepo } from './data/localRepo';
-import { auth, RemoteRepo } from './data/remoteRepo';
+import { auth, RemoteRepo, setSlowRequestHandler } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
 import { capturePhoto, previewDataUrl, shareOrDownload, toBlob } from './ui/photo';
 import { CommunityUi } from './ui/community';
@@ -40,6 +40,7 @@ import { PlacementController } from './interaction/placementController';
 import { RopePlacer, sliderFromSlack, slackFromSlider } from './interaction/ropePlacer';
 import { reportError, setTokenSource, track } from './telemetry';
 import { QuestsUi } from './ui/quests';
+import { canRecordVideo, recordClip } from './ui/video';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
 import { Compass, Gps, requestOrientationPermission } from './geo/sensors';
 import type { ModeKind, ViewMode } from './modes/types';
@@ -244,6 +245,13 @@ export class Game {
 
   async init(): Promise<void> {
     setTokenSource(() => this.remote?.token ?? null);
+    // A save that hangs: the server is waking up. Say so, at most once a minute.
+    let lastSlow = 0;
+    setSlowRequestHandler(() => {
+      if (Date.now() - lastSlow < 60_000) return;
+      lastSlow = Date.now();
+      this.toast(t('net.waking'));
+    });
     const params = new URLSearchParams(location.search);
     const invite = params.get('invite');
     const sharedSpace = params.get('space');
@@ -593,6 +601,51 @@ export class Game {
     if (result === 'downloaded') this.toast(t('photo.saved'));
     // Only native WebXR keeps the camera picture away from the page.
     if (this.mode?.kind === 'ar') this.toast(t('photo.cameraNote'));
+  }
+
+  private videoClip: Blob | null = null;
+
+  /** Records a few seconds of what the player sees, then offers to share it. */
+  private async recordVideo(): Promise<void> {
+    const mode = this.mode;
+    $('share-panel').hidden = true;
+    // Native WebXR draws outside the page canvas: nothing to record there.
+    if (!mode || mode.kind === 'ar' || !canRecordVideo()) {
+      this.toast(t('video.unsupported'), 'error');
+      return;
+    }
+    this.controller.cancel();
+    this.controller.select(null);
+    $('rec').hidden = false;
+    sfx.play('start');
+    try {
+      this.videoClip = await recordClip({
+        canvas: this.canvas,
+        video: mode.kind === 'camera' ? $<HTMLVideoElement>('camera-bg') : null,
+        seconds: 6,
+        onTick: (left) => ($('rec-left').textContent = String(left)),
+      });
+    } catch (e) {
+      reportError(e, 'video');
+      this.toast(t('video.unsupported'), 'error');
+      return;
+    } finally {
+      $('rec').hidden = true;
+    }
+    track('video', { mode: mode.kind, kb: Math.round(this.videoClip.size / 1024) });
+    const preview = $<HTMLVideoElement>('video-preview');
+    if (preview.src) URL.revokeObjectURL(preview.src);
+    preview.src = URL.createObjectURL(this.videoClip);
+    $('video-panel').hidden = false;
+    sfx.play('reward');
+  }
+
+  private async sendVideo(): Promise<void> {
+    if (!this.videoClip) return;
+    const ext = this.videoClip.type.includes('mp4') ? 'mp4' : 'webm';
+    const result = await shareOrDownload(this.videoClip, `virtual-world-${Date.now()}.${ext}`, t('photo.shareTitle'));
+    track('share', { kind: 'video', result });
+    if (result === 'downloaded') this.toast(t('photo.saved'));
   }
 
   private async shareSnapshot(): Promise<void> {
@@ -1245,6 +1298,15 @@ export class Game {
     };
     $('btn-lang-close').onclick = () => ($('lang-panel').hidden = true);
     $('btn-rope-close').onclick = () => ($('rope-panel').hidden = true);
+    $('btn-video-close').onclick = () => ($('video-panel').hidden = true);
+    $('btn-video-share').onclick = () => void this.sendVideo();
+    $('btn-video-save').onclick = () => {
+      if (!this.videoClip) return;
+      const a = document.createElement('a');
+      a.href = $<HTMLVideoElement>('video-preview').src;
+      a.download = `virtual-world-${Date.now()}.${this.videoClip.type.includes('mp4') ? 'mp4' : 'webm'}`;
+      a.click();
+    };
     $('btn-logout').onclick = () => {
       $('profile-panel').hidden = true;
       void this.logout();
@@ -1263,7 +1325,7 @@ export class Game {
     };
     $('btn-photo-close').onclick = () => ($('photo-panel').hidden = true);
     document.querySelectorAll<HTMLButtonElement>('[data-photo]').forEach((b) => {
-      b.onclick = () => void (b.dataset.photo === 'save' ? this.savePhoto() : this.shareSnapshot());
+      b.onclick = () => void (b.dataset.photo === 'save' ? this.savePhoto() : b.dataset.photo === 'video' ? this.recordVideo() : this.shareSnapshot());
     });
     $('btn-share').onclick = () => {
       $('share-panel').hidden = false;

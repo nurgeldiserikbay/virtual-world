@@ -317,6 +317,14 @@ const hi: Dict = {
   'quest.decor2': '{n} सजावट रखें',
   'quest.tip1': 'किसी के पेड़ पर सिक्का फेंकें',
   'quest.rate1': 'किसी का पेड़ रेट करें',
+  'photo.video': 'वीडियो',
+  'photo.videoSub': 'स्टोरी के लिए 6 सेकंड',
+  'video.rec': 'रिकॉर्डिंग — पेड़ के चारों ओर धीरे चलें',
+  'video.ready': '🎬 वीडियो तैयार है',
+  'video.share': '📤 शेयर करें',
+  'video.save': '💾 सेव करें',
+  'video.unsupported': 'यहाँ वीडियो रिकॉर्ड नहीं हो सकता — फ़ोटो लें',
+  'net.waking': '⏳ सर्वर जाग रहा है — कुछ सेकंड…',
 };
 
 export default hi;

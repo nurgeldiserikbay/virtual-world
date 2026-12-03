@@ -229,11 +229,28 @@
             <span class="sheet-title" data-i18n="photo.title"></span>
             <button id="btn-photo-close" class="close-btn" data-i18n-aria="common.close">✕</button>
           </div>
-          <div class="invite-grid two">
+          <div class="invite-grid three">
+            <button data-photo="video" class="invite"><span class="ico">🎬</span><b data-i18n="photo.video"></b><span data-i18n="photo.videoSub"></span></button>
             <button data-photo="save" class="invite"><span class="ico">📷</span><b data-i18n="photo.save"></b><span data-i18n="photo.saveSub"></span></button>
             <button data-photo="snapshot" class="invite"><span class="ico">🧊</span><b data-i18n="photo.snapshot"></b><span data-i18n="photo.snapshotSub"></span></button>
           </div>
           <input id="snapshot-link" class="share-link" readonly hidden />
+        </div>
+      </section>
+
+      <!-- ============ Video ============ -->
+      <div id="rec" class="rec" hidden><span class="dot"></span><b id="rec-left"></b><span data-i18n="video.rec"></span></div>
+      <section id="video-panel" class="modal" hidden data-ui-block>
+        <div class="sheet">
+          <div class="sheet-head">
+            <span class="sheet-title" data-i18n="video.ready"></span>
+            <button id="btn-video-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+          </div>
+          <video id="video-preview" class="video-preview" playsinline muted loop autoplay></video>
+          <div class="row-btns">
+            <button id="btn-video-share" class="btn btn-green" data-i18n="video.share"></button>
+            <button id="btn-video-save" class="btn btn-blue" data-i18n="video.save"></button>
+          </div>
         </div>
       </section>
 

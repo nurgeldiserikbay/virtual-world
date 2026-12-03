@@ -8,7 +8,7 @@ import { Game } from './game';
 import { startTelemetry, track } from './telemetry';
 import { LocalRepo } from './data/localRepo';
 import { detectLang, setLang } from './i18n';
-import { API_BASE } from './data/remoteRepo';
+import { API_BASE, wakeServer } from './data/remoteRepo';
 
 const CATALOG_KEY = `vw-catalog-${newyear.id}`;
 
@@ -58,6 +58,7 @@ async function loadManifest(): Promise<ModuleManifest> {
 async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   // Texts first, so the very first frame is already in the player's language.
+  wakeServer();
   startTelemetry();
   track('app_open', { lang: navigator.language.slice(0, 10), phone: matchMedia('(pointer: coarse)').matches });
   performance.mark('vw-start');

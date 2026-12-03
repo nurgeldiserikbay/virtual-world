@@ -317,6 +317,14 @@ const pt: Dict = {
   'quest.decor2': 'Coloque {n} decorações',
   'quest.tip1': 'Jogue uma moeda na árvore de alguém',
   'quest.rate1': 'Avalie a árvore de alguém',
+  'photo.video': 'Vídeo',
+  'photo.videoSub': '6 segundos para stories',
+  'video.rec': 'Gravando — ande devagar ao redor da árvore',
+  'video.ready': '🎬 Seu vídeo está pronto',
+  'video.share': '📤 Compartilhar',
+  'video.save': '💾 Salvar',
+  'video.unsupported': 'Não dá para gravar vídeo aqui — tire uma foto',
+  'net.waking': '⏳ O servidor está acordando — alguns segundos…',
 };
 
 export default pt;

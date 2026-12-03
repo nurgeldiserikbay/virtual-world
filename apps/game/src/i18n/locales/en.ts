@@ -316,6 +316,14 @@ const en = {
   'quest.decor2': 'Put {n} decorations',
   'quest.tip1': 'Throw a coin to someone’s tree',
   'quest.rate1': 'Rate someone’s tree',
+  'photo.video': 'Video',
+  'photo.videoSub': '6 seconds for stories',
+  'video.rec': 'Recording — walk slowly around the tree',
+  'video.ready': '🎬 Your video is ready',
+  'video.share': '📤 Share',
+  'video.save': '💾 Save',
+  'video.unsupported': "Video can't be recorded here — take a photo",
+  'net.waking': '⏳ The server is waking up — a few seconds…',
 };
 
 export type Key = keyof typeof en;

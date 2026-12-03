@@ -22,7 +22,7 @@ function drawCover(ctx: CanvasRenderingContext2D, src: CanvasImageSource, sw: nu
   ctx.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 
-function watermark(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+export function watermark(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const size = Math.round(Math.max(14, w * 0.032));
   ctx.font = `600 ${size}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'right';
@@ -30,7 +30,8 @@ function watermark(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
   ctx.shadowBlur = size / 3;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-  ctx.fillText('🎄 virtual-world', w - size * 0.8, h - size * 0.7);
+  // The address, so whoever sees the picture can find the game.
+  ctx.fillText(`🎄 ${location.host || 'virtual-world'}`, w - size * 0.8, h - size * 0.7);
   ctx.shadowBlur = 0;
 }
 

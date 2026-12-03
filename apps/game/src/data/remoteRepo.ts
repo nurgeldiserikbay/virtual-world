@@ -85,7 +85,31 @@ function wsUrl(path: string): string {
   return `${proto}//${location.host}${API_BASE}${path}`;
 }
 
+/**
+ * The free server falls asleep when nobody plays and takes up to a minute to
+ * wake. A request that hangs that long gets reported, so the game can tell the
+ * player what is going on instead of looking frozen.
+ */
+let onSlow: (() => void) | null = null;
+export function setSlowRequestHandler(fn: () => void): void {
+  onSlow = fn;
+}
+
+/** Starts waking the server as early as possible (the page has just opened). */
+export function wakeServer(): void {
+  void fetch(`${API_BASE}/health`, { cache: 'no-store' }).catch(() => undefined);
+}
+
 async function request<T>(method: string, path: string, token: string | null, body?: unknown): Promise<T> {
+  const slow = window.setTimeout(() => onSlow?.(), 4000);
+  try {
+    return await requestNow<T>(method, path, token, body);
+  } finally {
+    window.clearTimeout(slow);
+  }
+}
+
+async function requestNow<T>(method: string, path: string, token: string | null, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {

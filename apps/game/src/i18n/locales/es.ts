@@ -317,6 +317,14 @@ const es: Dict = {
   'quest.decor2': 'Pon {n} adornos',
   'quest.tip1': 'Lanza una moneda a otro árbol',
   'quest.rate1': 'Valora otro árbol',
+  'photo.video': 'Vídeo',
+  'photo.videoSub': '6 segundos para historias',
+  'video.rec': 'Grabando — rodea el árbol despacio',
+  'video.ready': '🎬 Tu vídeo está listo',
+  'video.share': '📤 Compartir',
+  'video.save': '💾 Guardar',
+  'video.unsupported': 'Aquí no se puede grabar vídeo — haz una foto',
+  'net.waking': '⏳ El servidor se está despertando — unos segundos…',
 };
 
 export default es;

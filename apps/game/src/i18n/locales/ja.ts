@@ -317,6 +317,14 @@ const ja: Dict = {
   'quest.decor2': 'インテリアを {n} 個置く',
   'quest.tip1': '誰かのツリーにコインを投げる',
   'quest.rate1': '誰かのツリーを評価する',
+  'photo.video': '動画',
+  'photo.videoSub': 'ストーリー用の6秒',
+  'video.rec': '録画中 — ツリーの周りをゆっくり歩いて',
+  'video.ready': '🎬 動画ができました',
+  'video.share': '📤 共有',
+  'video.save': '💾 保存',
+  'video.unsupported': 'ここでは動画を録れません — 写真を撮ろう',
+  'net.waking': '⏳ サーバーを起動中 — 数秒お待ちください…',
 };
 
 export default ja;

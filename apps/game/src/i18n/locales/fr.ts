@@ -317,6 +317,14 @@ const fr: Dict = {
   'quest.decor2': 'Pose {n} décorations',
   'quest.tip1': 'Lance une pièce sur le sapin d’un autre',
   'quest.rate1': 'Note le sapin d’un autre',
+  'photo.video': 'Vidéo',
+  'photo.videoSub': '6 secondes pour les stories',
+  'video.rec': 'Enregistrement — tourne lentement autour du sapin',
+  'video.ready': '🎬 Ta vidéo est prête',
+  'video.share': '📤 Partager',
+  'video.save': '💾 Enregistrer',
+  'video.unsupported': 'Impossible d’enregistrer une vidéo ici — prends une photo',
+  'net.waking': '⏳ Le serveur se réveille — quelques secondes…',
 };
 
 export default fr;
