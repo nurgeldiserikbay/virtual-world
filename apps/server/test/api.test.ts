@@ -396,3 +396,43 @@ describe('analytics and error reports', () => {
     expect((await call('GET', '/api/admin/analytics', await register('Игрок'))).status).toBe(403);
   });
 });
+
+describe('daily quests', () => {
+  it('pays once, only when the quest is done', async () => {
+    const { questsFor, questDay } = await import('../src/quests.js');
+    const token = await register('Квест');
+    const spaceId = (await call('POST', '/api/me/space', token)).body.space.id as string;
+    const today = questsFor(questDay());
+    expect(today).toHaveLength(3);
+    // The same three for everyone today, other ones on another day (most of the time).
+    expect(questsFor(questDay()).map((q) => q.id)).toEqual(today.map((q) => q.id));
+
+    const first = await call('GET', '/api/me/quests', token);
+    expect(first.body.quests.every((q: { progress: number }) => q.progress === 0)).toBe(true);
+    const target = first.body.quests[0] as { id: string };
+    expect((await call('POST', `/api/me/quests/${target.id}/claim`, token)).body.reason).toBe('not_done');
+    expect((await call('POST', `/api/me/quests/nope/claim`, token)).body.reason).toBe('not_today');
+
+    // Do every kind of thing a quest may ask for.
+    const tree = await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('ny-tree', 0, 0));
+    const treeId = tree.body.placement.id as string;
+    const slots = newyear.catalog.find((d) => d.id === 'ny-tree')!.hangSlots!;
+    for (const i of [3, 5, 7]) await call('POST', `/api/spaces/${spaceId}/placements`, token, { itemDefId: 'ny-ball-red', parentId: treeId, slotIndex: i, pos: slots[i], rot: rot0 });
+    for (const x of [2, 3]) await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('ny-gift', x, 2));
+    await call('POST', `/api/spaces/${spaceId}/placements`, token, {
+      ...floor('ny-lights-warm', 0, 0),
+      state: { length: 3, points: [{ x: 0, y: 1, z: 1 }, { x: 1, y: 1, z: 1 }], slack: [0.1] },
+    });
+    const now = await call('GET', '/api/me/quests', token);
+    const byId = Object.fromEntries((now.body.quests as { id: string; progress: number; goal: number }[]).map((q) => [q.id, q]));
+    for (const id of ['hang3', 'rope1', 'gift2']) if (byId[id]) expect(byId[id].progress).toBe(byId[id].goal);
+
+    const done = (now.body.quests as { id: string; progress: number; goal: number; reward: number }[]).find((q) => q.progress >= q.goal);
+    if (done) {
+      const before = (await call('GET', '/api/me', token)).body.wallet.coins as number;
+      const c = await call('POST', `/api/me/quests/${done.id}/claim`, token);
+      expect(c.body.coins).toBe(before + done.reward);
+      expect((await call('POST', `/api/me/quests/${done.id}/claim`, token)).body.reason).toBe('already_claimed');
+    }
+  });
+});

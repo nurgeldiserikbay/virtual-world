@@ -35,6 +35,7 @@ import {
 } from './spaces.js';
 import { importGuest } from './guestImport.js';
 import { TIP_AMOUNTS, tipSpace, tipsOf } from './tips.js';
+import { claimQuest, questStates } from './quests.js';
 import { allowTelemetry, analytics, pruneTelemetry, recordTelemetry, telemetryBody } from './telemetry.js';
 import { createSnapshot, getSnapshot, listSnapshots, snapshotThumb } from './snapshots.js';
 import { RealtimeHub } from './realtime.js';
@@ -52,9 +53,10 @@ const anchor = z.object({
 });
 const registerBody = z.object({ email: z.string().email().max(200), password: z.string().min(6).max(200), displayName: z.string().trim().min(1).max(40) });
 const loginBody = z.object({ email: z.string().max(200), password: z.string().max(200) });
+const ropePoint = vec3.extend({ on: z.string().max(100).optional(), rel: vec3.optional() });
 const ropeState = z.object({
   length: z.number().positive().max(100),
-  points: z.array(vec3).min(2).max(24),
+  points: z.array(ropePoint).min(2).max(24),
   slack: z.array(z.number()).max(23),
   tail: z.boolean().optional(),
 });
@@ -321,6 +323,18 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const change = await db.tx((q) => moveItem(q, ctx, req.params.id, user.id, req.params.pid, body));
     hub.publish(req.params.id, { type: 'placement.upsert', placements: [change.placement], spaceVersion: change.spaceVersion, by: user.id });
     return change;
+  });
+
+  // ---------- daily quests ----------
+
+  app.get('/api/me/quests', async (req) => {
+    const user = await requireUser(req);
+    return questStates(db, user.id, catalog.defs);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/me/quests/:id/claim', async (req) => {
+    const user = await requireUser(req);
+    return db.tx((q) => claimQuest(q, user.id, req.params.id, catalog.defs));
   });
 
   // ---------- coins thrown to a tree ----------

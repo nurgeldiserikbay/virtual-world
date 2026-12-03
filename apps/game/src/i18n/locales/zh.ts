@@ -304,6 +304,19 @@ const zh: Dict = {
   'tip.err.daily_limit': '今天扔得够多啦——明天再来',
   'tip.err.new_account': '新账号一小时后才能扔金币',
   'tip.err.not_enough_coins': '金币不足',
+  'side.quests': '任务',
+  'quests.title': '📋 今日任务',
+  'quests.claim': '领取 🪙{n}',
+  'quests.ready': '任务完成——在 📋 领取 🪙{n}',
+  'quests.login': '登录后可领取每日任务',
+  'quests.loading': '加载中…',
+  'quests.reset': '{h} 小时后刷新任务',
+  'quest.hang3': '在树上挂 {n} 个挂饰',
+  'quest.rope1': '挂一串灯',
+  'quest.gift2': '放 {n} 个礼物',
+  'quest.decor2': '放 {n} 件装饰',
+  'quest.tip1': '给别人的树扔一枚金币',
+  'quest.rate1': '给别人的树打分',
 };
 
 export default zh;

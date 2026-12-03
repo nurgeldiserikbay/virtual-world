@@ -304,6 +304,19 @@ const de: Dict = {
   'tip.err.daily_limit': 'Genug Münzen für heute — komm morgen wieder',
   'tip.err.new_account': 'Neue Konten können nach einer Stunde Münzen werfen',
   'tip.err.not_enough_coins': 'Nicht genug Münzen',
+  'side.quests': 'Aufgaben',
+  'quests.title': '📋 Aufgaben für heute',
+  'quests.claim': '🪙{n} holen',
+  'quests.ready': 'Aufgabe geschafft — hol dir 🪙{n} in 📋',
+  'quests.login': 'Melde dich an für tägliche Aufgaben',
+  'quests.loading': 'Lädt…',
+  'quests.reset': 'Neue Aufgaben in {h} Std.',
+  'quest.hang3': 'Häng {n} Kugeln an den Baum',
+  'quest.rope1': 'Häng eine Lichterkette auf',
+  'quest.gift2': 'Stell {n} Geschenke hin',
+  'quest.decor2': 'Stell {n} Deko-Stücke auf',
+  'quest.tip1': 'Wirf eine Münze auf einen fremden Baum',
+  'quest.rate1': 'Bewerte einen fremden Baum',
 };
 
 export default de;

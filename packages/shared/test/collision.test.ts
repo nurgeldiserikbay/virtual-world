@@ -176,3 +176,25 @@ describe('wrap slots', () => {
     expect(nearestFreeSlot(host, tree, [host], { x: 0, y: 0, z: 0 })).toBe(0);
   });
 });
+
+describe('garland points on items', () => {
+  it('follow the item they hang on, and stay put otherwise', async () => {
+    const { resolveRopePoints } = await import('../src/rope.js');
+    const s = {
+      length: 3,
+      points: [
+        { x: 1, y: 1, z: 0, on: 'tree', rel: { x: 0.5, y: 1, z: 0 } },
+        { x: 3, y: 1, z: 0 },
+      ],
+      slack: [0.1],
+    };
+    // The tree moved to (2, 0, 0) and turned a quarter: the point goes along.
+    const moved = resolveRopePoints(s, (id) => (id === 'tree' ? { pos: { x: 2, y: 0, z: 0 }, yaw: Math.PI / 2 } : null));
+    expect(moved[0]!.x).toBeCloseTo(2);
+    expect(moved[0]!.y).toBeCloseTo(1);
+    expect(moved[0]!.z).toBeCloseTo(-0.5);
+    expect(moved[1]).toEqual({ x: 3, y: 1, z: 0 });
+    // The tree is gone: the point stays where it was hung.
+    expect(resolveRopePoints(s, () => null)[0]).toEqual({ x: 1, y: 1, z: 0 });
+  });
+});

@@ -1078,3 +1078,54 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
   70% { opacity: 1; }
   100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1) rotateY(720deg); opacity: 0; }
 }
+
+/* ---------- Daily quests ---------- */
+.side-btn { position: relative; }
+.side-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 20px;
+  color: #fff;
+  background: var(--red);
+  border: 2px solid #fff;
+  border-radius: 999px;
+  animation: badge-pop 1.6s ease-in-out infinite;
+}
+@keyframes badge-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.quests { display: grid; gap: 10px; margin: 10px 0; }
+.quest {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: #fff;
+  border: var(--bw) solid var(--line);
+  border-radius: 16px;
+}
+.quest.done { background: #fff8de; box-shadow: 0 0 0 3px rgba(255, 196, 60, 0.45); }
+.quest.claimed { opacity: 0.6; }
+.quest-ico { font-size: 26px; text-align: center; }
+.quest-body { display: grid; gap: 4px; font-size: 14px; }
+.quest-body small { color: var(--ink-soft); font-weight: 800; }
+.quest-bar { height: 8px; background: var(--cream-2); border-radius: 4px; overflow: hidden; }
+.quest-bar span { display: block; height: 100%; background: var(--green); border-radius: 4px; }
+.quest-btn {
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  background: var(--green);
+  border: var(--bw) solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--green-d);
+}
+.quest-btn:disabled { background: #c9ccd2; box-shadow: none; color: #fff; }
+.quest-btn.claimed { background: transparent; color: var(--green); border-color: transparent; font-size: 20px; }

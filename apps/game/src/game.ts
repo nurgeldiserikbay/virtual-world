@@ -39,6 +39,7 @@ import { renderThumbnails } from './render/thumbnails';
 import { PlacementController } from './interaction/placementController';
 import { RopePlacer, sliderFromSlack, slackFromSlider } from './interaction/ropePlacer';
 import { reportError, setTokenSource, track } from './telemetry';
+import { QuestsUi } from './ui/quests';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
 import { Compass, Gps, requestOrientationPermission } from './geo/sensors';
 import type { ModeKind, ViewMode } from './modes/types';
@@ -77,6 +78,7 @@ export class Game {
   private readonly renderer: ItemRenderer;
   private readonly controller: PlacementController;
   private readonly ropes: RopePlacer;
+  private readonly quests: QuestsUi;
   private readonly defs: DefLookup;
   private readonly environment: Environment;
   private thumbs = new Map<string, string>();
@@ -132,6 +134,16 @@ export class Game {
     private readonly guest: LocalRepo,
   ) {
     this.repo = guest;
+    this.quests = new QuestsUi({
+      remote: () => this.remote,
+      login: (note) => this.login(note),
+      setCoins: (coins) => {
+        this.coins = coins;
+        this.renderCoins();
+      },
+      sound: (name) => sfx.play(name),
+      toast: (msg, sound) => this.toast(msg, sound),
+    });
     this.community = new CommunityUi({
       remote: () => this.remote,
       foreignSpaceId: () =>
@@ -142,6 +154,8 @@ export class Game {
       setCoins: (coins) => {
         this.coins = coins;
         this.renderCoins();
+        // Throwing coins can finish a quest.
+        void this.quests.refresh();
       },
       sound: (name) => sfx.play(name),
       openSpace: (id) => this.openSpace(id),
@@ -299,6 +313,12 @@ export class Game {
   // ---------- data ----------
 
   private async reload(): Promise<void> {
+    await this.reloadScene();
+    // What the player just did may have finished a daily quest.
+    if (!this.viewingSnapshot) void this.quests.refresh();
+  }
+
+  private async reloadScene(): Promise<void> {
     if (this.viewingSnapshot && this.snapshot) {
       this.syncScene();
       this.resubscribe();

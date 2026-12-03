@@ -256,4 +256,13 @@ CREATE TABLE client_errors (
 
 ALTER TABLE placements ADD COLUMN created_at timestamptz NOT NULL DEFAULT now()
 `,
+  `
+CREATE TABLE quest_claims (
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day date NOT NULL,
+  quest_id text NOT NULL,
+  claimed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, day, quest_id)
+)
+`,
 ];

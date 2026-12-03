@@ -304,6 +304,19 @@ const fr: Dict = {
   'tip.err.daily_limit': "Assez de pièces pour aujourd'hui — reviens demain",
   'tip.err.new_account': 'Les nouveaux comptes peuvent lancer des pièces après une heure',
   'tip.err.not_enough_coins': 'Pas assez de pièces',
+  'side.quests': 'Quêtes',
+  'quests.title': '📋 Quêtes du jour',
+  'quests.claim': 'Prendre 🪙{n}',
+  'quests.ready': 'Quête réussie — récupère 🪙{n} dans 📋',
+  'quests.login': 'Connecte-toi pour avoir des quêtes',
+  'quests.loading': 'Chargement…',
+  'quests.reset': 'Nouvelles quêtes dans {h} h',
+  'quest.hang3': 'Accroche {n} boules au sapin',
+  'quest.rope1': 'Accroche une guirlande',
+  'quest.gift2': 'Pose {n} cadeaux',
+  'quest.decor2': 'Pose {n} décorations',
+  'quest.tip1': 'Lance une pièce sur le sapin d’un autre',
+  'quest.rate1': 'Note le sapin d’un autre',
 };
 
 export default fr;

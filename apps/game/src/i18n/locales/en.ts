@@ -303,6 +303,19 @@ const en = {
   'tip.err.daily_limit': 'That is enough coins for today — come back tomorrow',
   'tip.err.new_account': 'New accounts can throw coins after an hour',
   'tip.err.not_enough_coins': 'Not enough coins',
+  'side.quests': 'Quests',
+  'quests.title': '📋 Daily quests',
+  'quests.claim': 'Get 🪙{n}',
+  'quests.ready': 'Quest done — collect 🪙{n} in 📋',
+  'quests.login': 'Sign in to get daily quests',
+  'quests.loading': 'Loading…',
+  'quests.reset': 'New quests in {h} h',
+  'quest.hang3': 'Hang {n} toys on the tree',
+  'quest.rope1': 'Hang a garland',
+  'quest.gift2': 'Put {n} presents',
+  'quest.decor2': 'Put {n} decorations',
+  'quest.tip1': 'Throw a coin to someone’s tree',
+  'quest.rate1': 'Rate someone’s tree',
 };
 
 export type Key = keyof typeof en;

@@ -304,6 +304,19 @@ const pt: Dict = {
   'tip.err.daily_limit': 'Chega de moedas por hoje — volte amanhã',
   'tip.err.new_account': 'Contas novas podem jogar moedas após uma hora',
   'tip.err.not_enough_coins': 'Moedas insuficientes',
+  'side.quests': 'Missões',
+  'quests.title': '📋 Missões de hoje',
+  'quests.claim': 'Pegar 🪙{n}',
+  'quests.ready': 'Missão cumprida — pegue 🪙{n} em 📋',
+  'quests.login': 'Entre para ter missões diárias',
+  'quests.loading': 'Carregando…',
+  'quests.reset': 'Novas missões em {h} h',
+  'quest.hang3': 'Pendure {n} enfeites na árvore',
+  'quest.rope1': 'Pendure um pisca-pisca',
+  'quest.gift2': 'Coloque {n} presentes',
+  'quest.decor2': 'Coloque {n} decorações',
+  'quest.tip1': 'Jogue uma moeda na árvore de alguém',
+  'quest.rate1': 'Avalie a árvore de alguém',
 };
 
 export default pt;

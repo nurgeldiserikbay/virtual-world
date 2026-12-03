@@ -304,6 +304,19 @@ const ru: Dict = {
   'tip.err.daily_limit': 'На сегодня монеток хватит — приходи завтра',
   'tip.err.new_account': 'Новые аккаунты могут бросать монетки через час',
   'tip.err.not_enough_coins': 'Не хватает монет',
+  'side.quests': 'Задания',
+  'quests.title': '📋 Задания на сегодня',
+  'quests.claim': 'Забрать 🪙{n}',
+  'quests.ready': 'Задание выполнено — забери 🪙{n} в 📋',
+  'quests.login': 'Войди, чтобы получать задания',
+  'quests.loading': 'Загрузка…',
+  'quests.reset': 'Новые задания через {h} ч',
+  'quest.hang3': 'Повесь {n} игрушки на ёлку',
+  'quest.rope1': 'Повесь гирлянду',
+  'quest.gift2': 'Поставь {n} подарка',
+  'quest.decor2': 'Поставь {n} предмета декора',
+  'quest.tip1': 'Брось монетку на чужую ёлку',
+  'quest.rate1': 'Оцени чужую ёлку',
 };
 
 export default ru;

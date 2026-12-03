@@ -304,6 +304,19 @@ const ar: Dict = {
   'tip.err.daily_limit': 'يكفي لهذا اليوم — عد غدًا',
   'tip.err.new_account': 'الحسابات الجديدة ترمي العملات بعد ساعة',
   'tip.err.not_enough_coins': 'لا تكفي العملات',
+  'side.quests': 'مهام',
+  'quests.title': '📋 مهام اليوم',
+  'quests.claim': 'خذ 🪙{n}',
+  'quests.ready': 'أُنجزت المهمة — خذ 🪙{n} من 📋',
+  'quests.login': 'سجّل الدخول للحصول على المهام اليومية',
+  'quests.loading': 'جارٍ التحميل…',
+  'quests.reset': 'مهام جديدة بعد {h} س',
+  'quest.hang3': 'علّق {n} ألعاب على الشجرة',
+  'quest.rope1': 'علّق سلسلة أضواء',
+  'quest.gift2': 'ضع {n} هدايا',
+  'quest.decor2': 'ضع {n} قطع زينة',
+  'quest.tip1': 'ارمِ عملة على شجرة غيرك',
+  'quest.rate1': 'قيّم شجرة غيرك',
 };
 
 export default ar;

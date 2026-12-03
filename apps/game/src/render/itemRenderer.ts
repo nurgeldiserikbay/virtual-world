@@ -12,6 +12,7 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   isWrapItem,
+  resolveRopePoints,
   ropeProblem,
   ropeSpec,
   worldShape,
@@ -333,12 +334,19 @@ export class ItemRenderer {
     const collidersChanged = ckey !== this.colliderKey;
     this.colliderKey = ckey;
     const alive = new Set<string>();
+    const byId = new Map(placed.map((p) => [p.id, p] as const));
+    const placeOf = (id: string) => {
+      const host = byId.get(id);
+      return host ? worldTransform(host, byId, this.defs) : null;
+    };
     for (const p of placed) {
       const def = this.defs(p.itemDefId);
       const spec = ropeSpec(def);
       if (!def || !spec || ropeProblem(def, p.state ?? null, 1e6)) continue;
       alive.add(p.id);
-      const s = p.state as unknown as RopeState;
+      // Points pinned on an item follow it when it moves.
+      const s = { ...(p.state as unknown as RopeState) };
+      s.points = resolveRopePoints(s, placeOf);
       const key = JSON.stringify(s);
       let r = this.ropes.get(p.id);
       if (!r) {

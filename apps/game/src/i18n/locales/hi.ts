@@ -304,6 +304,19 @@ const hi: Dict = {
   'tip.err.daily_limit': 'आज के लिए काफ़ी — कल आइए',
   'tip.err.new_account': 'नए खाते एक घंटे बाद सिक्के फेंक सकते हैं',
   'tip.err.not_enough_coins': 'सिक्के कम हैं',
+  'side.quests': 'मिशन',
+  'quests.title': '📋 आज के मिशन',
+  'quests.claim': '🪙{n} लें',
+  'quests.ready': 'मिशन पूरा — 📋 में 🪙{n} लें',
+  'quests.login': 'रोज़ के मिशन के लिए साइन इन करें',
+  'quests.loading': 'लोड हो रहा है…',
+  'quests.reset': '{h} घंटे में नए मिशन',
+  'quest.hang3': 'पेड़ पर {n} खिलौने टाँगें',
+  'quest.rope1': 'एक लड़ी टाँगें',
+  'quest.gift2': '{n} उपहार रखें',
+  'quest.decor2': '{n} सजावट रखें',
+  'quest.tip1': 'किसी के पेड़ पर सिक्का फेंकें',
+  'quest.rate1': 'किसी का पेड़ रेट करें',
 };
 
 export default hi;

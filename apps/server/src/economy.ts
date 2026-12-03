@@ -19,7 +19,8 @@ export type LedgerReason =
   | 'season_reward'
   | 'admin_adjust'
   | 'tip_sent'
-  | 'tip_received';
+  | 'tip_received'
+  | 'quest';
 
 /**
  * Changes the balance and writes the journal in the same transaction.

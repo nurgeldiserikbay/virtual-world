@@ -304,6 +304,19 @@ const ja: Dict = {
   'tip.err.daily_limit': '今日はここまで — また明日',
   'tip.err.new_account': '新しいアカウントは1時間後から投げられます',
   'tip.err.not_enough_coins': 'コインが足りません',
+  'side.quests': 'ミッション',
+  'quests.title': '📋 今日のミッション',
+  'quests.claim': '🪙{n} を受け取る',
+  'quests.ready': '達成！📋 で 🪙{n} を受け取ろう',
+  'quests.login': 'ログインするとデイリーミッションが受けられます',
+  'quests.loading': '読み込み中…',
+  'quests.reset': '{h} 時間後に新しいミッション',
+  'quest.hang3': 'ツリーにオーナメントを {n} 個飾る',
+  'quest.rope1': 'ライトを1本飾る',
+  'quest.gift2': 'プレゼントを {n} 個置く',
+  'quest.decor2': 'インテリアを {n} 個置く',
+  'quest.tip1': '誰かのツリーにコインを投げる',
+  'quest.rate1': '誰かのツリーを評価する',
 };
 
 export default ja;

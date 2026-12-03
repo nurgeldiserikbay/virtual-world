@@ -19,8 +19,11 @@ import {
   type ItemDef,
   type Placement,
   type RopeSpec,
+  type RopePoint,
   type RopeState,
   type Vec3,
+  rotateY,
+  worldTransform,
 } from '@vw/shared';
 import type { ViewMode } from '../modes/types';
 import { ItemRenderer } from '../render/itemRenderer';
@@ -52,12 +55,12 @@ export interface RopeHanging {
   length: number;
   /** The hung garland being moved, if it is a re-hang. */
   moving: Placement | null;
-  points: Vec3[];
+  points: RopePoint[];
   slack: number[];
   /** Sag for the span being drawn now. */
   next: number;
   tail: boolean;
-  aim: Vec3 | null;
+  aim: RopePoint | null;
   /** Rope left after the pinned spans and the one being drawn. */
   left: number;
   valid: boolean;
@@ -167,8 +170,9 @@ export class RopePlacer {
    * Where the next end would go: the point of an item under the aim (a tree's
    * branch, a table's edge), otherwise the floor. In space coordinates.
    */
-  private aimPoint(mode: ViewMode): Vec3 | null {
+  private aimPoint(mode: ViewMode): RopePoint | null {
     const ray = mode.aimRay();
+    let hitId: string | null = null;
     const hit = this.ctx.scene.pickWithRay(ray, (m) => {
       const id = ItemRenderer.placementIdOf(m);
       if (id === null || !m.isEnabled() || !m.isVisible) return false;
@@ -188,6 +192,19 @@ export class RopePlacer {
     const inv = new Matrix();
     this.ctx.root.computeWorldMatrix(true).invertToRef(inv);
     const l = Vector3.TransformCoordinates(world, inv);
-    return { x: l.x, y: Math.max(0.01, l.y), z: l.z };
+    const point: RopePoint = { x: l.x, y: Math.max(0.01, l.y), z: l.z };
+    // Pinned on an item: remember where on it, so the garland follows it.
+    if (hit?.hit && hit.pickedMesh) hitId = ItemRenderer.placementIdOf(hit.pickedMesh);
+    if (hitId) {
+      const placed = this.ctx.placements().filter((p) => p.status === 'placed');
+      const byId = new Map(placed.map((p) => [p.id, p] as const));
+      const host = byId.get(hitId);
+      const t = host ? worldTransform(host, byId, this.ctx.defs) : null;
+      if (t) {
+        point.on = hitId;
+        point.rel = rotateY({ x: point.x - t.pos.x, y: point.y - t.pos.y, z: point.z - t.pos.z }, -t.yaw);
+      }
+    }
+    return point;
   }
 }

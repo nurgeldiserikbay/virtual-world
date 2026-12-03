@@ -304,6 +304,19 @@ const kk: Dict = {
   'tip.err.daily_limit': 'Бүгінге жетеді — ертең кел',
   'tip.err.new_account': 'Жаңа аккаунттар бір сағаттан кейін лақтыра алады',
   'tip.err.not_enough_coins': 'Тиын жетпейді',
+  'side.quests': 'Тапсырмалар',
+  'quests.title': '📋 Бүгінгі тапсырмалар',
+  'quests.claim': '🪙{n} алу',
+  'quests.ready': 'Тапсырма орындалды — 📋 ішінен 🪙{n} ал',
+  'quests.login': 'Тапсырма алу үшін кір',
+  'quests.loading': 'Жүктелуде…',
+  'quests.reset': 'Жаңа тапсырмалар {h} сағаттан кейін',
+  'quest.hang3': 'Шыршаға {n} ойыншық ілу',
+  'quest.rope1': 'Гирлянда ілу',
+  'quest.gift2': '{n} сыйлық қою',
+  'quest.decor2': '{n} декор қою',
+  'quest.tip1': 'Басқаның шыршасына тиын лақтыру',
+  'quest.rate1': 'Басқаның шыршасын бағалау',
 };
 
 export default kk;

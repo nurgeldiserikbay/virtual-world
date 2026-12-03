@@ -8,11 +8,22 @@
  */
 import type { ItemDef, RopeSpec, Vec3 } from './types.js';
 
+/**
+ * An attachment point in space coordinates. A point pinned on an item (a
+ * tree's branch, a table) also remembers where it is on that item, so the
+ * garland follows when the item moves.
+ */
+export interface RopePoint extends Vec3 {
+  on?: string;
+  /** Position in the item's own frame (relative to its origin, unrotated). */
+  rel?: Vec3;
+}
+
 export interface RopeState {
   /** Bought length, metres (one of the item's lengths). */
   length: number;
   /** Attachment points in space coordinates, at least two. */
-  points: Vec3[];
+  points: RopePoint[];
   /** Extra length of each span over its straight distance (0.02 = almost tight). */
   slack: number[];
   /** Whether the unused end hangs down (default) or is tucked away. */
@@ -54,6 +65,23 @@ export function ropeUsed(points: readonly Vec3[], slack: readonly number[]): num
   return used;
 }
 
+/**
+ * Where the points are now: a point pinned on an item that still stands
+ * follows it; others stay where they were hung.
+ */
+export function resolveRopePoints(
+  s: RopeState,
+  placeOf: (id: string) => { pos: Vec3; yaw: number } | null,
+): Vec3[] {
+  return s.points.map((p) => {
+    const t = p.on && p.rel ? placeOf(p.on) : null;
+    if (!t || !p.rel) return { x: p.x, y: p.y, z: p.z };
+    const c = Math.cos(t.yaw);
+    const sn = Math.sin(t.yaw);
+    return { x: t.pos.x + p.rel.x * c + p.rel.z * sn, y: t.pos.y + p.rel.y, z: t.pos.z - p.rel.x * sn + p.rel.z * c };
+  });
+}
+
 /** Why a rope cannot be hung like this, or null when it can. */
 export function ropeProblem(def: ItemDef, state: unknown, radiusM: number): string | null {
   const spec = ropeSpec(def);
@@ -77,7 +105,12 @@ export function cleanRopeState(s: RopeState): RopeState {
   const r = (n: number) => Math.round(n * 1000) / 1000;
   return {
     length: s.length,
-    points: s.points.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z) })),
+    points: s.points.map((p) => ({
+      x: r(p.x),
+      y: r(p.y),
+      z: r(p.z),
+      ...(p.on && p.rel ? { on: String(p.on).slice(0, 100), rel: { x: r(p.rel.x), y: r(p.rel.y), z: r(p.rel.z) } } : {}),
+    })),
     slack: s.slack.map((k) => Math.round(k * 1000) / 1000),
     ...(s.tail === false ? { tail: false } : {}),
   };

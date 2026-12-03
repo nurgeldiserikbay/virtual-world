@@ -32,6 +32,11 @@ export interface SnapshotData {
   hasThumb: boolean;
 }
 
+export interface QuestsInfo {
+  day: string;
+  quests: { id: string; goal: number; reward: number; progress: number; claimed: boolean }[];
+}
+
 export interface TipsInfo {
   total: number;
   /** How many people threw coins. */
@@ -276,6 +281,14 @@ export class RemoteRepo implements SpaceRepository {
 
   async adStatus(ymid: string): Promise<{ status: string; reward: number; coins: number }> {
     return request('GET', `/ads/session/${ymid}`, this.token);
+  }
+
+  async quests(): Promise<QuestsInfo> {
+    return request('GET', '/me/quests', this.token);
+  }
+
+  async claimQuest(id: string): Promise<QuestsInfo & { coins: number }> {
+    return request('POST', `/me/quests/${id}/claim`, this.token);
   }
 
   async tips(spaceId: string): Promise<TipsInfo> {
