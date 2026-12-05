@@ -20,13 +20,15 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 
 /**
- * Foliage detail: weaker phones (little memory, few cores) get fewer sprigs.
- * The silhouette stays the same; the tree is a little less dense up close.
+ * Foliage detail. Two crossed sprig planes per step look as full as three and
+ * cost a third less, so that is the default everywhere.
  */
-const LITE = (() => {
+const LITE = true;
+/** Weak phones (little memory, few cores): fewer sprigs still. */
+const LOW = (() => {
   if (typeof navigator === 'undefined') return false;
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return (mem !== undefined && mem <= 4) || (navigator.hardwareConcurrency ?? 8) <= 4;
+  return (mem !== undefined && mem <= 3) || (navigator.hardwareConcurrency ?? 8) <= 4;
 })();
 
 /** Kinds of tree, in the order of `params.type`. */
@@ -63,66 +65,101 @@ function random(seed: number): () => number {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-/** The sprig picture of a kind of tree, painted once per scene. */
+/**
+ * The picture of one branch ("frond"), painted once per kind of tree: a stem
+ * from the bottom (where it meets the trunk) to the top (its tip), side twigs
+ * that get shorter towards the tip, and needles on all of them. Fresh tips are
+ * lighter, the inside darker; what is not needle is transparent.
+ */
 function sprigTexture(scene: Scene, type: FirType): Texture {
-  const name = `sprig-${type}`;
+  const name = `frond-${type}`;
   const found = scene.getTextureByName(name) as Texture | null;
   if (found) return found;
   const look = LOOKS[type];
-  const W = 128;
-  const H = 256;
-  const t = new DynamicTexture(name, { width: W, height: H }, scene, true);
+  const S = 512;
+  const t = new DynamicTexture(name, { width: S, height: S }, scene, true);
   t.hasAlpha = true;
   const ctx = t.getContext() as CanvasRenderingContext2D;
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, S, S);
   const rnd = random(type.length * 977 + 13);
   ctx.lineCap = 'round';
-  // Twig along the middle, from the branch (bottom) to the tip (top).
-  ctx.strokeStyle = type === 'white' ? '#b9c0c8' : '#5a4630';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(W / 2, H);
-  ctx.lineTo(W / 2, 6);
-  ctx.stroke();
-  const n = Math.round(look.density * 1.6);
-  const len = look.needleLen * H * 1.15;
-  for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < n; i++) {
-      const v = 1 - i / n; // 1 at the base, 0 at the tip
-      const y = 8 + (H - 16) * (i / n) + rnd() * 3;
-      // Longest in the middle, short at both ends: an oval sprig, no straight card edges.
-      const l = len * Math.sin(Math.PI * (0.08 + 0.84 * (1 - v))) * (0.7 + rnd() * 0.3);
-      const a = (type === 'pine' ? 0.45 : 0.75) + rnd() * 0.25;
-      const shade = Math.min(look.needles.length - 1, Math.floor((1 - v) * look.needles.length * 0.9 + rnd() * 1.2));
-      ctx.strokeStyle = look.needles[shade]!;
-      ctx.lineWidth = type === 'pine' ? 2.4 : 3.6;
-      ctx.beginPath();
-      ctx.moveTo(W / 2, y);
-      ctx.lineTo(W / 2 + side * Math.sin(a) * l, y - Math.cos(a) * l);
-      ctx.stroke();
-      // A few needles pointing at the viewer, so the sprig looks round.
-      if (rnd() < 0.6) {
-        ctx.lineWidth = 3;
+  const pine = type === 'pine';
+  const nLen = (pine ? 44 : type === 'nordmann' ? 20 : 16) * (0.9 + look.needleLen);
+  const shade = (k: number): string => look.needles[Math.max(0, Math.min(look.needles.length - 1, Math.round(k * (look.needles.length - 1))))]!;
+  /** Needles along a line from (x0,y0) to (x1,y1); `fresh` 0..1 lightens towards the end. */
+  const needles = (x0: number, y0: number, x1: number, y1: number, density: number, fresh: number): void => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const ux = (x1 - x0) / len;
+    const uy = (y1 - y0) / len;
+    const count = Math.round((len / (pine ? 9 : 4.5)) * density);
+    for (let i = 0; i < count; i++) {
+      const k = i / count;
+      const px = x0 + (x1 - x0) * k + (rnd() - 0.5) * 2;
+      const py = y0 + (y1 - y0) * k + (rnd() - 0.5) * 2;
+      // Shorter needles at the very tip of each twig.
+      const l = nLen * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, 0.15 + k))) * (0.75 + rnd() * 0.4);
+      for (const side of pine ? [-1, 1, -1, 1] : [-1, 1]) {
+        const a = (pine ? 0.35 : 0.9) + rnd() * 0.35;
+        // Rotate the twig direction by ±a.
+        const ca = Math.cos(a * side);
+        const sa = Math.sin(a * side);
+        const dx = ux * ca - uy * sa;
+        const dy = ux * sa + uy * ca;
+        ctx.strokeStyle = shade(Math.min(1, 0.15 + k * fresh * 0.9 + rnd() * 0.35));
+        ctx.lineWidth = pine ? 2.2 : type === 'nordmann' ? 4 : 3.2;
         ctx.beginPath();
-        ctx.moveTo(W / 2, y);
-        ctx.lineTo(W / 2 + side * l * 0.25, y - l * 0.5);
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + dx * l, py + dy * l);
         ctx.stroke();
       }
     }
+  };
+  // Stem: bottom centre (at the trunk) to the top (the tip of the branch).
+  const sx = S / 2;
+  const top = 14;
+  const bottom = S - 6;
+  ctx.strokeStyle = type === 'white' ? '#c3c9d0' : '#5b4630';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(sx, bottom);
+  ctx.lineTo(sx, top);
+  ctx.stroke();
+  // Side twigs, alternating, shorter towards the tip: an oval frond.
+  const twigs = pine ? 9 : 14;
+  for (let i = 0; i < twigs; i++) {
+    const k = (i + 0.6) / twigs; // 0 at the trunk, 1 at the tip
+    const y = bottom - (bottom - top) * k;
+    const side = i % 2 === 0 ? -1 : 1;
+    const reach = (S * 0.46) * Math.sin(Math.PI * (0.18 + 0.82 * (1 - k * 0.92))) * (0.8 + rnd() * 0.25);
+    const ang = (pine ? 0.75 : 0.95) + rnd() * 0.2; // from the stem
+    const ex = sx + side * Math.sin(ang) * reach;
+    const ey = y - Math.cos(ang) * reach;
+    ctx.strokeStyle = type === 'white' ? '#c3c9d0' : '#5b4630';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx, y);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    needles(sx, y, ex, ey, 1, 1);
   }
+  needles(sx, bottom, sx, top, 1.2, 0.8);
   if (look.snow > 0) {
-    for (let i = 0; i < 700 * look.snow; i++) {
-      const x = W / 2 + (rnd() - 0.5) * len * 1.7;
-      const y = 6 + rnd() * (H - 24);
-      ctx.fillStyle = rnd() < 0.7 ? '#f4f8ff' : '#dfe8f5';
+    for (let i = 0; i < 900 * look.snow; i++) {
+      const x = sx + (rnd() - 0.5) * S * 0.85;
+      const y = top + rnd() * (bottom - top) * 0.95;
+      // Snow only where there is something under it.
+      const px = ctx.getImageData(Math.max(0, Math.min(S - 1, Math.round(x))), Math.round(y), 1, 1).data;
+      if (px[3]! < 100) continue;
+      ctx.fillStyle = rnd() < 0.7 ? '#f6f9ff' : '#dfe8f5';
       ctx.beginPath();
-      ctx.arc(x, y, 2 + rnd() * 5, 0, Math.PI * 2);
+      ctx.arc(x, y, 3 + rnd() * 6, 0, Math.PI * 2);
       ctx.fill();
     }
   }
   t.update();
   t.wrapU = Texture.CLAMP_ADDRESSMODE;
   t.wrapV = Texture.CLAMP_ADDRESSMODE;
+  t.anisotropicFilteringLevel = 4;
   return t;
 }
 
@@ -161,14 +198,53 @@ class Builder {
   readonly normals: number[] = [];
   readonly uvs: number[] = [];
   readonly indices: number[] = [];
+  /** Per-vertex tint (r, g, b, a): darker inside, a little variety per branch. */
+  readonly colors: number[] = [];
+
+  private tint(n: number, c = 1): void {
+    for (let k = 0; k < n; k++) this.colors.push(c, c, c, 1);
+  }
+
+  /**
+   * A branch: a strip from `base` along the horizontal `dir`, `len` long and
+   * `width` wide, bending down by `droop` (fraction of its length) towards
+   * the tip, tilted by `roll` around its own axis.
+   */
+  frond(base: Vector3, dir: Vector3, len: number, width: number, droop: number, roll: number, out: Vector3, tint: [number, number, number]): void {
+    const segs = 3;
+    const side0 = Vector3.Cross(Vector3.Up(), dir).normalize();
+    const side = side0.scale(Math.cos(roll)).add(Vector3.Up().scale(Math.sin(roll))).scale(width / 2);
+    const start = this.positions.length / 3;
+    for (let k = 0; k <= segs; k++) {
+      const f = k / segs;
+      const p = base.add(dir.scale(len * f)).add(new Vector3(0, -droop * len * f * f, 0));
+      // Lit like a soft volume: normals lean out of the tree and up.
+      const n = out.scale(0.65).add(Vector3.Up().scale(0.75 - 0.3 * f)).normalize();
+      for (const sgn of [-1, 1]) {
+        const q = p.add(side.scale(sgn * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, 0.25 + f * 0.8)))));
+        this.positions.push(q.x, q.y, q.z);
+        this.normals.push(n.x, n.y, n.z);
+        this.uvs.push(sgn < 0 ? 0 : 1, f);
+        // Inner part of the branch is in the tree's shade.
+        const shadeK = 0.55 + 0.45 * f;
+        this.colors.push(tint[0] * shadeK, tint[1] * shadeK, tint[2] * shadeK, 1);
+      }
+    }
+    for (let k = 0; k < segs; k++) {
+      const i = start + k * 2;
+      this.indices.push(i, i + 1, i + 3, i, i + 3, i + 2);
+    }
+  }
 
   /** A quad from `base` along `up` (length) and `side` (half width each way). */
-  quad(base: Vector3, up: Vector3, side: Vector3, normal: Vector3): void {
+  quad(base: Vector3, up: Vector3, side: Vector3, normal: Vector3, tint?: [number, number, number]): void {
     const i = this.positions.length / 3;
     const p = [base.subtract(side), base.add(side), base.add(side).add(up), base.subtract(side).add(up)];
     for (const v of p) this.positions.push(v.x, v.y, v.z);
     for (let k = 0; k < 4; k++) this.normals.push(normal.x, normal.y, normal.z);
     this.uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    if (tint) for (let k = 0; k < 4; k++) this.colors.push(tint[0], tint[1], tint[2], 1);
+    else this.tint(4);
     this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
 
@@ -187,6 +263,7 @@ class Builder {
         this.positions.push(p.x, p.y, p.z);
         this.normals.push(n.x, n.y, n.z);
         this.uvs.push(s / sides, v);
+        this.tint(1);
       }
     }
     for (let s = 0; s < sides; s++) {
@@ -206,6 +283,7 @@ class Builder {
       this.positions.push(p.x, p.y, p.z, tip.x, tip.y, tip.z);
       this.normals.push(n.x, n.y, n.z, n.x, n.y, n.z);
       this.uvs.push(s / sides, 0, s / sides, 1);
+      this.tint(2);
     }
     for (let s = 0; s < sides; s++) {
       const i = start + s * 2;
@@ -258,7 +336,7 @@ export function buildFir(scene: Scene, name: string, o: FirOptions): Mesh {
     stand.tube(new Vector3(0, 0, 0), new Vector3(0, 0.12, 0), 0.24 * scale, 0.2 * scale, 18);
   }
   // Dark core so we never see through to the other side.
-  core.cone(new Vector3(0, crown * 0.95, 0), (H - crown) * 0.9, R * 0.62, 16);
+  core.cone(new Vector3(0, crown * 0.95, 0), (H - crown) * 0.9, R * 0.5, 16);
 
   // Whorls of branches.
   const whorls = Math.max(6, Math.round(((H - crown) / 0.11) * (o.type === 'pine' ? 0.75 : 1)));
@@ -281,7 +359,10 @@ export function buildFir(scene: Scene, name: string, o: FirOptions): Mesh {
       wood.tube(base, mid, 0.012 * scale + 0.004, 0.008 * scale + 0.002, 4);
       wood.tube(mid, tip, 0.008 * scale + 0.002, 0.002, 4);
       // Sprigs along the branch: crossed cards, plus side twigs.
-      const steps = Math.max(3, Math.round(len / ((LITE ? 0.075 : 0.055) * Math.sqrt(scale))));
+      const steps = Math.max(3, Math.round(len / ((LOW ? 0.095 : LITE ? 0.075 : 0.055) * Math.sqrt(scale))));
+      // Each branch a slightly different green; the lower tiers a bit darker.
+      const bv = 0.8 + rnd() * 0.28 - (1 - t) * 0.1;
+      const bt: [number, number, number] = [bv * (0.94 + rnd() * 0.1), bv, bv * (0.94 + rnd() * 0.1)];
       const cardLen = Math.min(0.26, 0.11 + len * 0.22) * (o.type === 'pine' ? 1.25 : 1);
       for (let si = 0; si < steps; si++) {
         const k = (si + 0.3) / steps;
@@ -294,20 +375,22 @@ export function buildFir(scene: Scene, name: string, o: FirOptions): Mesh {
         for (const twist of LITE ? [0, Math.PI / 2] : [0, Math.PI / 3, (2 * Math.PI) / 3]) {
           const side = Vector3.Cross(along, up).normalize();
           const sideRot = side.scale(Math.cos(twist)).add(up.scale(Math.sin(twist))).scale(w);
-          needles.quad(p, along.scale(cardLen), sideRot, normal);
+          // Deeper in the tree (near the trunk) is darker, the tips fresher.
+          const depth = 0.62 + 0.45 * k;
+          needles.quad(p, along.scale(cardLen), sideRot, normal, [bt[0] * depth, bt[1] * depth, bt[2] * depth]);
         }
         if (k > 0.2) {
           for (const s of [-1, 1]) {
             const twig = along.add(Vector3.Cross(up, along).scale(s * 0.9)).normalize();
             const side = Vector3.Cross(twig, up).normalize().scale(w * 0.9);
-            needles.quad(p, twig.scale(cardLen * 0.8).add(new Vector3(0, -look.droop * 0.04, 0)), side, normal);
+            needles.quad(p, twig.scale(cardLen * 0.8).add(new Vector3(0, -look.droop * 0.04, 0)), side, normal, [bt[0] * (0.7 + 0.4 * k), bt[1] * (0.7 + 0.4 * k), bt[2] * (0.7 + 0.4 * k)]);
           }
         }
         // Hanging sprigs fill the gap down to the next whorl.
         if (o.type !== 'pine') {
           const hang = outward.scale(0.5).add(new Vector3(0, -1, 0)).normalize();
           const side = Vector3.Cross(hang, outward).normalize().scale(w);
-          needles.quad(p, hang.scale(cardLen * 0.75), side, normal);
+          needles.quad(p, hang.scale(cardLen * 0.75), side, normal, [bt[0] * 0.8, bt[1] * 0.8, bt[2] * 0.8]);
         }
       }
     }
@@ -328,6 +411,7 @@ export function buildFir(scene: Scene, name: string, o: FirOptions): Mesh {
   const normals: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+  const colors: number[] = [];
   const ranges: { start: number; count: number; verts: number; vcount: number }[] = [];
   for (const b of parts) {
     const vBase = positions.length / 3;
@@ -335,12 +419,14 @@ export function buildFir(scene: Scene, name: string, o: FirOptions): Mesh {
     positions.push(...b.positions);
     normals.push(...b.normals);
     uvs.push(...b.uvs);
+    colors.push(...b.colors);
     for (const i of b.indices) indices.push(i + vBase);
   }
   all.positions = positions;
   all.normals = normals;
   all.uvs = uvs;
   all.indices = indices;
+  all.colors = colors;
   const mesh = new Mesh(name, scene);
   all.applyToMesh(mesh);
   mesh.subMeshes = [];

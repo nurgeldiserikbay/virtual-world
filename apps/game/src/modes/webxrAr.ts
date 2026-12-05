@@ -28,6 +28,8 @@ export class WebXrArMode implements ViewMode {
   onEnded: (() => void) | null = null;
   private lastHit: Vector3 | null = null;
   private floor: number | null = null;
+  /** Recent heights of surfaces hit, to find the floor among tables and noise. */
+  private heights: number[] = [];
   private ended = false;
   private lightFeature: WebXRLightEstimation | null = null;
 
@@ -42,6 +44,8 @@ export class WebXrArMode implements ViewMode {
 
   static async create(scene: Scene, overlay: HTMLElement): Promise<WebXrArMode> {
     const xr = await WebXRDefaultExperience.CreateAsync(scene, {
+      // 75% of the screen's pixels: indistinguishable on a phone, much lighter for the GPU.
+      outputCanvasOptions: { canvasOptions: { framebufferScaleFactor: 0.75 } },
       disableDefaultUI: true,
       disableTeleportation: true,
       disablePointerSelection: true,
@@ -78,8 +82,7 @@ export class WebXrArMode implements ViewMode {
       }
       first.transformationMatrix.decompose(scale, rot, pos);
       mode.lastHit = pos.clone();
-      // The lowest horizontal surface seen so far is taken as the floor.
-      mode.floor = mode.floor === null ? pos.y : Math.min(mode.floor, pos.y);
+      mode.noteHeight(pos.y);
     });
 
     // Taps on buttons and panels must not place items.
@@ -101,6 +104,22 @@ export class WebXrArMode implements ViewMode {
       }
     });
     return mode;
+  }
+
+  /**
+   * The floor is the low, frequent surface: among recent hits, the height
+   * below which only a few lie (single readings under the floor are noise,
+   * tables and sofas are above it). The lowest value alone drifts down.
+   */
+  private noteHeight(y: number): void {
+    this.heights.push(y);
+    if (this.heights.length > 240) this.heights.splice(0, this.heights.length - 240);
+    if (this.heights.length < 8) {
+      this.floor = this.floor ?? y;
+      return;
+    }
+    const sorted = [...this.heights].sort((a, b) => a - b);
+    this.floor = sorted[Math.floor(sorted.length * 0.1)]!;
   }
 
   aimRay(): Ray {

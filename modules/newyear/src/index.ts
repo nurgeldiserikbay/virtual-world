@@ -465,38 +465,38 @@ for (const def of catalog) {
 }
 
 /**
- * Sizes next to real furniture: ornaments, the star and small decorations are
- * bigger than their real-life counterparts so they read from a couple of
- * metres away through a phone camera. The tree, the table and the snowman keep
+ * Sizes next to real furniture: close to real life. Baubles are a little
+ * bigger than the usual 8–10 cm (about 13 cm) so they read through a phone
+ * camera; presents and the rest are their real size. The tree, the table and the snowman keep
  * real sizes. Colliders and surfaces grow with the models.
  */
 const GROW: Record<string, number> = {
-  'ny-ball-red': 1.6,
-  'ny-ball-gold': 1.6,
-  'ny-ball-blue': 1.6,
-  'ny-ball-glow': 1.6,
-  'ny-star': 1.25,
-  'ny-crystal-star': 1.25,
-  'ny-sock': 1.5,
-  'ny-candycane': 1.2,
-  'ny-gingerman': 1.5,
-  'ny-mini-gift': 1.4,
-  'ny-lantern': 1.4,
-  'ny-gift': 1.3,
-  'ny-gift-big': 1.25,
-  'ny-ball-silver': 1.6,
-  'ny-ball-green': 1.6,
-  'ny-ball-glitter-red': 1.6,
-  'ny-ball-glitter-gold': 1.6,
-  'ny-ball-matte-white': 1.6,
-  'ny-ball-striped': 1.6,
-  'ny-ball-snowy': 1.6,
-  'ny-bell': 1.5,
-  'ny-icicle': 1.5,
-  'ny-snowflake': 1.6,
-  'ny-pinecone': 1.5,
-  'ny-drop': 1.5,
-  'ny-drop-blue': 1.5,
+  'ny-ball-red': 1.2,
+  'ny-ball-gold': 1.2,
+  'ny-ball-blue': 1.2,
+  'ny-ball-glow': 1.2,
+  'ny-star': 1.1,
+  'ny-crystal-star': 1.1,
+  'ny-sock': 1.15,
+  'ny-candycane': 1.0,
+  'ny-gingerman': 1.15,
+  'ny-mini-gift': 1.0,
+  'ny-lantern': 1.05,
+  'ny-gift': 1.0,
+  'ny-gift-big': 1.0,
+  'ny-ball-silver': 1.2,
+  'ny-ball-green': 1.2,
+  'ny-ball-glitter-red': 1.2,
+  'ny-ball-glitter-gold': 1.2,
+  'ny-ball-matte-white': 1.2,
+  'ny-ball-striped': 1.2,
+  'ny-ball-snowy': 1.2,
+  'ny-bell': 1.2,
+  'ny-icicle': 1.2,
+  'ny-snowflake': 1.2,
+  'ny-pinecone': 1.2,
+  'ny-drop': 1.2,
+  'ny-drop-blue': 1.2,
   'ny-rain-silver': 1.2,
   'ny-rain-gold': 1.2,
   'ny-rain-color': 1.2,
@@ -525,7 +525,7 @@ export const manifest: ModuleManifest = {
   centrepieceItemId: 'ny-tree',
   limits: { maxItems: 300, radiusM: 20 },
   // Raise when item sizes or shapes change, so stored catalogues pick them up.
-  catalogRevision: 5,
+  catalogRevision: 6,
   catalog,
 };
 

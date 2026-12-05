@@ -92,6 +92,11 @@ export class Game {
   private tab: 'shop' | 'storage' = 'shop';
   private manual: ManualAlignment = { ...NO_MANUAL };
   private aligned = false;
+  /** AR floor height is final for this session (see the render loop). */
+  private floorLocked = false;
+  private floorSeenAt: number | null = null;
+  /** Something was placed since the camera started: the scene must not move any more. */
+  private placedThisSession = false;
   private busy = false;
   private toastTimer = 0;
   /** Guest draft (LocalRepo) or the server (RemoteRepo). */
@@ -207,7 +212,16 @@ export class Game {
     this.scene.onBeforeRenderObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
       // In AR the floor height becomes known only after the first hit-tests.
-      if (this.mode?.kind === 'ar') this.root.position.y = this.mode.floorY();
+      // It is followed while it settles, then locked: moving the floor later
+      // would move everything the player has placed.
+      if (this.mode?.kind === 'ar' && !this.floorLocked) {
+        this.root.position.y = this.mode.floorY();
+        const found = (this.mode as unknown as { floorFound(): boolean }).floorFound();
+        if (found) {
+          this.floorSeenAt ??= performance.now();
+          if (performance.now() - this.floorSeenAt > 2500) this.floorLocked = true;
+        }
+      }
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
       if (this.ropes.state) this.ropes.update(Math.min(dt, 0.1));
@@ -879,6 +893,10 @@ export class Game {
     this.originAhead = null;
     this.pinnedHere = false;
     this.aligned = false;
+    this.floorLocked = false;
+    this.floorSeenAt = null;
+    this.placedThisSession = false;
+    const mode0 = this.mode;
     this.manual = { ...NO_MANUAL };
     const back = this.mode instanceof SlamMode && this.mode.resumed ? this.slamPlacement : null;
     if (back) {
@@ -893,7 +911,8 @@ export class Game {
       this.compass.start();
       this.gps.start();
       // Give the compass and GPS a moment, then line the space up.
-      if (!back) window.setTimeout(() => this.align(false), 1500);
+      // Never after the player has put something down: that would move it.
+      if (!back) window.setTimeout(() => !this.placedThisSession && this.mode === mode0 && this.align(false), 1500);
       // No modal over the camera: the tree's spot is saved with the first item.
       if (kind === 'camera') this.toast(t('scan.camera'));
     }
@@ -1100,8 +1119,9 @@ export class Game {
         createdAt: new Date().toISOString(),
       });
       this.snapshot = { ...this.snapshot, space };
-      this.manual = { ...NO_MANUAL };
-      this.align(false);
+      // The spot is only remembered for next time. Within a session the
+      // phone's own tracking is far more precise than GPS and compass, so the
+      // scene stays exactly where the player put it.
       this.toast(auto ? t('anchor.autoSaved') : t('anchor.saved'), 'reward');
       $('anchor-panel').hidden = true;
     } catch (e) {
@@ -1185,6 +1205,8 @@ export class Game {
           st.def.price,
         );
         track((st.def.hangSlots?.length ?? 0) > 0 ? 'tree_placed' : 'item_placed', { item: st.def.id, cat: st.def.category });
+        this.floorLocked = true;
+        this.placedThisSession = true;
         // Ornaments and small decor are usually placed in series.
         if (st.def.placement === 'floor') this.controller.cancel();
       }
@@ -2008,6 +2030,8 @@ export class Game {
           ropePrice(rs.def, rs.length),
         );
         track('rope_hung', { item: rs.def.id, len: rs.length, points: state.points.length });
+        this.floorLocked = true;
+        this.placedThisSession = true;
       }
       this.ropes.cancel();
       sfx.play('reward');

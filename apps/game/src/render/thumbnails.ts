@@ -13,7 +13,7 @@ import type { ItemDef } from '@vw/shared';
 import { buildRecipe, makeMaterialFactory } from './recipes';
 
 /** Raise to throw away every cached picture (when the look of items changes). */
-const THUMB_VERSION = 3;
+const THUMB_VERSION = 4;
 const CACHE = `thumbs-v${THUMB_VERSION}`;
 
 /** A key that changes whenever the item's look does. */
