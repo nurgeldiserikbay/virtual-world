@@ -52,6 +52,7 @@ import { requestMotionPermission, SlamMode } from './modes/slam';
 import { hintText, iconOf } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
 import { RoomFlow, type RoomArMode } from './room/roomFlow';
+import { NearbyTrees, type CameraPose } from './nearbyTrees';
 import type { RootPose } from './room/geometry';
 import { lang, LANGS, setLang, t, type Key } from './i18n';
 
@@ -79,6 +80,10 @@ export class Game {
   private readonly scene: Scene;
   private readonly root: TransformNode;
   private readonly renderer: ItemRenderer;
+  /** Other players' public trees around, drawn in AR. */
+  private readonly nearby: NearbyTrees;
+  private nearbyTimer = 0;
+  private nearbyAnnounced = false;
   private readonly controller: PlacementController;
   private readonly ropes: RopePlacer;
   private readonly room: RoomFlow;
@@ -208,6 +213,7 @@ export class Game {
         toast: (text, kind) => this.toast(text, kind),
         rootSettled: () => this.rootSettled(),
         showRoot: (show) => this.root.setEnabled(show),
+        findSkipped: () => this.align(false),
         saveGpsSpot: () => {
           if (this.gps.supported) void this.setAnchorHere(true);
         },
@@ -232,6 +238,17 @@ export class Game {
       mesh.scaling.setAll(0.01);
       this.pops.push({ mesh, t: 0 });
     };
+    this.nearby = new NearbyTrees(this.scene, this.defs, (mesh) => {
+      mesh.scaling.setAll(0.01);
+      this.pops.push({ mesh, t: 0 });
+    });
+    this.nearby.onLoaded = (found) => {
+      this.placeNearby();
+      if (found.length && !this.nearbyAnnounced) {
+        this.nearbyAnnounced = true;
+        this.toast(found.length === 1 ? t('nearby.one', { name: found[0]!.ownerName }) : t('nearby.many', { n: found.length }), 'reward');
+      }
+    };
 
     this.scene.onBeforeRenderObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
@@ -240,6 +257,7 @@ export class Game {
       // would move everything the player has placed.
       if (this.mode?.kind === 'ar' && !this.floorLocked) {
         this.root.position.y = this.mode.floorY();
+        this.nearby.setFloor(this.mode.floorY());
         const found = (this.mode as unknown as { floorFound(): boolean }).floorFound();
         if (found) {
           this.floorSeenAt ??= performance.now();
@@ -797,6 +815,7 @@ export class Game {
     // phone the menu scene does too (it only turns slowly) to spare the battery.
     this.frameCap = (real && this.mode?.kind !== 'ar') || (!real && PHONE) ? 1000 / 30 : 0;
     document.body.classList.toggle('real', real);
+    this.nearby.setRealWorld(real);
     // Over the camera the shop starts folded, so the room stays in view.
     this.drawerOpen = false;
   }
@@ -964,6 +983,7 @@ export class Game {
     if (real) {
       this.compass.start();
       this.gps.start();
+      this.startNearby();
       // Give the compass and GPS a moment, then line the space up.
       // Never after the player has put something down: that would move it.
       // The saved room brings the tree back exactly; otherwise offer to set it up.
@@ -988,6 +1008,7 @@ export class Game {
     const m = this.mode;
     this.mode = null;
     m?.dispose();
+    this.stopNearby();
     this.compass.dispose();
     this.gps.dispose();
     $('anchor-panel').hidden = true;
@@ -1040,11 +1061,59 @@ export class Game {
     this.root.position.set(tr.x, tr.y, tr.z);
     this.root.rotation.set(0, tr.rotY, 0);
     this.aligned = true;
+    this.placeNearby();
+    // Someone else's tree opened by link: say where it is when it's out of sight.
+    if (!announce && anchor && this.role !== 'owner' && offset.distanceM !== null && offset.distanceM > 30) {
+      this.toast(t('anchor.farOther', { m: Math.round(offset.distanceM) }));
+    }
     if (announce) {
       this.toast(heading === null ? t('anchor.alignManual') : t('anchor.aligned'));
     }
     this.renderAnchorStatus();
     this.renderUi();
+  }
+
+  // ---------- other players' trees around ----------
+
+  /** In the camera: look for public trees around, again as the player walks. */
+  private startNearby(): void {
+    this.stopNearby();
+    if (this.viewingSnapshot) return;
+    const tick = (): void => {
+      if (!this.mode?.needsAnchor) return;
+      void this.nearby.refresh(this.gps.last, this.snapshot?.space.id ?? null);
+    };
+    tick();
+    this.nearbyTimer = window.setInterval(tick, 4000);
+  }
+
+  private stopNearby(): void {
+    window.clearInterval(this.nearbyTimer);
+    this.nearbyTimer = 0;
+    this.nearbyAnnounced = false;
+    this.nearby.clear();
+  }
+
+  private placeNearby(): void {
+    const pose = this.cameraPose();
+    if (pose) this.nearby.place(pose, this.gps.last);
+  }
+
+  private cameraPose(): CameraPose | null {
+    const mode = this.mode;
+    if (!mode?.needsAnchor) return null;
+    const forward = mode.camera.getDirection(Vector3.Forward());
+    const camYaw = Math.atan2(forward.x, forward.z);
+    const cam = mode.camera.globalPosition;
+    const len = Math.hypot(forward.x, forward.z) || 1;
+    const ahead = this.originAhead ?? { x: cam.x + (forward.x / len) * AHEAD_M, z: cam.z + (forward.z / len) * AHEAD_M };
+    return {
+      camYaw,
+      headingDeg: this.compass.heading() ?? camYaw * (180 / Math.PI),
+      cam: { x: cam.x, z: cam.z },
+      ahead,
+      floorY: mode.floorY(),
+    };
   }
 
   private nudge(action: string): void {

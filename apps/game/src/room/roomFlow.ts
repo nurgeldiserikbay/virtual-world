@@ -45,6 +45,8 @@ export interface RoomHost {
   /** The root was put somewhere on purpose: stop following the floor, re-attach to an AR anchor. */
   rootSettled(): void;
   showRoot(show: boolean): void;
+  /** The player gave up finding the room: line the tree up by GPS instead. */
+  findSkipped(): void;
   /** Remember the GPS spot too (for "trees nearby"). */
   saveGpsSpot(): void;
 }
@@ -114,7 +116,10 @@ export class RoomFlow {
   /** On entering AR: find the saved room, or offer to set one up. Returns true when the flow took over. */
   onEnterAr(): boolean {
     const room = this.host.space()?.room;
-    if (room && (room.refs || room.marker)) {
+    // A guest doesn't know the owner's reference spots: only the printed
+    // marker can find the room for them, otherwise GPS puts the tree in place.
+    const canFind = room && (room.marker || (room.refs && this.host.canEdit()));
+    if (canFind) {
       this.startFind();
       return true;
     }
@@ -613,7 +618,10 @@ export class RoomFlow {
         const refs = !!this.host.space()?.room?.refs;
         buttons(
           ...(step === 'find' && refs ? [btn(t('room.useTaps'), 'btn-blue', () => this.go('find-a'))] : []),
-          btn(t('room.skip'), 'btn-white', () => this.cancel()),
+          btn(t('room.skip'), 'btn-white', () => {
+            this.cancel();
+            this.host.findSkipped();
+          }),
         );
         break;
       }

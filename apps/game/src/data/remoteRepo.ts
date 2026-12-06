@@ -309,6 +309,12 @@ export class RemoteRepo implements SpaceRepository {
     return request('PUT', `/spaces/${spaceId}/rating`, this.token, { score, geo });
   }
 
+  /** Public trees around a point, nearest first, with what stands in them. */
+  static async nearbyTrees(lat: number, lng: number, radiusM: number): Promise<(Space & { distanceM: number; ownerName: string; placements: Placement[] })[]> {
+    const q = new URLSearchParams({ lat: String(lat), lng: String(lng), radiusM: String(radiusM), items: '1' });
+    return (await requestNow<{ spaces: (Space & { distanceM: number; ownerName: string; placements: Placement[] })[] }>('GET', `/spaces/nearby?${q}`, null)).spaces;
+  }
+
   async visit(spaceId: string): Promise<void> {
     await request('POST', `/spaces/${spaceId}/visit`, this.token);
   }

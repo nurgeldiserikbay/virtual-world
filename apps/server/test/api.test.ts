@@ -190,6 +190,9 @@ describe('access', () => {
     const near = await call('GET', '/api/spaces/nearby?lat=43.239&lng=76.89&radiusM=500');
     expect(near.body.spaces[0]).toMatchObject({ id: spaceId, ownerName: 'Публичный' });
     expect(near.body.spaces[0].distanceM).toBeLessThan(100);
+    expect(near.body.spaces[0].placements).toBeUndefined();
+    const withItems = await call('GET', '/api/spaces/nearby?lat=43.239&lng=76.89&radiusM=500&items=1');
+    expect(Array.isArray(withItems.body.spaces[0].placements)).toBe(true);
     expect((await call('GET', '/api/spaces/nearby?lat=43.3&lng=76.89&radiusM=500')).body.spaces).toHaveLength(0);
     expect((await call('GET', `/api/spaces/${spaceId}`)).body.role).toBe('viewer');
   });

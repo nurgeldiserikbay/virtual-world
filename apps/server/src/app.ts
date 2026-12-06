@@ -290,12 +290,17 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return db.tx((q) => createSpace(q, ctx, user.id, body.module, body.title));
   });
 
-  app.get<{ Querystring: { lat?: string; lng?: string; radiusM?: string } }>('/api/spaces/nearby', async (req) => {
+  app.get<{ Querystring: { lat?: string; lng?: string; radiusM?: string; items?: string } }>('/api/spaces/nearby', async (req) => {
     const lat = Number(req.query.lat);
     const lng = Number(req.query.lng);
     const radiusM = Math.min(Number(req.query.radiusM ?? 2000), 20_000);
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(radiusM)) throw new ApiError('bad_request');
-    return { spaces: await nearby(db, lat, lng, radiusM) };
+    const spaces = await nearby(db, lat, lng, radiusM);
+    // ?items=1 — for drawing the trees around the player in AR: the nearest few, with what stands in them.
+    if (req.query.items !== '1') return { spaces };
+    const near = spaces.slice(0, 8);
+    const placements = await Promise.all(near.map((s) => getPlacements(db, s.id)));
+    return { spaces: near.map((s, i) => ({ ...s, placements: placements[i]!.filter((p) => p.status === 'placed') })) };
   });
 
   app.get<{ Params: { id: string } }>('/api/spaces/:id', async (req) => {
