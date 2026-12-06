@@ -1,9 +1,9 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Ray } from '@babylonjs/core/Culling/ray';
-import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Color3 } from '@babylonjs/core/Maths/math.color';
 
-export type ModeKind = 'ar' | 'slam' | 'camera' | '3d';
+export type ModeKind = 'ar' | 'slam' | 'camera' | '3d' | 'room';
 
 /**
  * How the player looks at the scene. The game logic only talks to this
@@ -46,4 +46,19 @@ export interface LightReading {
   brightness: number;
   /** Direction the main light shines in, when the device knows it. */
   direction?: Vector3;
+}
+
+/** One camera picture from AR with where the camera was and how it sees. */
+export interface CameraFrame {
+  canvas: HTMLCanvasElement;
+  /** Camera position and rotation in world space when the picture was taken. */
+  position: Vector3;
+  rotation: Quaternion;
+  /** Pinhole intrinsics in the picture's pixels (y down from the top). */
+  fx: number;
+  fy: number;
+  cx: number;
+  cy: number;
+  fovY: number;
+  light?: number;
 }

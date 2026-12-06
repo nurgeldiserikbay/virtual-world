@@ -6,6 +6,8 @@ import {
   ropeProblem,
   type RopeState,
   type Anchor,
+  type RoomSetup,
+  ROOM_MAX_PHOTOS,
   type CandidatePlacement,
   type DefLookup,
   type ModuleManifest,
@@ -26,6 +28,7 @@ interface SpaceRow {
   module: string;
   title: string;
   anchor: Anchor | null;
+  room?: RoomSetup | null;
   radius_m: number;
   visibility: SpaceVisibility;
   max_items: number;
@@ -48,7 +51,7 @@ interface PlacementRow {
   updated_at: string | Date;
 }
 
-const SPACE_COLS = 'id, owner_id, module, title, anchor, radius_m, visibility, max_items, version';
+const SPACE_COLS = 'id, owner_id, module, title, anchor, room, radius_m, visibility, max_items, version';
 const PLACEMENT_COLS = 'id, space_id, item_def_id, parent_id, slot_index, pos, rot, scale, status, state, placed_by, version, updated_at';
 
 export function toSpace(r: SpaceRow): Space {
@@ -58,6 +61,7 @@ export function toSpace(r: SpaceRow): Space {
     module: r.module,
     title: r.title,
     anchor: r.anchor,
+    room: r.room ?? null,
     radiusM: Number(r.radius_m),
     visibility: r.visibility,
     maxItems: r.max_items,
@@ -152,6 +156,37 @@ export async function setAnchor(q: Queryable, spaceId: string, anchor: Anchor): 
     [spaceId, JSON.stringify(anchor), anchor.lat, anchor.lng],
   );
   return toSpace(rows[0]!);
+}
+
+/** Saves (or clears) the room setup; photos no longer listed are deleted. */
+export async function setRoom(q: Queryable, spaceId: string, room: RoomSetup | null): Promise<Space> {
+  const { rows } = await q.query<SpaceRow>(
+    `UPDATE spaces SET room = $2::jsonb, version = version + 1 WHERE id = $1 RETURNING ${SPACE_COLS}`,
+    [spaceId, room ? JSON.stringify(room) : null],
+  );
+  const keep = room?.photos.map((p) => p.n) ?? [];
+  await q.query('DELETE FROM room_photos WHERE space_id = $1 AND NOT (n = ANY($2::int[]))', [spaceId, keep]);
+  return toSpace(rows[0]!);
+}
+
+export const MAX_ROOM_PHOTO_BYTES = 700 * 1024;
+
+export async function putRoomPhoto(q: Queryable, spaceId: string, n: number, jpeg: Buffer): Promise<void> {
+  if (!Number.isInteger(n) || n < 0 || n >= ROOM_MAX_PHOTOS) throw new ApiError('bad_request', { message: 'bad photo index' });
+  if (jpeg.length < 4 || jpeg.length > MAX_ROOM_PHOTO_BYTES || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) {
+    throw new ApiError('bad_request', { message: 'photo must be a JPEG under 700 KB' });
+  }
+  await q.query(
+    `INSERT INTO room_photos (space_id, n, jpeg) VALUES ($1, $2, $3)
+     ON CONFLICT (space_id, n) DO UPDATE SET jpeg = EXCLUDED.jpeg, updated_at = now()`,
+    [spaceId, n, jpeg],
+  );
+}
+
+export async function roomPhoto(q: Queryable, spaceId: string, n: number): Promise<Buffer> {
+  const { rows } = await q.query<{ jpeg: Buffer | Uint8Array }>('SELECT jpeg FROM room_photos WHERE space_id = $1 AND n = $2', [spaceId, n]);
+  if (!rows[0]) throw new ApiError('not_found');
+  return Buffer.from(rows[0].jpeg);
 }
 
 export interface PlaceInput {

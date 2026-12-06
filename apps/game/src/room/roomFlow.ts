@@ -1,0 +1,660 @@
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Camera } from '@babylonjs/core/Cameras/camera';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { ROOM_MAX_PHOTOS, type RoomPhoto, type RoomSetup, type Space, type SpaceRepository } from '@vw/shared';
+import { t, type Key } from '../i18n';
+import type { CameraFrame } from '../modes/types';
+import {
+  averageMarker,
+  heading,
+  markerPose,
+  matrixPose,
+  pixelRay,
+  pointToLocal,
+  poseMatrix,
+  rayPlane,
+  rootFromMarker,
+  rootFromTwoPoints,
+  rootMatrix,
+  worldToLocal,
+  type RootPose,
+} from './geometry';
+import { findQr, markerSheet, markerUrl, spaceFromMarker } from './qr';
+
+/** What the room flow needs from the AR mode. */
+export interface RoomArMode {
+  readonly camera: Camera;
+  readonly canSeeCamera: boolean;
+  floorPoint(): Vector3 | null;
+  floorFound(): boolean;
+  grabFrame(maxWidth?: number, timeoutMs?: number): Promise<CameraFrame | null>;
+  surfaceAlong(origin: Vector3, dir: Vector3): Promise<{ point: Vector3; normal: Vector3 } | null>;
+}
+
+/** What it needs from the game. */
+export interface RoomHost {
+  readonly root: TransformNode;
+  ar(): RoomArMode | null;
+  space(): Space | null;
+  repo(): SpaceRepository;
+  canEdit(): boolean;
+  /** Where the main tree stands in the space's frame, if there is one. */
+  treeLocal(): Vector3 | null;
+  spaceSaved(space: Space): void;
+  toast(text: string, kind?: 'error' | 'reward'): void;
+  /** The root was put somewhere on purpose: stop following the floor, re-attach to an AR anchor. */
+  rootSettled(): void;
+  showRoot(show: boolean): void;
+  /** Remember the GPS spot too (for "trees nearby"). */
+  saveGpsSpot(): void;
+}
+
+type Step = 'intro' | 'scan' | 'spot' | 'landmark' | 'home' | 'marker' | 'marker-scan' | 'saving' | 'find' | 'find-a' | 'find-b';
+
+interface Shot {
+  blob: Blob;
+  world: Matrix;
+  fovY: number;
+  aspect: number;
+  light?: number;
+  /** Which way the camera looked (for spreading the shots around the room). */
+  yaw: number;
+}
+
+const SECTORS = 12;
+const SECTORS_NEEDED = 8;
+
+/**
+ * Room setup and finding the tree again. One sheet at the bottom of the AR
+ * screen walks the player through the steps; taps on the scene go here while
+ * a step waits for one.
+ */
+export class RoomFlow {
+  private step: Step | null = null;
+  private readonly el: HTMLElement;
+  private timer = 0;
+  // Setup state.
+  private covered = new Set<number>();
+  private shots: Shot[] = [];
+  private hint: Shot | null = null;
+  private spotWorld: Vector3 | null = null;
+  private refs: RoomSetup['refs'] = null;
+  private markerLocal: Matrix | null = null;
+  private home: RoomSetup['home'] = 'flat';
+  private storey = 1;
+  private grabbing = false;
+  // Finding state.
+  private sightings: Matrix[] = [];
+  private tapA: Vector3 | null = null;
+  private hintUrl: string | null = null;
+  private saveTimer = 0;
+
+  constructor(
+    private readonly host: RoomHost,
+    parent: HTMLElement,
+  ) {
+    this.el = document.createElement('section');
+    this.el.className = 'room-sheet';
+    this.el.hidden = true;
+    this.el.setAttribute('data-ui-block', '');
+    parent.appendChild(this.el);
+  }
+
+  get active(): boolean {
+    return this.step !== null;
+  }
+
+  /** Steps that wait for a tap on the floor. */
+  get wantsTap(): boolean {
+    return this.step === 'spot' || this.step === 'landmark' || this.step === 'find-a' || this.step === 'find-b';
+  }
+
+  // ---------- entry points ----------
+
+  /** On entering AR: find the saved room, or offer to set one up. Returns true when the flow took over. */
+  onEnterAr(): boolean {
+    const room = this.host.space()?.room;
+    if (room && (room.refs || room.marker)) {
+      this.startFind();
+      return true;
+    }
+    return false;
+  }
+
+  /** Before the first item goes down in a space without a room. */
+  offerSetup(): boolean {
+    if (!this.host.canEdit() || this.host.space()?.room || this.dismissed()) return false;
+    this.go('intro');
+    return true;
+  }
+
+  startSetup(): void {
+    this.reset();
+    const room = this.host.space()?.room;
+    if (room) {
+      this.home = room.home;
+      this.storey = room.storey ?? 1;
+    }
+    this.go('scan');
+  }
+
+  /** Links a printed marker to the room as it stands now. */
+  startMarkerOnly(): void {
+    if (!this.host.space()?.room) {
+      this.startSetup();
+      return;
+    }
+    this.reset();
+    this.go('marker-scan');
+  }
+
+  /** Downloads / shares the printable marker sheet. */
+  async downloadMarker(): Promise<void> {
+    const space = this.host.space();
+    if (!space) return;
+    const canvas = await markerSheet(markerUrl(space.id), t('room.sheetTitle'), [t('room.sheetLine1'), t('room.sheetLine2'), t('room.sheetLine3')]);
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+    if (!blob) return;
+    const file = new File([blob], 'tree-marker.png', { type: 'image/png' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    try {
+      if (nav.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: t('room.sheetTitle') });
+        return;
+      }
+    } catch {
+      /* cancelled: fall back to a download */
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tree-marker.png';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  }
+
+  /** Tap on the scene. Returns true when the flow used it. */
+  onTap(): boolean {
+    if (!this.wantsTap) return false;
+    const p = this.host.ar()?.floorPoint();
+    if (!p) {
+      this.host.toast(t('room.scanFloor'), 'error');
+      return true;
+    }
+    if (this.step === 'spot') this.markSpot(p);
+    else if (this.step === 'landmark') void this.markLandmark(p);
+    else if (this.step === 'find-a') {
+      this.tapA = p;
+      this.go('find-b');
+    } else if (this.step === 'find-b') this.finishTaps(p);
+    return true;
+  }
+
+  /**
+   * The root was moved by hand (nudged, "tree here"): the real-world points
+   * didn't move, so their coordinates in the space's frame change.
+   */
+  rootMoved(before: RootPose): void {
+    const space = this.host.space();
+    const room = space?.room;
+    if (!room || !this.host.canEdit() || this.active) return;
+    const now = this.rootPose();
+    const fix = (m: Matrix) => worldToLocal(m.multiply(rootMatrix(before)), now);
+    const fixPoint = (v: { x: number; y: number; z: number }) => pointToLocal(Vector3.TransformCoordinates(new Vector3(v.x, v.y, v.z), rootMatrix(before)), now);
+    const next: RoomSetup = {
+      ...room,
+      refs: room.refs ? { a: fixPoint(room.refs.a), b: fixPoint(room.refs.b) } : null,
+      marker: room.marker ? matrixPose(fix(poseMatrix(room.marker))) : null,
+      photos: room.photos.map((p) => ({ ...p, pose: matrixPose(fix(poseMatrix(p.pose))) })),
+      updatedAt: new Date().toISOString(),
+    };
+    this.host.spaceSaved({ ...space, room: next });
+    window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      void this.host
+        .repo()
+        .setRoom(space.id, next)
+        .then((s) => this.host.spaceSaved(s))
+        .catch(() => undefined);
+    }, 1500);
+  }
+
+  cancel(): void {
+    const finding = this.step?.startsWith('find');
+    this.close();
+    if (finding) this.host.showRoot(true);
+  }
+
+  // ---------- setup ----------
+
+  private reset(): void {
+    this.covered.clear();
+    this.shots = [];
+    this.hint = null;
+    this.spotWorld = null;
+    this.refs = null;
+    this.markerLocal = null;
+    this.sightings = [];
+    this.tapA = null;
+  }
+
+  private scanTick(): void {
+    const ar = this.host.ar();
+    if (!ar || this.step !== 'scan') return;
+    const f = ar.camera.getDirection(Vector3.Forward());
+    const yaw = heading(f.x, f.z);
+    const level = Math.abs(f.y) < 0.6;
+    if (ar.floorFound() && level) {
+      const sector = Math.floor(((yaw + Math.PI) / (2 * Math.PI)) * SECTORS) % SECTORS;
+      const fresh = !this.covered.has(sector);
+      this.covered.add(sector);
+      if (fresh && ar.canSeeCamera && this.shots.length < ROOM_MAX_PHOTOS - 1 && !this.grabbing) void this.takeShot(yaw);
+    }
+    this.render();
+  }
+
+  private async takeShot(yaw: number): Promise<Shot | null> {
+    const ar = this.host.ar();
+    if (!ar) return null;
+    this.grabbing = true;
+    try {
+      const frame = await ar.grabFrame(1280);
+      if (!frame) return null;
+      const blob = await new Promise<Blob | null>((r) => frame.canvas.toBlob(r, 'image/jpeg', 0.82));
+      if (!blob) return null;
+      const shot: Shot = {
+        blob,
+        world: Matrix.Compose(Vector3.One(), frame.rotation, frame.position),
+        fovY: frame.fovY,
+        aspect: frame.canvas.width / frame.canvas.height,
+        light: frame.light,
+        yaw,
+      };
+      // Keep the shots spread around: skip one too close to another.
+      if (this.step === 'scan' && this.shots.some((s) => Math.abs(Math.atan2(Math.sin(s.yaw - yaw), Math.cos(s.yaw - yaw))) < 0.35)) return null;
+      if (this.step === 'scan') this.shots.push(shot);
+      return shot;
+    } finally {
+      this.grabbing = false;
+    }
+  }
+
+  private markSpot(p: Vector3): void {
+    const root = this.host.root;
+    // The tree (if any) moves to the tapped spot; the space keeps its turn.
+    const tree = this.host.treeLocal() ?? Vector3.Zero();
+    const turned = Vector3.TransformCoordinates(tree, Matrix.RotationY(root.rotation.y));
+    root.position.set(p.x - turned.x, p.y, p.z - turned.z);
+    this.spotWorld = p;
+    this.host.rootSettled();
+    this.go('landmark');
+  }
+
+  private async markLandmark(p: Vector3): Promise<void> {
+    const a = this.spotWorld;
+    if (!a) return;
+    const d = Math.hypot(p.x - a.x, p.z - a.z);
+    if (d < 0.5 || d > 6) {
+      this.host.toast(t('room.landmarkFar'), 'error');
+      return;
+    }
+    const root = this.rootPose();
+    this.refs = { a: pointToLocal(a, root), b: pointToLocal(new Vector3(p.x, a.y, p.z), root) };
+    // The picture from here shows the landmark: a hint for next time.
+    if (this.host.ar()?.canSeeCamera) {
+      const f = this.host.ar()!.camera.getDirection(Vector3.Forward());
+      this.hint = await this.takeShot(heading(f.x, f.z));
+    }
+    this.go('home');
+  }
+
+  private async save(): Promise<void> {
+    const space = this.host.space();
+    if (!space) return;
+    this.go('saving');
+    const root = this.rootPose();
+    const shots = [...this.shots];
+    if (this.hint) shots.push(this.hint);
+    const photos: RoomPhoto[] = shots.slice(0, ROOM_MAX_PHOTOS).map((s, n) => ({
+      n,
+      pose: matrixPose(worldToLocal(s.world, root)),
+      fovY: s.fovY,
+      aspect: s.aspect,
+      ...(s.light !== undefined ? { light: Math.max(0, Math.min(1, s.light)) } : {}),
+    }));
+    const room: RoomSetup = {
+      home: this.home,
+      storey: this.home === 'flat' ? this.storey : null,
+      refs: this.refs,
+      marker: this.markerLocal ? matrixPose(this.markerLocal) : (space.room?.marker ?? null),
+      photos,
+      hintPhoto: this.hint && shots.length <= ROOM_MAX_PHOTOS ? shots.length - 1 : null,
+      updatedAt: new Date().toISOString(),
+    };
+    const repo = this.host.repo();
+    try {
+      for (let i = 0; i < photos.length; i++) await repo.putRoomPhoto(space.id, i, shots[i]!.blob);
+      const saved = await repo.setRoom(space.id, room);
+      this.host.spaceSaved(saved);
+      this.host.saveGpsSpot();
+      this.host.toast(t('room.saved'), 'reward');
+      this.close();
+    } catch {
+      this.host.toast(t('room.saveFailed'), 'error');
+      this.go('marker');
+    }
+  }
+
+  // ---------- markers ----------
+
+  private async markerTick(): Promise<void> {
+    const ar = this.host.ar();
+    const space = this.host.space();
+    if (!ar || !space || this.grabbing || !(this.step === 'marker-scan' || this.step === 'find')) return;
+    this.grabbing = true;
+    try {
+      const frame = await ar.grabFrame(1280);
+      if (!frame) return;
+      const qr = await findQr(frame.canvas);
+      if (!qr) return;
+      const id = spaceFromMarker(qr.text);
+      if (id !== space.id) {
+        if (id) this.host.toast(t('room.markerWrong'), 'error');
+        return;
+      }
+      const m = await this.measureMarker(frame, qr.corners);
+      if (!m) return;
+      // Several close sightings, averaged: one picture can be a few cm off.
+      const last = this.sightings[this.sightings.length - 1];
+      if (last && Vector3.Distance(last.getTranslation(), m.getTranslation()) > 0.05) this.sightings = [];
+      this.sightings.push(m);
+      this.render();
+      if (this.sightings.length >= 3) this.markerSeen(averageMarker(this.sightings));
+    } finally {
+      this.grabbing = false;
+    }
+  }
+
+  private async measureMarker(frame: CameraFrame, corners: { x: number; y: number }[]): Promise<Matrix | null> {
+    const ar = this.host.ar();
+    if (!ar) return null;
+    const cx = corners.reduce((s, c) => s + c.x, 0) / 4;
+    const cy = corners.reduce((s, c) => s + c.y, 0) / 4;
+    const mid = pixelRay(frame, cx, cy);
+    const hit = await ar.surfaceAlong(mid.origin, mid.dir);
+    if (!hit) return null;
+    const n = hit.normal.clone();
+    if (Vector3.Dot(n, frame.position.subtract(hit.point)) < 0) n.scaleInPlace(-1);
+    const pts: Vector3[] = [];
+    for (const c of corners) {
+      const r = pixelRay(frame, c.x, c.y);
+      const p = rayPlane(r.origin, r.dir, hit.point, n);
+      if (!p) return null;
+      pts.push(p);
+    }
+    const { matrix, size } = markerPose(pts, n);
+    return size > 0.04 && size < 0.6 ? matrix : null;
+  }
+
+  private markerSeen(world: Matrix): void {
+    this.sightings = [];
+    if (this.step === 'marker-scan') {
+      this.markerLocal = worldToLocal(world, this.rootPose());
+      this.host.toast(t('room.markerOk'), 'reward');
+      if (this.shots.length || this.refs) void this.save();
+      else void this.saveMarkerOnly();
+      return;
+    }
+    const room = this.host.space()?.room;
+    if (!room?.marker) return;
+    const r = rootFromMarker(poseMatrix(room.marker), world);
+    this.place(r);
+  }
+
+  private async saveMarkerOnly(): Promise<void> {
+    const space = this.host.space();
+    if (!space?.room || !this.markerLocal) return;
+    const room: RoomSetup = { ...space.room, marker: matrixPose(this.markerLocal), updatedAt: new Date().toISOString() };
+    try {
+      this.host.spaceSaved(await this.host.repo().setRoom(space.id, room));
+    } catch {
+      this.host.toast(t('room.saveFailed'), 'error');
+    }
+    this.close();
+  }
+
+  // ---------- finding the tree again ----------
+
+  private startFind(): void {
+    this.reset();
+    this.host.showRoot(false);
+    const room = this.host.space()?.room;
+    const marker = !!room?.marker && !!this.host.ar()?.canSeeCamera;
+    this.loadHint();
+    this.go(marker ? 'find' : 'find-a');
+  }
+
+  private loadHint(): void {
+    const space = this.host.space();
+    const room = space?.room;
+    if (this.hintUrl || !space || !room || room.hintPhoto === null) return;
+    void this.host
+      .repo()
+      .roomPhotoUrl(space.id, room.hintPhoto, room.updatedAt)
+      .then((url) => {
+        this.hintUrl = url;
+        this.render();
+      })
+      .catch(() => undefined);
+  }
+
+  private finishTaps(B: Vector3): void {
+    const refs = this.host.space()?.room?.refs;
+    const A = this.tapA;
+    if (!refs || !A) return;
+    const r = rootFromTwoPoints(refs.a, refs.b, A, B);
+    if (Math.abs(r.stretch - 1) > 0.25) {
+      this.host.toast(t('room.mismatch', { pct: Math.round(Math.abs(r.stretch - 1) * 100) }), 'error');
+      this.tapA = null;
+      this.go('find-a');
+      return;
+    }
+    this.place(r);
+  }
+
+  private place(r: RootPose): void {
+    const root = this.host.root;
+    root.position.copyFrom(r.pos);
+    root.rotation.y = r.yaw;
+    this.host.showRoot(true);
+    this.host.rootSettled();
+    this.host.toast(t('room.found'), 'reward');
+    this.close();
+  }
+
+  // ---------- sheet ----------
+
+  private go(step: Step): void {
+    this.step = step;
+    document.body.classList.add('room-flow');
+    window.clearInterval(this.timer);
+    if (step === 'scan') this.timer = window.setInterval(() => this.scanTick(), 200);
+    if (step === 'marker-scan' || step === 'find') this.timer = window.setInterval(() => void this.markerTick(), 350);
+    this.render();
+  }
+
+  private close(): void {
+    window.clearInterval(this.timer);
+    this.step = null;
+    document.body.classList.remove('room-flow');
+    this.el.hidden = true;
+    this.el.replaceChildren();
+  }
+
+  private dismissed(): boolean {
+    try {
+      return sessionStorage.getItem('vw-room-later') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private rootPose(): RootPose {
+    return { pos: this.host.root.position.clone(), yaw: this.host.root.rotation.y };
+  }
+
+  private render(): void {
+    const step = this.step;
+    if (!step) return;
+    this.el.hidden = false;
+    const parts: HTMLElement[] = [];
+    const title = (k: Key) => parts.push(h('div', 'room-title', t(k)));
+    const text = (k: Key, vars?: Record<string, string | number>) => parts.push(h('p', 'room-text', t(k, vars)));
+    const buttons = (...bs: HTMLElement[]) => parts.push(h('div', 'room-buttons', ...bs));
+    const ar = this.host.ar();
+
+    switch (step) {
+      case 'intro':
+        title('room.introTitle');
+        text('room.intro');
+        parts.push(h('ul', 'room-list', h('li', '', t('room.why1')), h('li', '', t('room.why2')), h('li', '', t('room.why3'))));
+        buttons(
+          btn(t('room.start'), 'btn-green', () => this.startSetup()),
+          btn(t('room.later'), 'btn-white', () => {
+            try {
+              sessionStorage.setItem('vw-room-later', '1');
+            } catch {
+              /* ignore */
+            }
+            this.close();
+          }),
+        );
+        break;
+      case 'scan': {
+        title('room.scanTitle');
+        text(ar?.floorFound() ? 'room.scan' : 'room.scanFloor');
+        if (ar && !ar.canSeeCamera) text('room.scanNoPhotos');
+        const done = Math.min(1, this.covered.size / SECTORS_NEEDED);
+        parts.push(ring(this.covered, SECTORS), progress(done));
+        if (ar?.canSeeCamera) parts.push(h('div', 'room-count', `📷 ${this.shots.length}`));
+        buttons(btn(t('room.next'), 'btn-green', () => this.go('spot'), done < 0.5), btn(t('room.cancel'), 'btn-white', () => this.close()));
+        break;
+      }
+      case 'spot':
+        title('room.spotTitle');
+        text('room.spot');
+        buttons(btn(t('room.cancel'), 'btn-white', () => this.close()));
+        break;
+      case 'landmark':
+        title('room.landmarkTitle');
+        text('room.landmark');
+        buttons(btn(t('room.back'), 'btn-white', () => this.go('spot')));
+        break;
+      case 'home': {
+        title('room.homeTitle');
+        text('room.home');
+        const pick = (v: RoomSetup['home'], k: Key) =>
+          btn(t(k), this.home === v ? 'btn-blue' : 'btn-white', () => {
+            this.home = v;
+            this.render();
+          });
+        parts.push(h('div', 'room-choice', pick('flat', 'room.flat'), pick('house', 'room.house'), pick('outside', 'room.outside')));
+        if (this.home === 'flat') {
+          parts.push(
+            h(
+              'div',
+              'room-stepper',
+              btn('−', 'btn-white key', () => {
+                this.storey = Math.max(1, this.storey - 1);
+                this.render();
+              }),
+              h('span', 'room-storey', t('room.storey', { n: this.storey })),
+              btn('+', 'btn-white key', () => {
+                this.storey = Math.min(150, this.storey + 1);
+                this.render();
+              }),
+            ),
+          );
+        }
+        buttons(btn(t('room.next'), 'btn-green', () => this.go('marker')));
+        break;
+      }
+      case 'marker':
+        title('room.markerTitle');
+        text('room.marker');
+        buttons(
+          btn(t('room.markerMake'), 'btn-gold', () => void this.downloadMarker()),
+          ...(ar?.canSeeCamera ? [btn(t('room.markerScan'), 'btn-blue', () => this.go('marker-scan'))] : []),
+          btn(t('room.finish'), 'btn-green', () => void this.save()),
+        );
+        break;
+      case 'marker-scan':
+        title('room.markerTitle');
+        text('room.markerLook');
+        parts.push(progress(this.sightings.length / 3));
+        buttons(btn(t('room.back'), 'btn-white', () => (this.shots.length || this.refs ? this.go('marker') : this.close())));
+        break;
+      case 'saving':
+        title('room.savingTitle');
+        text('room.saving');
+        break;
+      case 'find':
+      case 'find-a':
+      case 'find-b': {
+        title('room.findTitle');
+        text(step === 'find' ? 'room.findMarker' : step === 'find-a' ? 'room.findTapA' : 'room.findTapB');
+        if (step === 'find') parts.push(progress(this.sightings.length / 3));
+        if (step !== 'find' && this.hintUrl) {
+          const img = document.createElement('img');
+          img.className = 'room-hint';
+          img.src = this.hintUrl;
+          img.alt = '';
+          parts.push(img, h('p', 'room-small', t('room.findHint')));
+        }
+        const refs = !!this.host.space()?.room?.refs;
+        buttons(
+          ...(step === 'find' && refs ? [btn(t('room.useTaps'), 'btn-blue', () => this.go('find-a'))] : []),
+          btn(t('room.skip'), 'btn-white', () => this.cancel()),
+        );
+        break;
+      }
+    }
+    this.el.replaceChildren(...parts);
+  }
+}
+
+function h(tag: string, cls: string, ...children: (string | HTMLElement)[]): HTMLElement {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const c of children) e.append(c);
+  return e;
+}
+
+function btn(label: string, cls: string, onClick: () => void, disabled = false): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.className = `btn ${cls}`;
+  b.textContent = label;
+  b.disabled = disabled;
+  b.onclick = onClick;
+  return b;
+}
+
+function progress(f: number): HTMLElement {
+  const bar = h('div', 'progress');
+  const fill = h('div', '');
+  fill.style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`;
+  bar.append(fill);
+  return bar;
+}
+
+/** Twelve dots around a circle: the directions already looked at. */
+function ring(covered: Set<number>, n: number): HTMLElement {
+  const r = h('div', 'room-ring');
+  for (let i = 0; i < n; i++) {
+    const d = h('i', covered.has(i) ? 'on' : '');
+    const a = (i / n) * 2 * Math.PI;
+    d.style.left = `${50 + Math.sin(a) * 42}%`;
+    d.style.top = `${50 - Math.cos(a) * 42}%`;
+    r.append(d);
+  }
+  return r;
+}

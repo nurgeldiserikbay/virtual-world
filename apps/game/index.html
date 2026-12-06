@@ -49,6 +49,7 @@
             <span class="play-icon" id="play-icon">▶</span>
             <span id="play-label"></span>
           </button>
+          <button id="btn-room-view" class="btn btn-white room-view-btn" hidden data-i18n="room.ownerView"></button>
           <p id="account-status" class="ribbon" data-i18n="menu.guestNote"></p>
           <div class="menu-buttons">
             <button id="btn-board" class="round-btn gold">
@@ -172,6 +173,11 @@
       <div id="toast" class="toast" hidden></div>
 
       <!-- ============ Place on the map ============ -->
+      <div id="room-nav" class="room-nav" hidden data-ui-block>
+        <button id="room-prev" class="key" aria-label="◀">◀</button>
+        <div class="room-nav-mid"><b id="room-nav-count"></b><small data-i18n="room.viewHelp"></small></div>
+        <button id="room-next" class="key" aria-label="▶">▶</button>
+      </div>
       <section id="anchor-panel" class="modal top" hidden data-ui-block>
         <div class="sheet">
           <div class="sheet-head">
@@ -184,6 +190,11 @@
           <button id="btn-anchor-set" class="btn btn-green"></button>
           <button id="btn-anchor-here" class="btn btn-gold" data-i18n="anchor.here"></button>
           <button id="btn-anchor-align" class="btn btn-blue" data-i18n="anchor.align"></button>
+          <div class="room-tools" id="room-tools">
+            <button id="btn-room-setup" class="btn btn-green" data-i18n="room.redo"></button>
+            <button id="btn-room-marker-link" class="btn btn-blue" data-i18n="room.markerScan"></button>
+            <button id="btn-room-marker-get" class="btn btn-gold" data-i18n="room.markerMake"></button>
+          </div>
           <details class="fine">
             <summary data-i18n="anchor.fine"></summary>
             <div class="align-grid">

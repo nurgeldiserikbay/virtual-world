@@ -1155,3 +1155,76 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 @keyframes rec-blink { 50% { opacity: 0.2; } }
 .video-preview { width: 100%; max-height: 52vh; margin: 8px 0 12px; background: #000; border-radius: 14px; object-fit: contain; }
 .row-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ---------- Room setup (AR) ---------- */
+.room-sheet {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 20px));
+  max-height: 62vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--drop);
+  z-index: 5;
+}
+.room-title { font-size: 20px; font-weight: 900; }
+.room-text { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.room-small { margin: 0; font-size: 12px; font-weight: 700; color: var(--ink-soft); text-align: center; }
+.room-list { margin: 0; padding-left: 4px; list-style: none; display: grid; gap: 6px; font-size: 14px; font-weight: 700; }
+.room-buttons { display: grid; gap: 8px; }
+.room-buttons .btn { width: 100%; }
+.room-choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.room-choice .btn { padding-left: 4px; padding-right: 4px; font-size: 14px; }
+.room-stepper { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.room-stepper .btn.key { width: 54px; padding: 0; }
+.room-storey { min-width: 110px; text-align: center; font-size: 20px; font-weight: 900; }
+.room-ring { position: relative; width: 120px; height: 120px; margin: 0 auto; border-radius: 50%; border: 3px dashed rgba(35, 48, 77, 0.25); }
+.room-ring::after { content: '📱'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; }
+.room-ring i {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: #fff;
+  border: var(--bw) solid var(--line);
+  transition: background 0.2s, transform 0.2s;
+}
+.room-ring i.on { background: var(--green); transform: scale(1.15); }
+.room-count { text-align: center; font-weight: 900; color: var(--ink-soft); }
+.room-hint { width: 100%; max-height: 28vh; object-fit: contain; border-radius: 14px; border: var(--bw) solid var(--line); opacity: 0.92; }
+.room-tools { display: grid; gap: 8px; padding-top: 6px; border-top: 2px dashed rgba(35, 48, 77, 0.2); }
+.room-view-btn { width: min(320px, 86vw); }
+
+/* Owner's room view: switch between the owner's photos. */
+.room-nav {
+  position: absolute;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  background: var(--glass);
+  border: var(--bw) solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--drop);
+  z-index: 3;
+}
+.room-nav .key { width: 52px; }
+.room-nav-mid { display: grid; justify-items: center; min-width: 120px; }
+.room-nav-mid small { font-size: 11px; font-weight: 700; color: var(--ink-soft); max-width: 160px; text-align: center; }
+/* While the room is being set up, the shop and hints make way for the sheet. */
+body.room-flow #bottom,
+body.room-flow #guide { display: none !important; }
+

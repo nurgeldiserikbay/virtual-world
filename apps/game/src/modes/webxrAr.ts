@@ -5,13 +5,20 @@ import '@babylonjs/core/XR/features/WebXRHitTest';
 import '@babylonjs/core/XR/features/WebXRDOMOverlay';
 import type { WebXRLightEstimation } from '@babylonjs/core/XR/features/WebXRLightEstimation';
 import '@babylonjs/core/XR/features/WebXRLightEstimation';
+import type { WebXRAnchorSystem, IWebXRAnchor } from '@babylonjs/core/XR/features/WebXRAnchorSystem';
+import '@babylonjs/core/XR/features/WebXRAnchorSystem';
+import type { WebXRRawCameraAccess } from '@babylonjs/core/XR/features/WebXRRawCameraAccess';
+import '@babylonjs/core/XR/features/WebXRRawCameraAccess';
+import '@babylonjs/core/XR/features/WebXRDepthSensing';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
-import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
+import { rayFloorIntersection, type CameraFrame, type LightReading, type ViewMode } from './types';
 
 export { isArSupported } from './arSupport';
 
@@ -32,6 +39,13 @@ export class WebXrArMode implements ViewMode {
   private heights: number[] = [];
   private ended = false;
   private lightFeature: WebXRLightEstimation | null = null;
+  private anchors: WebXRAnchorSystem | null = null;
+  private camAccess: WebXRRawCameraAccess | null = null;
+  /** The ARCore anchor the scene root follows, and the root's pose relative to it. */
+  private pin: { anchor: IWebXRAnchor | null; node: TransformNode; rel: Matrix; token: number } | null = null;
+  private pinToken = 0;
+  /** True when real objects hide the items behind them (depth sensing works on this phone). */
+  occlusion = false;
 
   private constructor(
     private readonly scene: Scene,
@@ -71,6 +85,36 @@ export class WebXrArMode implements ViewMode {
       mode.lightFeature = null;
     }
 
+    // ARCore anchors: the phone keeps correcting where they are as it learns
+    // the room, so a scene attached to one doesn't drift.
+    try {
+      mode.anchors = fm.enableFeature(WebXRFeatureName.ANCHOR_SYSTEM, 'latest', { doNotRemoveAnchorsOnSessionEnded: false }, true, false) as WebXRAnchorSystem;
+      mode.anchors.onAnchorUpdatedObservable.add((a) => mode.followAnchor(a));
+    } catch {
+      mode.anchors = null;
+    }
+    // Camera frames: room photos for visitors and finding the QR marker.
+    try {
+      mode.camAccess = fm.enableFeature(WebXRFeatureName.RAW_CAMERA_ACCESS, 'latest', {}, true, false) as WebXRRawCameraAccess;
+    } catch {
+      mode.camAccess = null;
+    }
+    // Depth: real furniture hides the items behind it. Too heavy for weak phones.
+    if (occlusionWanted()) {
+      try {
+        fm.enableFeature(
+          WebXRFeatureName.DEPTH_SENSING,
+          'latest',
+          { usagePreference: ['gpu', 'cpu'], dataFormatPreference: ['luminance-alpha', 'float', 'ushort'], useToleranceFactorForDepthSensing: true },
+          true,
+          false,
+        );
+        mode.occlusion = true;
+      } catch {
+        mode.occlusion = false;
+      }
+    }
+
     const pos = new Vector3();
     const rot = new Quaternion();
     const scale = new Vector3();
@@ -92,7 +136,7 @@ export class WebXrArMode implements ViewMode {
     });
 
     await xr.baseExperience.enterXRAsync('immersive-ar', 'local-floor', xr.renderTarget, {
-      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation'],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation', 'anchors', 'camera-access', ...(mode.occlusion ? ['depth-sensing'] : [])],
       domOverlay: { root: overlay },
     } as XRSessionInit);
     const session = xr.baseExperience.sessionManager.session;
@@ -153,9 +197,197 @@ export class WebXrArMode implements ViewMode {
     };
   }
 
+  // ---------- staying put ----------
+
+  /**
+   * Attaches `node` (the scene root) to an ARCore anchor at its current pose.
+   * Call again whenever the root is moved on purpose.
+   */
+  pinNode(node: TransformNode): void {
+    const old = this.pin;
+    const token = ++this.pinToken;
+    this.pin = { anchor: null, node, rel: Matrix.Identity(), token };
+    if (!this.anchors) return;
+    node.computeWorldMatrix(true);
+    const p = node.position.clone();
+    const q = Quaternion.FromEulerAngles(0, node.rotation.y, 0);
+    this.anchors
+      .addAnchorAtPositionAndRotationAsync(p, q)
+      .then((a) => {
+        if (this.pin?.token !== token || this.ended) {
+          a.remove();
+          return;
+        }
+        old?.anchor?.remove();
+        // The node's pose relative to the anchor as it was created.
+        const anchorInv = Matrix.Compose(Vector3.One(), q, p).invert();
+        const nodeM = Matrix.Compose(Vector3.One(), Quaternion.FromEulerAngles(0, node.rotation.y, 0), node.position);
+        this.pin = { anchor: a, node, rel: nodeM.multiply(anchorInv), token };
+      })
+      .catch(() => undefined);
+  }
+
+  unpin(): void {
+    this.pin?.anchor?.remove();
+    this.pin = null;
+    this.pinToken++;
+  }
+
+  private followAnchor(a: IWebXRAnchor): void {
+    const pin = this.pin;
+    if (!pin || pin.anchor !== a) return;
+    const m = pin.rel.multiply(a.transformationMatrix);
+    const s = new Vector3();
+    const q = new Quaternion();
+    const t = new Vector3();
+    m.decompose(s, q, t);
+    // The root only turns about the vertical axis.
+    const e = q.toEulerAngles();
+    pin.node.position.copyFrom(t);
+    pin.node.rotation.y = e.y;
+  }
+
+  // ---------- camera frames ----------
+
+  /** Whether this phone gives the page its camera frames. */
+  get canSeeCamera(): boolean {
+    return !!this.camAccess;
+  }
+
+  /**
+   * Grabs the next camera frame as pixels, with the camera's pose at that
+   * moment. The image is read during the XR frame (it is only valid then).
+   */
+  grabFrame(maxWidth = 1280, timeoutMs = 1500): Promise<CameraFrame | null> {
+    const feat = this.camAccess;
+    if (!feat) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        feat.onTexturesUpdatedObservable.remove(obs);
+        resolve(null);
+      }, timeoutMs);
+      const obs = feat.onTexturesUpdatedObservable.add((textures) => {
+        const frame = this.readFrame(textures[0], feat.cameraIntrinsics[0], maxWidth);
+        if (!frame) return;
+        window.clearTimeout(timer);
+        feat.onTexturesUpdatedObservable.remove(obs);
+        resolve(frame);
+      });
+    });
+  }
+
+  private readFrame(
+    tex: BaseTexture | undefined,
+    intr: { u0: number; v0: number; ax: number; ay: number; width: number; height: number } | undefined,
+    maxWidth: number,
+  ): CameraFrame | null {
+    const internal = tex?.getInternalTexture();
+    const glTex = (internal as unknown as { _hardwareTexture?: { underlyingResource?: WebGLTexture } } | null)?._hardwareTexture?.underlyingResource;
+    if (!glTex || !intr || !intr.width || !intr.height) return null;
+    const engine = this.scene.getEngine() as unknown as { _gl: WebGL2RenderingContext };
+    const gl = engine._gl;
+    const w = intr.width;
+    const h = intr.height;
+    const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const fb = gl.createFramebuffer();
+    const px = new Uint8Array(w * h * 4);
+    try {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, glTex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return null;
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    } catch {
+      return null;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
+      gl.deleteFramebuffer(fb);
+    }
+    // WebGL rows go bottom-up; the picture is drawn top-down, scaled down.
+    const scale = Math.min(1, maxWidth / w);
+    const full = document.createElement('canvas');
+    full.width = w;
+    full.height = h;
+    const fctx = full.getContext('2d')!;
+    const img = fctx.createImageData(w, h);
+    const row = w * 4;
+    for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    fctx.putImageData(img, 0, 0);
+    let canvas = full;
+    if (scale < 1) {
+      canvas = document.createElement('canvas');
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+      canvas.getContext('2d')!.drawImage(full, 0, 0, canvas.width, canvas.height);
+    }
+    const cam = this.xr.baseExperience.camera;
+    cam.computeWorldMatrix();
+    const rot = cam.absoluteRotation.clone();
+    return {
+      canvas,
+      position: cam.globalPosition.clone(),
+      rotation: rot,
+      // Intrinsics in the scaled picture's pixels.
+      fx: intr.ax * scale,
+      fy: intr.ay * scale,
+      cx: intr.u0 * scale,
+      cy: intr.v0 * scale,
+      fovY: 2 * Math.atan(h / 2 / intr.ay),
+      light: this.light()?.brightness,
+    };
+  }
+
+  /**
+   * Finds the real surface along a ray (world space). Used to put the QR
+   * marker's corners on the wall or floor it is stuck to.
+   */
+  async surfaceAlong(origin: Vector3, dir: Vector3): Promise<{ point: Vector3; normal: Vector3 } | null> {
+    const sm = this.xr.baseExperience.sessionManager;
+    const session = sm.session as XRSession & { requestHitTestSource?: XRSession['requestHitTestSource'] };
+    if (!session.requestHitTestSource || typeof XRRay === 'undefined') return null;
+    const space = sm.referenceSpace;
+    // Babylon's world is left-handed: WebXR's z is flipped.
+    const ray = new XRRay({ x: origin.x, y: origin.y, z: -origin.z, w: 1 }, { x: dir.x, y: dir.y, z: -dir.z, w: 0 });
+    let source: XRHitTestSource | undefined;
+    try {
+      source = await session.requestHitTestSource!({ space, offsetRay: ray });
+    } catch {
+      return null;
+    }
+    return new Promise((resolve) => {
+      let frames = 0;
+      const obs = sm.onXRFrameObservable.add((frame) => {
+        const hits = frame.getHitTestResults(source!);
+        const pose = hits[0]?.getPose(space);
+        if (pose || ++frames > 10) {
+          sm.onXRFrameObservable.remove(obs);
+          source!.cancel();
+          if (!pose) return resolve(null);
+          const p = pose.transform.position;
+          const o = pose.transform.orientation;
+          // The hit's y axis is the surface normal.
+          const q = new Quaternion(-o.x, -o.y, o.z, o.w);
+          const n = Vector3.Up().rotateByQuaternionToRef(q, new Vector3());
+          resolve({ point: new Vector3(p.x, p.y, -p.z), normal: n.normalize() });
+        }
+      });
+    });
+  }
+
   dispose(): void {
+    this.unpin();
     this.ended = true;
     void this.xr.baseExperience.exitXRAsync().catch(() => undefined);
     this.xr.dispose();
   }
+}
+
+/** Depth occlusion costs GPU time: skipped on weak phones and when switched off. */
+function occlusionWanted(): boolean {
+  try {
+    if (localStorage.getItem('vw-occlusion') === '0') return false;
+  } catch {
+    /* private mode */
+  }
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return !((n.deviceMemory ?? 8) <= 3 || (n.hardwareConcurrency ?? 8) <= 4);
 }

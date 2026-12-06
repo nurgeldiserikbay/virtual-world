@@ -1,6 +1,7 @@
 import {
   RepoError,
   type Anchor,
+  type RoomSetup,
   type Placement,
   type Role,
   type Space,
@@ -218,6 +219,32 @@ export class RemoteRepo implements SpaceRepository {
 
   async setAnchor(spaceId: string, anchor: Anchor): Promise<Space> {
     return request<Space>('PUT', `/spaces/${spaceId}/anchor`, this.token, anchor);
+  }
+
+  async setRoom(spaceId: string, room: RoomSetup | null): Promise<Space> {
+    return request<Space>('PUT', `/spaces/${spaceId}/room`, this.token, { room });
+  }
+
+  async putRoomPhoto(spaceId: string, n: number, jpeg: Blob): Promise<void> {
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}/spaces/${spaceId}/room/photos/${n}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'image/jpeg', ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
+        body: jpeg,
+      });
+    } catch {
+      throw new RepoError('network', 'no connection to the server');
+    }
+    if (!res.ok) throw new RepoError(res.status === 403 ? 'forbidden' : 'rejected', `HTTP ${res.status}`);
+  }
+
+  async roomPhotoUrl(spaceId: string, n: number, version: string): Promise<string> {
+    const res = await fetch(`${API_BASE}/spaces/${spaceId}/room/photos/${n}?v=${encodeURIComponent(version)}`, {
+      headers: this.token ? { authorization: `Bearer ${this.token}` } : {},
+    }).catch(() => null);
+    if (!res?.ok) throw new RepoError(res?.status === 404 ? 'not_found' : 'network', 'photo unavailable');
+    return URL.createObjectURL(await res.blob());
   }
 
   async place(spaceId: string, p: Omit<Placement, 'id' | 'version' | 'updatedAt' | 'spaceId'>): Promise<Placement> {

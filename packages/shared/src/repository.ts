@@ -1,4 +1,4 @@
-import type { Anchor, Placement, Role, Space } from './types.js';
+import type { Anchor, Placement, Role, RoomSetup, Space } from './types.js';
 
 /** A move: where the item goes; garlands also send their new points. */
 export type MovePatch = Pick<Placement, 'pos' | 'rot' | 'parentId' | 'slotIndex'> & { state?: Record<string, unknown> };
@@ -35,6 +35,12 @@ export interface SpaceRepository {
   /** Opens someone else's space (shared by link or invite). */
   loadSpace?(spaceId: string): Promise<SpaceSnapshot>;
   setAnchor(spaceId: string, anchor: Anchor): Promise<Space>;
+  /** Saves the real room behind the space (null forgets it and its photos). */
+  setRoom(spaceId: string, room: RoomSetup | null): Promise<Space>;
+  /** Stores photo `n` of the room (JPEG). */
+  putRoomPhoto(spaceId: string, n: number, jpeg: Blob): Promise<void>;
+  /** Loads photo `n` of the room; returns an object URL the caller revokes. */
+  roomPhotoUrl(spaceId: string, n: number, version: string): Promise<string>;
   /** Places a new item. Buys it first when the inventory has none. */
   place(spaceId: string, placement: Omit<Placement, 'id' | 'version' | 'updatedAt' | 'spaceId'>, price: number): Promise<Placement>;
   /** Moves an existing item. Fails when `version` is stale. */

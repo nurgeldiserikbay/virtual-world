@@ -51,6 +51,8 @@ import type { WebXrArMode } from './modes/webxrAr';
 import { requestMotionPermission, SlamMode } from './modes/slam';
 import { hintText, iconOf } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
+import { RoomFlow, type RoomArMode } from './room/roomFlow';
+import type { RootPose } from './room/geometry';
 import { lang, LANGS, setLang, t, type Key } from './i18n';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -79,6 +81,7 @@ export class Game {
   private readonly renderer: ItemRenderer;
   private readonly controller: PlacementController;
   private readonly ropes: RopePlacer;
+  private readonly room: RoomFlow;
   private readonly quests: QuestsUi;
   private readonly defs: DefLookup;
   private readonly environment: Environment;
@@ -190,6 +193,27 @@ export class Game {
       mode: () => this.mode,
     });
     this.controller.onChange = () => this.renderUi();
+    this.room = new RoomFlow(
+      {
+        root: this.root,
+        ar: () => (this.mode?.kind === 'ar' ? (this.mode as unknown as RoomArMode) : null),
+        space: () => this.snapshot?.space ?? null,
+        repo: () => this.repo,
+        canEdit: () => this.canSetAnchor,
+        treeLocal: () => this.treeLocal(),
+        spaceSaved: (space) => {
+          if (this.snapshot) this.snapshot = { ...this.snapshot, space };
+          this.renderUi();
+        },
+        toast: (text, kind) => this.toast(text, kind),
+        rootSettled: () => this.rootSettled(),
+        showRoot: (show) => this.root.setEnabled(show),
+        saveGpsSpot: () => {
+          if (this.gps.supported) void this.setAnchorHere(true);
+        },
+      },
+      $('ui'),
+    );
     this.ropes = new RopePlacer({
       scene: this.scene,
       root: this.root,
@@ -504,6 +528,7 @@ export class Game {
           module: s.module,
           title: s.title,
           anchor: null,
+          room: null,
           radiusM: this.manifest.limits.radiusM,
           visibility: 'link',
           maxItems: this.manifest.limits.maxItems,
@@ -849,7 +874,7 @@ export class Game {
   /** Switches to a view; returns the error if it couldn't start, otherwise null. */
   private async enter(kind: ModeKind): Promise<unknown> {
     try {
-      if (kind !== '3d') {
+      if (kind !== '3d' && kind !== 'room') {
         // Must run inside the tap handler on iOS: both requests start together.
         const [ok] = await Promise.all([requestOrientationPermission(), kind === 'ar' ? true : requestMotionPermission()]);
         if (!ok && kind === 'camera') this.toast(t('sensors.denied'));
@@ -859,6 +884,17 @@ export class Game {
       this.mode = null;
       if (kind === '3d') {
         this.mode = new View3D(this.scene, this.canvas);
+      } else if (kind === 'room') {
+        const space = this.snapshot?.space;
+        const room = space?.room;
+        if (!space || !room?.photos.length) throw new Error('no room photos');
+        const { RoomView } = await import('./modes/roomView');
+        const view = await RoomView.create(this.scene, room.photos, (n) => this.repo.roomPhotoUrl(space.id, n, room.updatedAt));
+        view.onPhoto = (i, total) => {
+          $('room-nav-count').textContent = `${i + 1} / ${total}`;
+        };
+        view.onPhoto(0, view.count);
+        this.mode = view;
       } else if (kind === 'slam') {
         this.toast(t('toast.startingCamera'));
         this.mode = await SlamMode.create(this.scene);
@@ -880,14 +916,15 @@ export class Game {
       track('mode_fail', { kind, reason: String((e as { name?: string })?.name ?? (e as Error)?.message ?? e).slice(0, 80) });
       this.mode = null;
       this.scene.activeCamera = this.menuCam;
-      if (kind === '3d') this.toast(t('toast.startFailed'));
+      if (kind === '3d' || kind === 'room') this.toast(t('toast.startFailed'));
       return e ?? new Error('failed');
     }
     this.mode.onTap = () => void this.handleTap();
     track('mode_start', { kind });
     this.syncScene();
     const real = this.mode.needsAnchor;
-    this.setRealWorldLook(real);
+    this.setRealWorldLook(real || kind === 'room');
+    if (kind === 'room') this.scene.clearColor = new Color4(0.07, 0.08, 0.13, 1);
     this.root.position.setAll(0);
     this.root.rotation.setAll(0);
     this.originAhead = null;
@@ -912,7 +949,10 @@ export class Game {
       this.gps.start();
       // Give the compass and GPS a moment, then line the space up.
       // Never after the player has put something down: that would move it.
-      if (!back) window.setTimeout(() => !this.placedThisSession && this.mode === mode0 && this.align(false), 1500);
+      // The saved room brings the tree back exactly; otherwise offer to set it up.
+      const roomTookOver = kind === 'ar' && (this.room.onEnterAr() || this.room.offerSetup());
+      if (!back) window.setTimeout(() => !this.placedThisSession && !this.room.active && this.mode === mode0 && this.align(false), 1500);
+      void roomTookOver;
       // No modal over the camera: the tree's spot is saved with the first item.
       if (kind === 'camera') this.toast(t('scan.camera'));
     }
@@ -922,6 +962,8 @@ export class Game {
   }
 
   private async exit(): Promise<void> {
+    this.room.cancel();
+    this.root.setEnabled(true);
     this.ropes.cancel();
     this.controller.cancel();
     this.controller.select(null);
@@ -989,6 +1031,17 @@ export class Game {
   }
 
   private nudge(action: string): void {
+    const mode = this.mode;
+    if (!mode) return;
+    const before = this.rootPose();
+    this.nudgeOnly(action);
+    if (this.placedThisSession || this.snapshot?.space.room) {
+      this.room.rootMoved(before);
+      this.rootSettled();
+    }
+  }
+
+  private nudgeOnly(action: string): void {
     const mode = this.mode;
     if (!mode) return;
     const f = mode.camera.getDirection(Vector3.Forward());
@@ -1077,14 +1130,40 @@ export class Game {
       this.toast(t('hint.aim_floor'), 'error');
       return;
     }
+    const before = this.rootPose();
     this.originAhead = { x: p.x, z: p.z };
     this.pinnedHere = true;
     this.manual = { ...NO_MANUAL };
     this.align(false);
+    this.room.rootMoved(before);
+    this.rootSettled();
     $('anchor-panel').hidden = true;
     sfx.play('pop');
     haptic(15);
     this.toast(t('anchor.movedHere'));
+  }
+
+  private rootPose(): RootPose {
+    return { pos: this.root.position.clone(), yaw: this.root.rotation.y };
+  }
+
+  /**
+   * The space was put in its place on purpose (first item, room found,
+   * moved by hand): the floor stops being re-measured and the root is pinned
+   * to an AR anchor so it doesn't drift.
+   */
+  private rootSettled(): void {
+    this.floorLocked = true;
+    this.placedThisSession = true;
+    const ar = this.mode as unknown as { pinNode?: (n: TransformNode) => void } | null;
+    ar?.pinNode?.(this.root);
+  }
+
+  /** Where the main tree stands in the space's frame. */
+  private treeLocal(): Vector3 | null {
+    const trees = (this.snapshot?.placements ?? []).filter((p) => p.status === 'placed' && !p.parentId && this.defs(p.itemDefId)?.category === 'trees');
+    const p = trees[0];
+    return p ? new Vector3(p.pos.x, 0, p.pos.z) : null;
   }
 
   private async setAnchorHere(auto = false): Promise<void> {
@@ -1137,6 +1216,8 @@ export class Game {
   // ---------- actions ----------
 
   private async handleTap(): Promise<void> {
+    if (this.room.onTap()) return;
+    if (this.room.active) return;
     if (this.ropes.state) {
       this.attachRope();
       return;
@@ -1205,8 +1286,7 @@ export class Game {
           st.def.price,
         );
         track((st.def.hangSlots?.length ?? 0) > 0 ? 'tree_placed' : 'item_placed', { item: st.def.id, cat: st.def.category });
-        this.floorLocked = true;
-        this.placedThisSession = true;
+        if (!this.placedThisSession) this.rootSettled();
         // Ornaments and small decor are usually placed in series.
         if (st.def.placement === 'floor') this.controller.cancel();
       }
@@ -1386,6 +1466,22 @@ export class Game {
     $('btn-anchor-close').onclick = () => ($('anchor-panel').hidden = true);
     $('btn-anchor-set').onclick = () => void this.setAnchorHere();
     $('btn-anchor-here').onclick = () => this.moveSpaceToAim();
+    $('btn-room-setup').onclick = () => {
+      $('anchor-panel').hidden = true;
+      this.room.startSetup();
+    };
+    $('btn-room-marker-link').onclick = () => {
+      $('anchor-panel').hidden = true;
+      this.room.startMarkerOnly();
+    };
+    $('btn-room-marker-get').onclick = () => void this.room.downloadMarker();
+    $('btn-room-view').onclick = () => {
+      sfx.unlock();
+      sfx.play('start');
+      void this.enter('room');
+    };
+    $('room-prev').onclick = () => (this.mode as unknown as { next?(s: number): void })?.next?.(-1);
+    $('room-next').onclick = () => (this.mode as unknown as { next?(s: number): void })?.next?.(1);
     $('btn-anchor-align').onclick = () => {
       this.manual = { ...NO_MANUAL };
       this.align(true);
@@ -1453,6 +1549,7 @@ export class Game {
     $('play-label').textContent = watching ? t('menu.watch') : t('menu.play');
     // The game is played with the phone's camera; computers get the QR code only.
     $('btn-play').hidden = desktop && !this.viewingSnapshot;
+    $('btn-room-view').hidden = !this.snapshot?.space.room?.photos.length || !!this.viewingSnapshot;
     $('play-icon').textContent = watching || desktop ? '▶' : '📷';
     $('desktop-ar').hidden = !desktop;
     if (desktop) void this.renderQr();
@@ -1502,6 +1599,15 @@ export class Game {
     anchorBtn.hidden = !(inGame && this.mode?.needsAnchor);
     // Nudge the owner to mark the tree's place on the map.
     anchorBtn.classList.toggle('attn', !this.snapshot?.space.anchor && this.canSetAnchor);
+    const roomView = inGame && this.mode?.kind === 'room';
+    $('room-nav').hidden = !roomView;
+    const many = (this.snapshot?.space.room?.photos.length ?? 0) > 1;
+    $('room-prev').hidden = !many;
+    $('room-next').hidden = !many;
+    // Room tools: setting up the room and the QR marker need AR with the camera.
+    const arCam = this.mode?.kind === 'ar' && !!(this.mode as unknown as { canSeeCamera?: boolean }).canSeeCamera;
+    $('room-tools').hidden = !(this.canSetAnchor && this.mode?.kind === 'ar');
+    $('btn-room-marker-link').hidden = !arCam;
 
     $('mode-label').textContent = this.spaceTitle();
     this.renderCoins();
@@ -2030,8 +2136,7 @@ export class Game {
           ropePrice(rs.def, rs.length),
         );
         track('rope_hung', { item: rs.def.id, len: rs.length, points: state.points.length });
-        this.floorLocked = true;
-        this.placedThisSession = true;
+        if (!this.placedThisSession) this.rootSettled();
       }
       this.ropes.cancel();
       sfx.play('reward');

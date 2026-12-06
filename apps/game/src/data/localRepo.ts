@@ -2,6 +2,8 @@ import { t } from '../i18n';
 import {
   RepoError,
   type Anchor,
+  type RoomSetup,
+  ROOM_MAX_PHOTOS,
   type ModuleManifest,
   type Placement,
   type Space,
@@ -62,6 +64,7 @@ export class LocalRepo implements SpaceRepository {
         module: moduleId,
         title: t('space.default'),
         anchor: null,
+        room: null,
         radiusM: manifest?.limits.radiusM ?? 20,
         visibility: 'private',
         maxItems: manifest?.limits.maxItems ?? 300,
@@ -94,6 +97,28 @@ export class LocalRepo implements SpaceRepository {
     s.space = { ...s.space, anchor, version: s.space.version + 1 };
     this.save();
     return structuredClone(s.space);
+  }
+
+  async setRoom(_spaceId: string, room: RoomSetup | null): Promise<Space> {
+    const s = this.require();
+    s.space = { ...s.space, room, version: s.space.version + 1 };
+    this.save();
+    const keep = new Set(room?.photos.map((p) => p.n) ?? []);
+    const cache = await localPhotos();
+    if (cache) for (let n = 0; n < ROOM_MAX_PHOTOS; n++) if (!keep.has(n)) await cache.delete(localPhotoKey(n));
+    return structuredClone(s.space);
+  }
+
+  async putRoomPhoto(_spaceId: string, n: number, jpeg: Blob): Promise<void> {
+    const cache = await localPhotos();
+    if (!cache) throw new RepoError('rejected', 'no storage for photos');
+    await cache.put(localPhotoKey(n), new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }));
+  }
+
+  async roomPhotoUrl(_spaceId: string, n: number): Promise<string> {
+    const hit = await (await localPhotos())?.match(localPhotoKey(n));
+    if (!hit) throw new RepoError('not_found', 'photo unavailable');
+    return URL.createObjectURL(await hit.blob());
   }
 
   async place(
@@ -191,4 +216,17 @@ export class LocalRepo implements SpaceRepository {
     this.storage.removeItem(this.key);
     this.state = null;
   }
+}
+
+/** Guests keep room photos on the device, in the Cache Storage. */
+async function localPhotos(): Promise<Cache | null> {
+  try {
+    return await caches.open('guest-room-v1');
+  } catch {
+    return null;
+  }
+}
+
+function localPhotoKey(n: number): string {
+  return `${location.origin}/__guest-room/${n}.jpg`;
 }

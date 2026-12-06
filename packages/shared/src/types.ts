@@ -136,6 +136,44 @@ export interface Anchor {
   createdAt: string;
 }
 
+/** Pose of a real-world feature in the space's own coordinates (y up, metres). */
+export interface RoomPose {
+  pos: Vec3;
+  /** Rotation quaternion [x, y, z, w]. */
+  rot: Quat;
+}
+
+/** A photo of the real room taken during the room setup, with where the camera was. */
+export interface RoomPhoto {
+  /** Index of the stored JPEG (0..ROOM_MAX_PHOTOS-1). */
+  n: number;
+  pose: RoomPose;
+  /** Vertical field of view in radians. */
+  fovY: number;
+  /** Width / height of the image. */
+  aspect: number;
+  /** How bright the room was (0..1), so visitors see the items lit the same way. */
+  light?: number;
+}
+
+/** Where the home is, so the tree is found again and visitors see it in the real room. */
+export interface RoomSetup {
+  /** 'flat' — a flat in a block (floor number matters), 'house' — a private house, 'outside' — a yard or street. */
+  home: 'flat' | 'house' | 'outside';
+  /** Floor number for flats (1 = ground floor). */
+  storey: number | null;
+  /** Two points on the floor marked by the player: under the tree and a landmark (corner, cupboard leg). */
+  refs: { a: Vec3; b: Vec3 } | null;
+  /** The printed QR marker, if the player made one. */
+  marker: RoomPose | null;
+  photos: RoomPhoto[];
+  /** Photo shown as a hint when finding the spot again (index into photos). */
+  hintPhoto: number | null;
+  updatedAt: string;
+}
+
+export const ROOM_MAX_PHOTOS = 8;
+
 export type SpaceVisibility = 'private' | 'link' | 'public';
 
 export interface Space {
@@ -144,6 +182,7 @@ export interface Space {
   module: string;
   title: string;
   anchor: Anchor | null;
+  room: RoomSetup | null;
   radiusM: number;
   visibility: SpaceVisibility;
   maxItems: number;

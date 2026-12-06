@@ -265,4 +265,15 @@ CREATE TABLE quest_claims (
   PRIMARY KEY (user_id, day, quest_id)
 )
 `,
+  `
+ALTER TABLE spaces ADD COLUMN room jsonb;
+
+CREATE TABLE room_photos (
+  space_id text NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  n integer NOT NULL,
+  jpeg bytea NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (space_id, n)
+)
+`,
 ];

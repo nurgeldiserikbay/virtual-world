@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { z } from 'zod';
-import type { ModuleManifest, Role } from '@vw/shared';
+import { ROOM_MAX_PHOTOS, type ModuleManifest, type Role } from '@vw/shared';
 import type { Db } from './db.js';
 import { ApiError } from './errors.js';
 import { bearer, checkCredentials, createSession, createUser, deleteSession, syncAdmin, userByToken, type AuthUser } from './auth.js';
@@ -30,6 +30,10 @@ import {
   requireRole,
   roleIn,
   setAnchor,
+  setRoom,
+  putRoomPhoto,
+  roomPhoto,
+  MAX_ROOM_PHOTO_BYTES,
   storeItem,
   type Ctx,
 } from './spaces.js';
@@ -50,6 +54,30 @@ const anchor = z.object({
   headingDeg: z.number().min(0).max(360),
   accuracyM: z.number().min(0).max(10_000),
   createdAt: z.string().max(40),
+});
+const roomPose = z.object({ pos: vec3, rot: quat });
+const roomBody = z.object({
+  room: z
+    .object({
+      home: z.enum(['flat', 'house', 'outside']),
+      storey: z.number().int().min(-5).max(200).nullable(),
+      refs: z.object({ a: vec3, b: vec3 }).nullable(),
+      marker: roomPose.nullable(),
+      photos: z
+        .array(
+          z.object({
+            n: z.number().int().min(0).max(ROOM_MAX_PHOTOS - 1),
+            pose: roomPose,
+            fovY: z.number().min(0.1).max(3),
+            aspect: z.number().min(0.2).max(5),
+            light: z.number().min(0).max(1).optional(),
+          }),
+        )
+        .max(ROOM_MAX_PHOTOS),
+      hintPhoto: z.number().int().min(0).max(ROOM_MAX_PHOTOS - 1).nullable(),
+      updatedAt: z.string().max(40),
+    })
+    .nullable(),
 });
 const registerBody = z.object({ email: z.string().email().max(200), password: z.string().min(6).max(200), displayName: z.string().trim().min(1).max(40) });
 const loginBody = z.object({ email: z.string().max(200), password: z.string().max(200) });
@@ -313,6 +341,46 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     });
     hub.publish(space.id, { type: 'space.updated', spaceVersion: space.version });
     return space;
+  });
+
+  // ---------- the real room behind a space ----------
+
+  app.put<{ Params: { id: string } }>('/api/spaces/:id/room', async (req) => {
+    const user = await requireUser(req);
+    const { room } = parse(roomBody, req.body);
+    if (room && new Set(room.photos.map((p) => p.n)).size !== room.photos.length) throw new ApiError('bad_request', { message: 'duplicate photo index' });
+    const space = await db.tx(async (q) => {
+      const s = await getSpace(q, req.params.id, true);
+      await requireRole(q, s, user.id, ['owner', 'editor']);
+      return setRoom(q, s.id, room);
+    });
+    hub.publish(space.id, { type: 'space.updated', spaceVersion: space.version });
+    return space;
+  });
+
+  app.put<{ Params: { id: string; n: string } }>(
+    '/api/spaces/:id/room/photos/:n',
+    { bodyLimit: MAX_ROOM_PHOTO_BYTES + 1024 },
+    async (req) => {
+      const user = await requireUser(req);
+      if (!Buffer.isBuffer(req.body)) throw new ApiError('bad_request', { message: 'send the photo as image/jpeg' });
+      const body = req.body;
+      await db.tx(async (q) => {
+        const s = await getSpace(q, req.params.id, true);
+        await requireRole(q, s, user.id, ['owner', 'editor']);
+        await putRoomPhoto(q, s.id, Number(req.params.n), body);
+      });
+      return { ok: true };
+    },
+  );
+
+  app.get<{ Params: { id: string; n: string } }>('/api/spaces/:id/room/photos/:n', async (req, reply) => {
+    const user = await currentUser(req);
+    const space = await getSpace(db, req.params.id);
+    await requireRole(db, space, user?.id ?? null, ['owner', 'editor', 'contributor', 'viewer']);
+    const jpeg = await roomPhoto(db, space.id, Number(req.params.n));
+    // The URL carries the room's update time, so a new photo gets a new URL.
+    return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=604800').send(jpeg);
   });
 
   app.post<{ Params: { id: string } }>('/api/spaces/:id/placements', async (req) => {

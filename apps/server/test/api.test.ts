@@ -195,6 +195,58 @@ describe('access', () => {
   });
 });
 
+describe('room setup', () => {
+  it('saves the room, stores photos and hides private photos from strangers', async () => {
+    const owner = await register('Комната');
+    const stranger = await register();
+    const spaceId = (await call('POST', '/api/me/space', owner)).body.space.id;
+    const pose = { pos: { x: 1, y: 1.4, z: -2 }, rot: [0, 0, 0, 1] };
+    const room = {
+      home: 'flat',
+      storey: 10,
+      refs: { a: { x: 0, y: 0, z: 0 }, b: { x: 2, y: 0, z: 1 } },
+      marker: pose,
+      photos: [
+        { n: 0, pose, fovY: 1, aspect: 0.75, light: 0.4 },
+        { n: 3, pose, fovY: 1, aspect: 0.75 },
+      ],
+      hintPhoto: 0,
+      updatedAt: new Date().toISOString(),
+    };
+    const saved = await call('PUT', `/api/spaces/${spaceId}/room`, owner, { room });
+    expect(saved.status).toBe(200);
+    expect(saved.body.room.storey).toBe(10);
+    expect((await call('PUT', `/api/spaces/${spaceId}/room`, stranger, { room })).status).toBe(403);
+    expect((await call('PUT', `/api/spaces/${spaceId}/room`, owner, { room: { ...room, storey: 'x' } })).status).toBe(400);
+
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+    const put = (n: number, body: Buffer, token = owner) =>
+      app.server.inject({ method: 'PUT', url: `/api/spaces/${spaceId}/room/photos/${n}`, payload: body, headers: { authorization: `Bearer ${token}`, 'content-type': 'image/jpeg' } });
+    expect((await put(0, jpeg)).statusCode).toBe(200);
+    expect((await put(3, jpeg)).statusCode).toBe(200);
+    expect((await put(9, jpeg)).statusCode).toBe(400);
+    expect((await put(1, Buffer.from('nope'))).statusCode).toBe(400);
+    expect((await put(1, jpeg, stranger)).statusCode).toBe(403);
+
+    const get = (n: number, token?: string) =>
+      app.server.inject({ method: 'GET', url: `/api/spaces/${spaceId}/room/photos/${n}`, headers: token ? { authorization: `Bearer ${token}` } : {} });
+    const got = await get(0, owner);
+    expect(got.statusCode).toBe(200);
+    expect(got.headers['content-type']).toBe('image/jpeg');
+    expect(got.rawPayload.equals(jpeg)).toBe(true);
+    expect((await get(0, stranger)).statusCode).toBe(403);
+
+    // Dropping a photo from the room deletes the stored JPEG.
+    await call('PUT', `/api/spaces/${spaceId}/room`, owner, { room: { ...room, photos: [room.photos[0]] } });
+    expect((await get(3, owner)).statusCode).toBe(404);
+    await call('PATCH', `/api/spaces/${spaceId}`, owner, { visibility: 'link' });
+    expect((await get(0)).statusCode).toBe(200);
+    expect((await call('GET', `/api/spaces/${spaceId}`)).body.space.room.home).toBe('flat');
+    await call('PUT', `/api/spaces/${spaceId}/room`, owner, { room: null });
+    expect((await get(0, owner)).statusCode).toBe(404);
+  });
+});
+
 describe('spaces and slots', () => {
   it('one free space; more cost coins; deleting returns items to the inventory', async () => {
     const t = await register();
