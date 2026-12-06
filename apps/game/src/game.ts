@@ -903,7 +903,11 @@ export class Game {
       } else {
         // WebXR code is only downloaded on phones that offer it.
         const { WebXrArMode } = await import('./modes/webxrAr');
-        const ar = await WebXrArMode.create(this.scene, $('ui'));
+        const ar = await WebXrArMode.create(this.scene, $('ui'), (e) => {
+          // The full set failed on this phone: started again with the basic one.
+          reportError(e, 'start-ar-extras');
+          track('ar_extras_fail', { reason: errText(e) });
+        });
         // Ending the session from the system UI takes the player back to the menu.
         ar.onEnded = () => {
           if (this.mode === ar) void this.exit();
@@ -913,7 +917,8 @@ export class Game {
     } catch (e) {
       console.error(e);
       if (kind === '3d') reportError(e, 'start-3d');
-      track('mode_fail', { kind, reason: String((e as { name?: string })?.name ?? (e as Error)?.message ?? e).slice(0, 80) });
+      track('mode_fail', { kind, reason: errText(e) });
+      if (kind === 'ar') reportError(e, 'start-ar');
       this.mode = null;
       this.scene.activeCamera = this.menuCam;
       if (kind === '3d' || kind === 'room') this.toast(t('toast.startFailed'));
@@ -2274,3 +2279,9 @@ function groupCover(defs: readonly ItemDef[], group: string): ItemDef {
 
 /** A touch screen phone or tablet (not a laptop with a touch screen and a mouse). */
 const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+/** Short error description for telemetry: name and message. */
+function errText(e: unknown): string {
+  const err = e as { name?: string; message?: string } | null;
+  return `${err?.name ?? 'Error'}: ${err?.message ?? String(e)}`.slice(0, 160);
+}

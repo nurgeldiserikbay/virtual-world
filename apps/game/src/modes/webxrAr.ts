@@ -44,6 +44,7 @@ export class WebXrArMode implements ViewMode {
   /** The ARCore anchor the scene root follows, and the root's pose relative to it. */
   private pin: { anchor: IWebXRAnchor | null; node: TransformNode; rel: Matrix; token: number } | null = null;
   private pinToken = 0;
+  private grabs = 0;
   /** True when real objects hide the items behind them (depth sensing works on this phone). */
   occlusion = false;
 
@@ -56,10 +57,31 @@ export class WebXrArMode implements ViewMode {
     return this.xr.baseExperience.camera;
   }
 
-  static async create(scene: Scene, overlay: HTMLElement): Promise<WebXrArMode> {
+  /**
+   * Starts AR with anchors, camera frames and depth when the phone takes
+   * them; if that fails, with the basic set that every ARCore phone runs.
+   */
+  static async create(scene: Scene, overlay: HTMLElement, onExtrasFailed?: (e: unknown) => void): Promise<WebXrArMode> {
+    // A phone that failed with the extras once starts straight with the basic set.
+    if (!basicOnly()) {
+      try {
+        return await WebXrArMode.createWith(scene, overlay, true);
+      } catch (e) {
+        onExtrasFailed?.(e);
+        try {
+          localStorage.setItem(BASIC_KEY, '1');
+        } catch {
+          /* private mode */
+        }
+      }
+    }
+    return await WebXrArMode.createWith(scene, overlay, false);
+  }
+
+  private static async createWith(scene: Scene, overlay: HTMLElement, extras: boolean): Promise<WebXrArMode> {
     const xr = await WebXRDefaultExperience.CreateAsync(scene, {
-      // 75% of the screen's pixels: indistinguishable on a phone, much lighter for the GPU.
-      outputCanvasOptions: { canvasOptions: { framebufferScaleFactor: 0.75 } },
+      // Fewer pixels than the screen: indistinguishable on a phone, much lighter for the GPU.
+      outputCanvasOptions: { canvasOptions: { framebufferScaleFactor: weakPhone() ? 0.6 : 0.75 } },
       disableDefaultUI: true,
       disableTeleportation: true,
       disablePointerSelection: true,
@@ -67,6 +89,20 @@ export class WebXrArMode implements ViewMode {
       disableHandTracking: true,
       inputOptions: { doNotLoadControllerMeshes: true },
     });
+    try {
+      return await WebXrArMode.setUp(scene, overlay, xr, extras);
+    } catch (e) {
+      try {
+        await xr.baseExperience.exitXRAsync();
+      } catch {
+        /* never started */
+      }
+      xr.dispose();
+      throw e;
+    }
+  }
+
+  private static async setUp(scene: Scene, overlay: HTMLElement, xr: WebXRDefaultExperience, extras: boolean): Promise<WebXrArMode> {
     const mode = new WebXrArMode(scene, xr);
     const fm = xr.baseExperience.featuresManager;
     const hitTest = fm.enableFeature(WebXRFeatureName.HIT_TEST, 'latest', {}, true, false) as WebXRHitTest;
@@ -87,20 +123,20 @@ export class WebXrArMode implements ViewMode {
 
     // ARCore anchors: the phone keeps correcting where they are as it learns
     // the room, so a scene attached to one doesn't drift.
-    try {
+    if (extras) try {
       mode.anchors = fm.enableFeature(WebXRFeatureName.ANCHOR_SYSTEM, 'latest', { doNotRemoveAnchorsOnSessionEnded: false }, true, false) as WebXRAnchorSystem;
       mode.anchors.onAnchorUpdatedObservable.add((a) => mode.followAnchor(a));
     } catch {
       mode.anchors = null;
     }
     // Camera frames: room photos for visitors and finding the QR marker.
-    try {
+    if (extras) try {
       mode.camAccess = fm.enableFeature(WebXRFeatureName.RAW_CAMERA_ACCESS, 'latest', {}, true, false) as WebXRRawCameraAccess;
     } catch {
       mode.camAccess = null;
     }
     // Depth: real furniture hides the items behind it. Too heavy for weak phones.
-    if (occlusionWanted()) {
+    if (extras && occlusionWanted()) {
       try {
         fm.enableFeature(
           WebXRFeatureName.DEPTH_SENSING,
@@ -136,9 +172,11 @@ export class WebXrArMode implements ViewMode {
     });
 
     await xr.baseExperience.enterXRAsync('immersive-ar', 'local-floor', xr.renderTarget, {
-      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation', 'anchors', 'camera-access', ...(mode.occlusion ? ['depth-sensing'] : [])],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation', ...(extras ? ['anchors', 'camera-access'] : []), ...(mode.occlusion ? ['depth-sensing'] : [])],
       domOverlay: { root: overlay },
     } as XRSessionInit);
+    // Reading the camera image every frame costs time: only while a picture is wanted.
+    mode.camAccess?.detach();
     const session = xr.baseExperience.sessionManager.session;
     session.addEventListener('select', () => mode.onTap?.());
     xr.baseExperience.sessionManager.onXRSessionEnded.add(() => {
@@ -261,17 +299,19 @@ export class WebXrArMode implements ViewMode {
   grabFrame(maxWidth = 1280, timeoutMs = 1500): Promise<CameraFrame | null> {
     const feat = this.camAccess;
     if (!feat) return Promise.resolve(null);
+    if (!feat.attached) feat.attach();
+    this.grabs++;
     return new Promise((resolve) => {
-      const timer = window.setTimeout(() => {
-        feat.onTexturesUpdatedObservable.remove(obs);
-        resolve(null);
-      }, timeoutMs);
-      const obs = feat.onTexturesUpdatedObservable.add((textures) => {
-        const frame = this.readFrame(textures[0], feat.cameraIntrinsics[0], maxWidth);
-        if (!frame) return;
+      const done = (frame: CameraFrame | null) => {
         window.clearTimeout(timer);
         feat.onTexturesUpdatedObservable.remove(obs);
+        if (--this.grabs === 0 && !this.ended) feat.detach();
         resolve(frame);
+      };
+      const timer = window.setTimeout(() => done(null), timeoutMs);
+      const obs = feat.onTexturesUpdatedObservable.add((textures) => {
+        const frame = this.readFrame(textures[0], feat.cameraIntrinsics[0], maxWidth);
+        if (frame) done(frame);
       });
     });
   }
@@ -381,13 +421,28 @@ export class WebXrArMode implements ViewMode {
   }
 }
 
-/** Depth occlusion costs GPU time: skipped on weak phones and when switched off. */
+/** Mid-range phones (≤ 4 GB, e.g. Galaxy A51): fewer pixels and no depth. */
+function weakPhone(): boolean {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return (n.deviceMemory ?? 8) <= 4 || (n.hardwareConcurrency ?? 8) <= 4;
+}
+
+/** Depth occlusion costs GPU time: only on strong phones, unless switched off. */
 function occlusionWanted(): boolean {
   try {
     if (localStorage.getItem('vw-occlusion') === '0') return false;
   } catch {
     /* private mode */
   }
-  const n = navigator as Navigator & { deviceMemory?: number };
-  return !((n.deviceMemory ?? 8) <= 3 || (n.hardwareConcurrency ?? 8) <= 4);
+  return !weakPhone();
+}
+
+const BASIC_KEY = 'vw-ar-basic-v1';
+
+function basicOnly(): boolean {
+  try {
+    return localStorage.getItem(BASIC_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
