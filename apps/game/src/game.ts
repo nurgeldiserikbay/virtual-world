@@ -911,7 +911,8 @@ export class Game {
         if (!ok && kind === 'camera') this.toast(t('sensors.denied'));
       }
       this.rememberSlamPlacement();
-    this.mode?.dispose();
+      this.room.flushBackground();
+      this.mode?.dispose();
       this.mode = null;
       if (kind === '3d') {
         this.mode = new View3D(this.scene, this.canvas);
@@ -987,9 +988,12 @@ export class Game {
       // Give the compass and GPS a moment, then line the space up.
       // Never after the player has put something down: that would move it.
       // The saved room brings the tree back exactly; otherwise offer to set it up.
-      const roomTookOver = kind === 'ar' && (this.room.onEnterAr() || this.room.offerSetup());
+      // No room scan up front: pictures of the room are taken quietly while decorating.
+      if (kind === 'ar') {
+        this.room.onEnterAr();
+        this.room.startBackground();
+      }
       if (!back) window.setTimeout(() => !this.placedThisSession && !this.room.active && this.mode === mode0 && this.align(false), 1500);
-      void roomTookOver;
       // No modal over the camera: the tree's spot is saved with the first item.
       if (kind === 'camera') this.toast(t('scan.camera'));
     }
@@ -999,6 +1003,7 @@ export class Game {
   }
 
   private async exit(): Promise<void> {
+    this.room.flushBackground();
     this.room.cancel();
     this.root.setEnabled(true);
     this.ropes.cancel();

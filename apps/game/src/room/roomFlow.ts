@@ -51,7 +51,7 @@ export interface RoomHost {
   saveGpsSpot(): void;
 }
 
-type Step = 'intro' | 'scan' | 'spot' | 'landmark' | 'home' | 'marker' | 'marker-scan' | 'saving' | 'find' | 'find-a' | 'find-b';
+type Step = 'scan' | 'spot' | 'landmark' | 'home' | 'marker' | 'marker-scan' | 'saving' | 'find' | 'find-a' | 'find-b';
 
 interface Shot {
   blob: Blob;
@@ -90,6 +90,8 @@ export class RoomFlow {
   private tapA: Vector3 | null = null;
   private hintUrl: string | null = null;
   private saveTimer = 0;
+  /** Pictures taken quietly while the player decorates. */
+  private bg: { timer: number; covered: Set<number>; shots: Shot[]; saving: boolean } | null = null;
 
   constructor(
     private readonly host: RoomHost,
@@ -126,14 +128,99 @@ export class RoomFlow {
     return false;
   }
 
-  /** Before the first item goes down in a space without a room. */
-  offerSetup(): boolean {
-    if (!this.host.canEdit() || this.host.space()?.room || this.dismissed()) return false;
-    this.go('intro');
-    return true;
+  // ---------- quiet room photos ----------
+
+  /**
+   * In AR the owner is never stopped for a room scan: while they decorate,
+   * pictures of the room are taken now and then from different directions
+   * and saved with the space once the tree stands. Friends then see the tree
+   * in the real room on the site. Precise return (two spots or a QR marker)
+   * stays an option in the tree's place panel.
+   */
+  startBackground(): void {
+    this.stopBackground();
+    const space = this.host.space();
+    const ar = this.host.ar();
+    if (!space || !ar?.canSeeCamera || !this.host.canEdit() || space.room?.photos.length) return;
+    this.bg = { timer: window.setInterval(() => void this.bgTick(), 600), covered: new Set(), shots: [], saving: false };
+  }
+
+  /** Leaving AR (or enough pictures): save what was taken, if the tree stands. */
+  flushBackground(): void {
+    const bg = this.bg;
+    if (!bg || bg.saving) return;
+    window.clearInterval(bg.timer);
+    const space = this.host.space();
+    if (!space || bg.shots.length < 3 || !this.host.treeLocal() || space.room?.photos.length) {
+      this.bg = null;
+      return;
+    }
+    bg.saving = true;
+    // Positions relative to the space are taken now, while the scene is still where it stands.
+    const root = this.rootPose();
+    const shots = bg.shots.slice(0, ROOM_MAX_PHOTOS);
+    const room: RoomSetup = {
+      home: space.room?.home ?? 'flat',
+      storey: space.room?.storey ?? null,
+      refs: space.room?.refs ?? null,
+      marker: space.room?.marker ?? null,
+      photos: shots.map((s, n) => ({
+        n,
+        pose: matrixPose(worldToLocal(s.world, root)),
+        fovY: s.fovY,
+        aspect: s.aspect,
+        ...(s.light !== undefined ? { light: Math.max(0, Math.min(1, s.light)) } : {}),
+      })),
+      hintPhoto: null,
+      updatedAt: new Date().toISOString(),
+    };
+    const repo = this.host.repo();
+    void (async () => {
+      try {
+        for (let i = 0; i < shots.length; i++) await repo.putRoomPhoto(space.id, i, shots[i]!.blob);
+        this.host.spaceSaved(await repo.setRoom(space.id, room));
+        this.host.toast(t('room.bgSaved'), 'reward');
+      } catch {
+        // Quietly: it is tried again next time in AR.
+      } finally {
+        if (this.bg === bg) this.bg = null;
+      }
+    })();
+  }
+
+  stopBackground(): void {
+    if (this.bg) window.clearInterval(this.bg.timer);
+    this.bg = null;
+  }
+
+  private async bgTick(): Promise<void> {
+    const bg = this.bg;
+    const ar = this.host.ar();
+    if (!bg || !ar || bg.saving || this.step || this.grabbing) return;
+    const f = ar.camera.getDirection(Vector3.Forward());
+    if (!ar.floorFound() || Math.abs(f.y) > 0.6) return;
+    const yaw = heading(f.x, f.z);
+    const sector = Math.floor(((yaw + Math.PI) / (2 * Math.PI)) * SECTORS) % SECTORS;
+    if (bg.covered.has(sector)) return;
+    this.grabbing = true;
+    try {
+      // A smaller picture: the player is busy decorating, the phone shouldn't stutter.
+      const shot = await this.grabShot(yaw, 960);
+      if (!shot || this.bg !== bg) return;
+      bg.covered.add(sector);
+      bg.shots.push(shot);
+    } finally {
+      this.grabbing = false;
+    }
+    if (bg.covered.size >= SECTORS_NEEDED || bg.shots.length >= ROOM_MAX_PHOTOS) {
+      // Enough of the room: save as soon as the tree stands.
+      if (this.host.treeLocal()) this.flushBackground();
+      else window.clearInterval(bg.timer);
+    }
   }
 
   startSetup(): void {
+    this.stopBackground();
     this.reset();
     const room = this.host.space()?.room;
     if (room) {
@@ -257,23 +344,29 @@ export class RoomFlow {
     this.render();
   }
 
-  private async takeShot(yaw: number): Promise<Shot | null> {
+  /** One camera picture with where it was taken from. */
+  private async grabShot(yaw: number, maxWidth = 1280): Promise<Shot | null> {
     const ar = this.host.ar();
     if (!ar) return null;
+    const frame = await ar.grabFrame(maxWidth);
+    if (!frame) return null;
+    const blob = await new Promise<Blob | null>((r) => frame.canvas.toBlob(r, 'image/jpeg', 0.82));
+    if (!blob) return null;
+    return {
+      blob,
+      world: Matrix.Compose(Vector3.One(), frame.rotation, frame.position),
+      fovY: frame.fovY,
+      aspect: frame.canvas.width / frame.canvas.height,
+      light: frame.light,
+      yaw,
+    };
+  }
+
+  private async takeShot(yaw: number): Promise<Shot | null> {
     this.grabbing = true;
     try {
-      const frame = await ar.grabFrame(1280);
-      if (!frame) return null;
-      const blob = await new Promise<Blob | null>((r) => frame.canvas.toBlob(r, 'image/jpeg', 0.82));
-      if (!blob) return null;
-      const shot: Shot = {
-        blob,
-        world: Matrix.Compose(Vector3.One(), frame.rotation, frame.position),
-        fovY: frame.fovY,
-        aspect: frame.canvas.width / frame.canvas.height,
-        light: frame.light,
-        yaw,
-      };
+      const shot = await this.grabShot(yaw);
+      if (!shot) return null;
       // Keep the shots spread around: skip one too close to another.
       if (this.step === 'scan' && this.shots.some((s) => Math.abs(Math.atan2(Math.sin(s.yaw - yaw), Math.cos(s.yaw - yaw))) < 0.35)) return null;
       if (this.step === 'scan') this.shots.push(shot);
@@ -495,14 +588,6 @@ export class RoomFlow {
     this.el.replaceChildren();
   }
 
-  private dismissed(): boolean {
-    try {
-      return sessionStorage.getItem('vw-room-later') === '1';
-    } catch {
-      return false;
-    }
-  }
-
   private rootPose(): RootPose {
     return { pos: this.host.root.position.clone(), yaw: this.host.root.rotation.y };
   }
@@ -518,22 +603,6 @@ export class RoomFlow {
     const ar = this.host.ar();
 
     switch (step) {
-      case 'intro':
-        title('room.introTitle');
-        text('room.intro');
-        parts.push(h('ul', 'room-list', h('li', '', t('room.why1')), h('li', '', t('room.why2')), h('li', '', t('room.why3'))));
-        buttons(
-          btn(t('room.start'), 'btn-green', () => this.startSetup()),
-          btn(t('room.later'), 'btn-white', () => {
-            try {
-              sessionStorage.setItem('vw-room-later', '1');
-            } catch {
-              /* ignore */
-            }
-            this.close();
-          }),
-        );
-        break;
       case 'scan': {
         title('room.scanTitle');
         text(ar?.floorFound() ? 'room.scan' : 'room.scanFloor');
