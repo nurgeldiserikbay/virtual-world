@@ -380,6 +380,7 @@ const kk: Dict = {
   'room.redo': "🏠 Бөлмені қайта баптау",
   'room.ownerView': "🏠 Иесінің бөлмесіндей",
   'room.viewHelp': "Бөлменің шынайы фотолары әшекейлерімен",
+  'toast.tapAgain': "«Ойнау» түймесін тағы бір рет бас — камера дайын",
 };
 
 export default kk;

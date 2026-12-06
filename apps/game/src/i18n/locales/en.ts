@@ -379,6 +379,7 @@ const en = {
   'room.redo': "🏠 Set up the room again",
   'room.ownerView': "🏠 As in the owner’s room",
   'room.viewHelp': "Real photos of the room with the decorations",
+  'toast.tapAgain': "Tap “Play” once more — the camera is ready",
 };
 
 export type Key = keyof typeof en;

@@ -325,6 +325,9 @@ export class Game {
       this.handleLoadError(e);
     }
     this.arSupported = await isArSupported();
+    // Download the AR code now: Chrome only starts AR within a few seconds of
+    // the tap, and fetching it then can take longer on a slow connection.
+    if (this.arSupported) void import('./modes/webxrAr').catch(() => undefined);
     this.renderUi();
     // Shop pictures are rendered with the game's own models (and cached), only
     // for what the shop shows: one picture per kind of tree, owned items too.
@@ -844,7 +847,16 @@ export class Game {
    * with the gyroscope only.
    */
   private async enterReal(real: ModeKind): Promise<void> {
-    if (real === 'ar' && !(await this.enter('ar'))) return;
+    if (real === 'ar') {
+      const arErr = await this.enter('ar');
+      if (!arErr) return;
+      // Chrome waited too long after the tap: a second tap starts AR at once
+      // (its code is downloaded by now), better than the slow camera fallback.
+      if (/user activation/i.test(String((arErr as Error)?.message ?? ''))) {
+        this.toast(t('toast.tapAgain'));
+        return;
+      }
+    }
     const slamErr = await this.enter('slam');
     if (!slamErr) return;
     // A blocked camera won't open in the simpler mode either.

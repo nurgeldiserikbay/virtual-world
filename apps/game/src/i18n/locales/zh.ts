@@ -380,6 +380,7 @@ const zh: Dict = {
   'room.redo': "🏠 重新设置房间",
   'room.ownerView': "🏠 主人房间里的样子",
   'room.viewHelp': "房间的真实照片和装饰",
+  'toast.tapAgain': "再点一次“开始”——相机已就绪",
 };
 
 export default zh;

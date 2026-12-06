@@ -380,6 +380,7 @@ const ja: Dict = {
   'room.redo': "🏠 部屋を設定し直す",
   'room.ownerView': "🏠 持ち主の部屋で見る",
   'room.viewHelp': "飾り付けをした部屋の本物の写真",
+  'toast.tapAgain': "もう一度「プレイ」をタップしてください — カメラの準備ができました",
 };
 
 export default ja;

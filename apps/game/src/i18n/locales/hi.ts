@@ -380,6 +380,7 @@ const hi: Dict = {
   'room.redo': "🏠 कमरा फिर से सेट करें",
   'room.ownerView': "🏠 मालिक के कमरे जैसा",
   'room.viewHelp': "सजावट के साथ कमरे की असली फ़ोटो",
+  'toast.tapAgain': "“खेलें” फिर से दबाएँ — कैमरा तैयार है",
 };
 
 export default hi;

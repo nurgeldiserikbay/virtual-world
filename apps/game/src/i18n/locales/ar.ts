@@ -380,6 +380,7 @@ const ar: Dict = {
   'room.redo': "🏠 أعد تجهيز الغرفة",
   'room.ownerView': "🏠 كما في غرفة المالك",
   'room.viewHelp': "صور حقيقية للغرفة مع الزينة",
+  'toast.tapAgain': "اضغط «العب» مرة أخرى — الكاميرا جاهزة",
 };
 
 export default ar;

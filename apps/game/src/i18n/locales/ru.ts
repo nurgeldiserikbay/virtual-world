@@ -380,6 +380,7 @@ const ru: Dict = {
   'room.redo': "🏠 Настроить комнату заново",
   'room.ownerView': "🏠 Как у хозяина",
   'room.viewHelp': "Настоящие фото комнаты с украшениями",
+  'toast.tapAgain': "Нажми «Играть» ещё раз — камера готова",
 };
 
 export default ru;

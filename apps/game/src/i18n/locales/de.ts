@@ -380,6 +380,7 @@ const de: Dict = {
   'room.redo': "🏠 Raum neu einrichten",
   'room.ownerView': "🏠 Wie beim Besitzer zu Hause",
   'room.viewHelp': "Echte Fotos des Raums mit der Deko",
+  'toast.tapAgain': "Tippe noch einmal auf „Spielen“ — die Kamera ist bereit",
 };
 
 export default de;

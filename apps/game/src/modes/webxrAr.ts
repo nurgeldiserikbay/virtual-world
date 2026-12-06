@@ -68,6 +68,9 @@ export class WebXrArMode implements ViewMode {
       try {
         return await WebXrArMode.createWith(scene, overlay, true);
       } catch (e) {
+        // Too late after the tap (slow phone or network): the basic set would
+        // be refused just the same, and the extras are not to blame.
+        if ((e as { name?: string })?.name === 'SecurityError') throw e;
         onExtrasFailed?.(e);
         try {
           localStorage.setItem(BASIC_KEY, '1');
@@ -446,7 +449,7 @@ function occlusionWanted(): boolean {
   return !weakPhone();
 }
 
-const BASIC_KEY = 'vw-ar-basic-v1';
+const BASIC_KEY = 'vw-ar-basic-v2';
 
 function basicOnly(): boolean {
   try {
