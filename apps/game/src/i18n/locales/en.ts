@@ -168,7 +168,9 @@ const en = {
   'hint.not_on_surface': 'Doesn’t fit on the surface',
   'hint.aim_floor': 'Aim at the floor',
   'hint.aim_tree': 'Aim at the tree',
-  'hint.aim_surface': 'Aim at a table or a big present',
+  'hint.aim_surface': "Aim at a table, shelf, windowsill or a big present",
+  'hint.aim_wall': "Aim at a wall or a window",
+  'hint.wall_ar_only': "Wall decorations go on real walls — open the camera (AR)",
   'hint.no_free_slot': 'No free spots left on this tree',
   'hint.cantPlace': 'Can’t place it here',
 

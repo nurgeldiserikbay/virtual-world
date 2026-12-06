@@ -169,7 +169,9 @@ const pt: Dict = {
   'hint.not_on_surface': 'Não cabe na superfície',
   'hint.aim_floor': 'Mire no chão',
   'hint.aim_tree': 'Mire na árvore',
-  'hint.aim_surface': 'Mire numa mesa ou num presente grande',
+  'hint.aim_surface': "Aponte para uma mesa, prateleira, parapeito ou um presente grande",
+  'hint.aim_wall': "Aponte para uma parede ou janela",
+  'hint.wall_ar_only': "Enfeites de parede vão em paredes reais — abra a câmera (AR)",
   'hint.no_free_slot': 'Não há mais lugares livres nesta árvore',
   'hint.cantPlace': 'Não dá para colocar aqui',
 

@@ -15,6 +15,7 @@ import {
   isWrapItem,
   isWrapSlot,
   quatFromYaw,
+  REAL_MIN_SURFACE,
   type CandidatePlacement,
   type DefLookup,
   type ItemDef,
@@ -25,7 +26,7 @@ import {
 import { ItemRenderer } from '../render/itemRenderer';
 import type { ViewMode } from '../modes/types';
 
-export type PlacingHint = PlaceFailure | 'aim_floor' | 'aim_tree' | 'aim_surface' | 'no_free_slot' | null;
+export type PlacingHint = PlaceFailure | 'aim_floor' | 'aim_tree' | 'aim_surface' | 'aim_wall' | 'wall_ar_only' | 'no_free_slot' | null;
 
 export interface PlacingState {
   def: ItemDef;
@@ -34,6 +35,8 @@ export interface PlacingState {
   yaw: number;
   /** Turn of a hanging item: away from the trunk at the chosen spot. */
   hangYaw?: number;
+  /** Turn of an item on a real wall: facing out of the wall. */
+  wallYaw?: number;
   ghost: Mesh;
   candidate: CandidatePlacement | null;
   valid: boolean;
@@ -196,7 +199,7 @@ export class PlacementController {
     if (res.display) {
       st.ghost.parent = res.display.parent;
       st.ghost.position.copyFrom(res.display.pos);
-      st.ghost.rotation.set(0, st.def.placement === 'hang' ? st.hangYaw ?? 0 : st.yaw, 0);
+      st.ghost.rotation.set(0, st.def.placement === 'hang' ? st.hangYaw ?? 0 : st.def.placement === 'wall' ? st.wallYaw ?? 0 : st.yaw, 0);
       st.ghost.setEnabled(true);
       this.ctx.renderer.setGhostValid(st.ghost, res.valid);
     } else {
@@ -223,7 +226,14 @@ export class PlacementController {
     };
     const rot = quatFromYaw(def.placement === 'hang' ? 0 : st.yaw);
 
+    if (def.placement === 'wall') return this.onWall(st, mode, base);
+
     if (def.placement === 'floor') {
+      // A table top under the aim is not the floor: floor items would end up under it.
+      const real = mode.surfaceHit?.();
+      if (real && real.normal.y > 0.85 && toLocal(this.ctx.root, real.point).y > REAL_MIN_SURFACE) {
+        return { candidate: null, valid: false, hint: 'aim_floor', display: null };
+      }
       const wp = mode.floorPoint();
       if (!wp) return { candidate: null, valid: false, hint: 'aim_floor', display: null };
       const lp = toLocal(this.ctx.root, wp);
@@ -248,6 +258,16 @@ export class PlacementController {
     const host = hostId ? placements.find((p) => p.id === hostId) : undefined;
     const hostDef = host ? this.ctx.defs(host.itemDefId) : undefined;
     if (!hit?.pickedPoint || !host || !hostDef || !hostNode) {
+      // In AR: a real table, shelf or windowsill the phone found.
+      const real = mode.surfaceHit?.();
+      if (real && real.normal.y > 0.85) {
+        const lp = toLocal(this.ctx.root, real.point);
+        if (lp.y > REAL_MIN_SURFACE) {
+          const candidate: CandidatePlacement = { itemDefId: def.id, parentId: null, slotIndex: null, pos: { x: lp.x, y: lp.y, z: lp.z }, rot };
+          const check = canPlace({ ...base, candidate });
+          return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: this.ctx.root, pos: lp } };
+        }
+      }
       const wp = mode.floorPoint();
       const display = wp ? { parent: this.ctx.root, pos: toLocal(this.ctx.root, wp) } : null;
       return { candidate: null, valid: false, hint: 'aim_surface', display };
@@ -257,6 +277,33 @@ export class PlacementController {
     const candidate: CandidatePlacement = { itemDefId: def.id, parentId: host.id, slotIndex: null, pos: { x: local.x, y: top, z: local.z }, rot };
     const check = canPlace({ ...base, candidate });
     return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: hostNode, pos: new Vector3(local.x, top, local.z) } };
+  }
+
+  /**
+   * Wreaths and stickers: flat on the real wall or window under the aim,
+   * centred on the aim point and facing out of the wall. Only AR knows walls.
+   */
+  private onWall(
+    st: PlacingState,
+    mode: ViewMode,
+    base: Omit<Parameters<typeof canPlace>[0], 'candidate'>,
+  ): { candidate: CandidatePlacement | null; valid: boolean; hint: PlacingHint; display: { parent: TransformNode; pos: Vector3 } | null } {
+    if (!mode.surfaceHit) return { candidate: null, valid: false, hint: 'wall_ar_only', display: null };
+    const real = mode.surfaceHit();
+    if (!real || Math.abs(real.normal.y) > 0.35) return { candidate: null, valid: false, hint: 'aim_wall', display: null };
+    const lp = toLocal(this.ctx.root, real.point);
+    // The wall's normal in the space's frame (the root only turns about y).
+    const ry = this.ctx.root.rotation.y;
+    const nx = real.normal.x * Math.cos(ry) - real.normal.z * Math.sin(ry);
+    const nz = real.normal.x * Math.sin(ry) + real.normal.z * Math.cos(ry);
+    const yaw = Math.atan2(nx, nz);
+    const c = st.def.collider;
+    const h = c.shape === 'box' ? c.size.y : c.height;
+    st.wallYaw = yaw;
+    const pos = { x: lp.x, y: Math.max(0, lp.y - h / 2), z: lp.z };
+    const candidate: CandidatePlacement = { itemDefId: st.def.id, parentId: null, slotIndex: null, pos, rot: quatFromYaw(yaw) };
+    const check = canPlace({ ...base, candidate });
+    return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: this.ctx.root, pos: new Vector3(pos.x, pos.y, pos.z) } };
   }
 
   /**

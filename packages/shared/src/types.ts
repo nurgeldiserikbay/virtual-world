@@ -28,8 +28,13 @@ export type PlacementKind =
   | 'floor'
   /** Hangs in a slot of another item (an ornament on the tree). */
   | 'hang'
-  /** Stands on the top surface of another item (a gift on a table). */
-  | 'surface';
+  /**
+   * Stands on a top surface: of another item (a gift on a table), or — in AR
+   * with no parent — on a real table, shelf or windowsill the phone found.
+   */
+  | 'surface'
+  /** Flat against a real wall or window found by the phone (a wreath, a sticker). Never has a parent. */
+  | 'wall';
 
 /** A flat top surface other items can stand on. Centred on the item origin. */
 export interface SurfaceDef {

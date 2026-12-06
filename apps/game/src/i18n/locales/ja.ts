@@ -169,7 +169,9 @@ const ja: Dict = {
   'hint.not_on_surface': '上に乗りません',
   'hint.aim_floor': '床にねらいを合わせてね',
   'hint.aim_tree': 'ツリーにねらいを合わせてね',
-  'hint.aim_surface': 'テーブルか大きなプレゼントにねらいを合わせてね',
+  'hint.aim_surface': "テーブル、棚、窓台、または大きなプレゼントを狙ってください",
+  'hint.aim_wall': "壁か窓を狙ってください",
+  'hint.wall_ar_only': "壁の飾りは本物の壁に付けます — カメラ（AR）を開いてください",
   'hint.no_free_slot': 'このツリーにはもう空きがありません',
   'hint.cantPlace': 'ここには置けません',
 

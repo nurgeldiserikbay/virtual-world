@@ -7,7 +7,7 @@
  * Real models (GLB) can replace a recipe through ItemDef.visual later.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -21,6 +21,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
 import { ExtrudePolygon } from '@babylonjs/core/Meshes/Builders/polygonBuilder';
@@ -298,6 +299,73 @@ export function treeRadiusAt(y: number): number {
   return r;
 }
 
+/** Deterministic random numbers from a text, so a model looks the same every time. */
+function seeded(text: string): () => number {
+  let h = [...text].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 2166136261);
+  return () => {
+    h = (h * 1664525 + 1013904223) >>> 0;
+    return h / 4294967296;
+  };
+}
+
+/** Sticker pictures: 0 — a snowflake, 1 — a star, drawn with soft edges on a transparent sheet. */
+function stickerMaterial(scene: Scene, kind: number, hex: string): PBRMaterial {
+  const name = `sticker-${kind}-${hex}`;
+  const found = scene.getMaterialByName(name) as PBRMaterial | null;
+  if (found) return found;
+  const N = 512;
+  const tex = new DynamicTexture(`${name}-tex`, { width: N, height: N }, scene, true);
+  tex.hasAlpha = true;
+  const g = tex.getContext() as CanvasRenderingContext2D;
+  g.clearRect(0, 0, N, N);
+  g.translate(N / 2, N / 2);
+  g.strokeStyle = hex;
+  g.fillStyle = hex;
+  g.lineCap = 'round';
+  g.shadowColor = 'rgba(0,0,0,0.25)';
+  g.shadowBlur = 6;
+  if (kind === 1) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const r = i % 2 === 0 ? N * 0.46 : N * 0.19;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.closePath();
+    g.fill();
+  } else {
+    g.lineWidth = N * 0.035;
+    for (let i = 0; i < 6; i++) {
+      g.save();
+      g.rotate((i / 6) * Math.PI * 2);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -N * 0.44);
+      for (const [d, l] of [[0.16, 0.1], [0.27, 0.085], [0.36, 0.06]] as const) {
+        g.moveTo(0, -N * d);
+        g.lineTo(-N * l, -N * (d + l * 0.9));
+        g.moveTo(0, -N * d);
+        g.lineTo(N * l, -N * (d + l * 0.9));
+      }
+      g.stroke();
+      g.restore();
+    }
+    g.beginPath();
+    g.arc(0, 0, N * 0.06, 0, Math.PI * 2);
+    g.fill();
+  }
+  tex.update();
+  const m = new PBRMaterial(name, scene);
+  m.albedoTexture = tex;
+  m.useAlphaFromAlbedoTexture = true;
+  m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATESTANDBLEND;
+  m.alphaCutOff = 0.3;
+  m.metallic = kind === 1 ? 0.6 : 0;
+  m.roughness = kind === 1 ? 0.35 : 0.7;
+  m.backFaceCulling = false;
+  return m;
+}
+
 function star(scene: Scene, name: string, outer: number, inner: number, depth: number): Mesh {
   const shape: Vector3[] = [];
   for (let i = 0; i < 10; i++) {
@@ -394,6 +462,73 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
         });
       }
       m.add(CreateSphere(`${name}-knot`, { diameter: s * 0.14, segments: 8 }, scene), ribbon, { pos: [0, s + s * 0.03, 0], outline: false });
+      return m.build(name);
+    }
+
+    case 'wreath': {
+      // A fir wreath on the wall, in the XY plane, facing +z, its back on the wall (z = 0).
+      const R = p.radius ?? 0.18;
+      const t = R * 0.36;
+      const m = new Model(scene, mat, 0.006);
+      const cy = R + t / 2;
+      const rnd = seeded(def.id);
+      m.add(CreateTorus(`${name}-ring`, { diameter: R * 2, thickness: t, tessellation: 40 }, scene), mat('#1f4a2c', { roughness: 0.8 }), {
+        pos: [0, cy, t / 2],
+        rot: [Math.PI / 2, 0, 0],
+        outline: false,
+      });
+      // Tufts of needles sticking out of the ring's front and sides, each along
+      // the ring's surface normal, leaning along the ring: a bushy fir wreath.
+      const greens = ['#1d5a34', '#24683c', '#2f7a46', '#3a8a50', '#1a4d2e'];
+      const tufts = 150;
+      for (let i = 0; i < tufts; i++) {
+        const a = (i / tufts) * Math.PI * 2 * 3 + rnd() * 0.3;
+        const b = (rnd() - 0.35) * Math.PI * 0.95;
+        const radial = new Vector3(Math.cos(a), Math.sin(a), 0);
+        const tangent = new Vector3(-Math.sin(a), Math.cos(a), 0);
+        const out = radial.scale(Math.cos(b)).add(new Vector3(0, 0, Math.sin(b))).normalize();
+        const dir = out.add(tangent.scale(0.9 + rnd() * 0.4)).normalize();
+        const len = t * (0.9 + rnd() * 0.7);
+        const base = new Vector3(0, cy, t / 2).add(radial.scale(R)).add(out.scale(t * 0.35));
+        const tuft = CreateCylinder(`${name}-tuft${i}`, { height: len, diameterTop: 0, diameterBottom: t * 0.3, tessellation: 4 }, scene);
+        tuft.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), dir, new Quaternion());
+        tuft.position.copyFrom(base.add(dir.scale(len / 2)));
+        m.add(tuft, mat(greens[i % greens.length]!, { roughness: 0.85 }), { outline: false });
+      }
+      // Berries and small baubles.
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + 0.3;
+        const rr = R + (rnd() - 0.5) * t * 0.4;
+        m.add(CreateSphere(`${name}-berry${i}`, { diameter: t * (i % 3 === 0 ? 0.42 : 0.24), segments: 10 }, scene), mat(i % 3 === 0 ? P.gold : '#b3121d', { roughness: 0.15, metal: i % 3 === 0 }), {
+          pos: [Math.cos(a) * rr, cy + Math.sin(a) * rr, t * 1.25],
+          outline: false,
+        });
+      }
+      // A red velvet bow at the bottom.
+      const bow = mat(color, { roughness: 0.6 });
+      for (const side of [-1, 1]) {
+        m.add(CreateTorus(`${name}-loop${side}`, { diameter: t * 1.1, thickness: t * 0.28, tessellation: 16 }, scene), bow, {
+          pos: [side * t * 0.55, cy - R, t * 1.0],
+          rot: [0, 0, side * 0.5],
+          scale: [1, 0.7, 1],
+          outline: false,
+        });
+        m.add(CreateBox(`${name}-tail${side}`, { width: t * 0.3, height: t * 1.3, depth: t * 0.06 }, scene), bow, {
+          pos: [side * t * 0.35, cy - R - t * 0.7, t * 0.95],
+          rot: [0, 0, side * 0.35],
+          outline: false,
+        });
+      }
+      m.add(CreateSphere(`${name}-knot`, { diameter: t * 0.45, segments: 10 }, scene), bow, { pos: [0, cy - R, t * 1.05], outline: false });
+      return m.build(name);
+    }
+
+    case 'sticker': {
+      // A flat sticker for a wall or window, facing +z, a hair off the surface.
+      const s = p.size ?? 0.25;
+      const m = new Model(scene, mat, 0.004);
+      const plane = CreatePlane(`${name}-face`, { size: s, sideOrientation: Mesh.DOUBLESIDE }, scene);
+      m.add(plane, stickerMaterial(scene, Math.round(p.kind ?? 0), color), { pos: [0, s / 2, 0.003], outline: false });
       return m.build(name);
     }
 

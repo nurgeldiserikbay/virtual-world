@@ -222,6 +222,11 @@ function ancestorsOf(parentId: string | null, byId: ReadonlyMap<string, Placemen
   return out;
 }
 
+/** A real surface lower than this is the floor itself. */
+export const REAL_MIN_SURFACE = 0.12;
+/** Highest point of a real wall or shelf an item may be put on, metres above the floor. */
+export const REAL_MAX_HEIGHT = 3.2;
+
 /**
  * Checks whether a placement is allowed. Used for new items and for moves
  * (pass `movingId`). Returns the reason and the conflicting placements on failure.
@@ -241,8 +246,13 @@ export function canPlace(input: PlaceCheckInput): PlaceResult {
   }
 
   // Parent rules.
-  if (def.placement === 'floor') {
+  const onRealSurface = def.placement === 'surface' && candidate.parentId === null;
+  if (def.placement === 'floor' || def.placement === 'wall' || onRealSurface) {
     if (candidate.parentId !== null) return { ok: false, reason: 'parent_not_allowed' };
+    // Real tables and walls: within reach of a person standing in the room.
+    const y = candidate.pos.y;
+    if (def.placement === 'wall' && !(y >= 0 && y <= REAL_MAX_HEIGHT)) return { ok: false, reason: 'not_on_surface' };
+    if (onRealSurface && !(y >= REAL_MIN_SURFACE && y <= REAL_MAX_HEIGHT)) return { ok: false, reason: 'not_on_surface' };
   } else {
     if (candidate.parentId === null) return { ok: false, reason: 'no_parent' };
     if (movingId !== undefined && descendantsOf(movingId, placed).has(candidate.parentId)) {

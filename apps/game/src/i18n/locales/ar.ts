@@ -169,7 +169,9 @@ const ar: Dict = {
   'hint.not_on_surface': 'لا يتسع على السطح',
   'hint.aim_floor': 'صوّب نحو الأرض',
   'hint.aim_tree': 'صوّب نحو الشجرة',
-  'hint.aim_surface': 'صوّب نحو طاولة أو هدية كبيرة',
+  'hint.aim_surface': "وجّه إلى طاولة أو رف أو حافة نافذة أو هدية كبيرة",
+  'hint.aim_wall': "وجّه إلى جدار أو نافذة",
+  'hint.wall_ar_only': "زينة الجدران توضع على جدران حقيقية — افتح الكاميرا (AR)",
   'hint.no_free_slot': 'لم تبقَ أماكن فارغة على هذه الشجرة',
   'hint.cantPlace': 'لا يمكن الوضع هنا',
 

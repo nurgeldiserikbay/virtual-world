@@ -357,6 +357,46 @@ export const catalog: ItemDef[] = [
     collider: { shape: 'box', size: { x: 0.18, y: 0.18, z: 0.18 } },
     weight: 1,
   },
+  // ——— On real walls and windows (AR finds them) ———
+  {
+    id: 'ny-wreath',
+    slug: 'wreath',
+    module: M,
+    category: 'decor',
+    name: 'Рождественский венок',
+    price: 60,
+    currency: 'coins',
+    placement: 'wall',
+    visual: { kind: 'procedural', recipe: 'wreath', color: '#b3121d', params: { radius: 0.18 } },
+    collider: { shape: 'box', size: { x: 0.45, y: 0.5, z: 0.12 }, offset: { x: 0, y: 0, z: 0.06 } },
+    weight: 2,
+  },
+  {
+    id: 'ny-sticker-snowflake',
+    slug: 'sticker-snowflake',
+    module: M,
+    category: 'decor',
+    name: 'Наклейка-снежинка',
+    price: 8,
+    currency: 'coins',
+    placement: 'wall',
+    visual: { kind: 'procedural', recipe: 'sticker', color: '#ffffff', params: { size: 0.25, kind: 0 } },
+    collider: { shape: 'box', size: { x: 0.25, y: 0.25, z: 0.06 }, offset: { x: 0, y: 0, z: 0.03 } },
+    weight: 1,
+  },
+  {
+    id: 'ny-sticker-star',
+    slug: 'sticker-star',
+    module: M,
+    category: 'decor',
+    name: 'Наклейка-звезда',
+    price: 8,
+    currency: 'coins',
+    placement: 'wall',
+    visual: { kind: 'procedural', recipe: 'sticker', color: '#f2c14e', params: { size: 0.22, kind: 1 } },
+    collider: { shape: 'box', size: { x: 0.22, y: 0.22, z: 0.06 }, offset: { x: 0, y: 0, z: 0.03 } },
+    weight: 1,
+  },
   // ——— More ornaments ———
   ...([
     ['ny-ball-silver', 'Серебряный шар', '#9aa3b0', 20],
@@ -416,6 +456,9 @@ const NAMES: Record<string, Record<string, string>> = {
   'ny-gift-big': { en: 'Big present', kk: 'Үлкен сыйлық', zh: '大礼物', es: 'Regalo grande', hi: 'बड़ा उपहार', ar: 'هدية كبيرة', pt: 'Presente grande', fr: 'Grand cadeau', de: 'Großes Geschenk', ja: '大きなプレゼント' },
   'ny-snowman': { en: 'Snowman', kk: 'Аққала', zh: '雪人', es: 'Muñeco de nieve', hi: 'हिममानव', ar: 'رجل الثلج', pt: 'Boneco de neve', fr: 'Bonhomme de neige', de: 'Schneemann', ja: '雪だるま' },
   'ny-table': { en: 'Little table', kk: 'Үстел', zh: '小桌子', es: 'Mesita', hi: 'छोटी मेज़', ar: 'طاولة صغيرة', pt: 'Mesinha', fr: 'Petite table', de: 'Tischchen', ja: '小さなテーブル' },
+  'ny-wreath': { en: 'Christmas wreath', kk: 'Жаңажылдық шырша шеңбері', zh: '圣诞花环', es: 'Corona navideña', hi: 'क्रिसमस पुष्पमाला', ar: 'إكليل عيد الميلاد', pt: 'Guirlanda de Natal', fr: 'Couronne de Noël', de: 'Weihnachtskranz', ja: 'クリスマスリース' },
+  'ny-sticker-snowflake': { en: 'Snowflake sticker', kk: 'Қар ұшқыны жапсырмасы', zh: '雪花贴纸', es: 'Pegatina de copo de nieve', hi: 'हिमकण स्टिकर', ar: 'ملصق ندفة ثلج', pt: 'Adesivo de floco de neve', fr: 'Autocollant flocon', de: 'Schneeflocken-Aufkleber', ja: '雪の結晶ステッカー' },
+  'ny-sticker-star': { en: 'Star sticker', kk: 'Жұлдыз жапсырмасы', zh: '星星贴纸', es: 'Pegatina de estrella', hi: 'तारा स्टिकर', ar: 'ملصق نجمة', pt: 'Adesivo de estrela', fr: 'Autocollant étoile', de: 'Stern-Aufkleber', ja: '星のステッカー' },
   'ny-lantern': { en: 'Lantern', kk: 'Шамшырақ', zh: '灯笼', es: 'Farolillo', hi: 'लालटेन', ar: 'فانوس', pt: 'Lanterna', fr: 'Lanterne', de: 'Laterne', ja: 'ランタン' },
   'ny-sock': { en: 'Stocking', kk: 'Шұлық', zh: '圣诞袜', es: 'Calcetín', hi: 'मोज़ा', ar: 'جورب', pt: 'Meia', fr: 'Chaussette', de: 'Strumpf', ja: '靴下' },
   'ny-candycane': { en: 'Candy cane', kk: 'Кәмпит таяқша', zh: '拐杖糖', es: 'Bastón de caramelo', hi: 'कैंडी केन', ar: 'عصا الحلوى', pt: 'Bengala doce', fr: 'Sucre d’orge', de: 'Zuckerstange', ja: 'キャンディケイン' },
@@ -465,47 +508,42 @@ for (const def of catalog) {
 }
 
 /**
- * Sizes next to real furniture: close to real life. Baubles are a little
- * bigger than the usual 8–10 cm (about 13 cm) so they read through a phone
- * camera; presents and the rest are their real size. The tree, the table and the snowman keep
- * real sizes. Colliders and surfaces grow with the models.
+ * Real-life sizes: the models were drawn larger, these factors bring them to
+ * what stands in a real room (a bauble 7 cm, a star 18 cm). Everything not
+ * listed — trees, presents, the table, the snowman, garlands — is already
+ * its real size. Colliders and surfaces follow the models.
  */
 const GROW: Record<string, number> = {
-  'ny-ball-red': 1.2,
-  'ny-ball-gold': 1.2,
-  'ny-ball-blue': 1.2,
-  'ny-ball-glow': 1.2,
-  'ny-star': 1.1,
-  'ny-crystal-star': 1.1,
-  'ny-sock': 1.15,
-  'ny-candycane': 1.0,
-  'ny-gingerman': 1.15,
-  'ny-mini-gift': 1.0,
-  'ny-lantern': 1.05,
-  'ny-gift': 1.0,
-  'ny-gift-big': 1.0,
-  'ny-ball-silver': 1.2,
-  'ny-ball-green': 1.2,
-  'ny-ball-glitter-red': 1.2,
-  'ny-ball-glitter-gold': 1.2,
-  'ny-ball-matte-white': 1.2,
-  'ny-ball-striped': 1.2,
-  'ny-ball-snowy': 1.2,
-  'ny-bell': 1.2,
-  'ny-icicle': 1.2,
-  'ny-snowflake': 1.2,
-  'ny-pinecone': 1.2,
-  'ny-drop': 1.2,
-  'ny-drop-blue': 1.2,
-  'ny-rain-silver': 1.2,
-  'ny-rain-gold': 1.2,
-  'ny-rain-color': 1.2,
-  'ny-garland-warm': 1.2,
-  'ny-garland-color': 1.2,
-  'ny-garland-blue': 1.2,
-  'ny-mishura-silver': 1.2,
-  'ny-mishura-gold': 1.2,
-  'ny-mishura-red': 1.2,
+  // Baubles: 7 cm across, the usual size on a home tree.
+  'ny-ball-red': 0.64,
+  'ny-ball-gold': 0.64,
+  'ny-ball-blue': 0.64,
+  'ny-ball-glow': 0.64,
+  'ny-ball-silver': 0.64,
+  'ny-ball-green': 0.64,
+  'ny-ball-glitter-red': 0.64,
+  'ny-ball-glitter-gold': 0.64,
+  'ny-ball-matte-white': 0.64,
+  'ny-ball-striped': 0.64,
+  'ny-ball-snowy': 0.64,
+  // Tree-top star about 18 cm.
+  'ny-star': 0.7,
+  'ny-crystal-star': 0.7,
+  // Small ornaments 6–12 cm.
+  'ny-sock': 0.65,
+  'ny-bell': 0.5,
+  'ny-icicle': 0.5,
+  'ny-snowflake': 0.55,
+  'ny-pinecone': 0.5,
+  'ny-drop': 0.55,
+  'ny-drop-blue': 0.55,
+  // Tinsel strands about 30 cm long.
+  'ny-rain-silver': 0.85,
+  'ny-rain-gold': 0.85,
+  'ny-rain-color': 0.85,
+  // On a table: a gingerbread man 15 cm, a small present 12 cm.
+  'ny-gingerman': 0.7,
+  'ny-mini-gift': 0.65,
 };
 for (const def of catalog) {
   const k = GROW[def.id];
@@ -525,7 +563,7 @@ export const manifest: ModuleManifest = {
   centrepieceItemId: 'ny-tree',
   limits: { maxItems: 300, radiusM: 20 },
   // Raise when item sizes or shapes change, so stored catalogues pick them up.
-  catalogRevision: 6,
+  catalogRevision: 7,
   catalog,
 };
 

@@ -232,6 +232,9 @@ export class ItemRenderer {
       node.position.set(local.x, local.y, local.z);
       node.rotation.set(0, yawFromQuat(p.rot), 0);
       node.scaling.setAll(p.scale);
+      // On real walls and tables: only where the real room is seen (AR, the owner's photos).
+      const onReal = !p.parentId && (def.placement === 'wall' || (def.placement === 'surface' && p.pos.y > 0.05));
+      node.setEnabled(!onReal || this.realWorld);
       // On a tree of another size: spirals stretch to its shape, toys shrink on small trees.
       const host = p.parentId ? byId.get(p.parentId) : undefined;
       const tree = host && def.placement === 'hang' ? treeShape(this.defs(host.itemDefId)) : null;
@@ -258,6 +261,7 @@ export class ItemRenderer {
   /** Over a camera picture, darker contact shadows make items stand on the real floor. */
   setRealWorld(real: boolean): void {
     this.realWorld = real;
+    if (this.lastPlacements) this.sync(this.lastPlacements);
     for (const mesh of this.shadows.values()) {
       const m = mesh.material as StandardMaterial | null;
       if (!m) continue;

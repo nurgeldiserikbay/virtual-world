@@ -169,7 +169,9 @@ const es: Dict = {
   'hint.not_on_surface': 'No cabe en la superficie',
   'hint.aim_floor': 'Apunta al suelo',
   'hint.aim_tree': 'Apunta al árbol',
-  'hint.aim_surface': 'Apunta a una mesa o a un regalo grande',
+  'hint.aim_surface': "Apunta a una mesa, estante, alféizar o un regalo grande",
+  'hint.aim_wall': "Apunta a una pared o una ventana",
+  'hint.wall_ar_only': "Los adornos de pared van en paredes reales: abre la cámara (AR)",
   'hint.no_free_slot': 'No quedan sitios libres en este árbol',
   'hint.cantPlace': 'No se puede colocar aquí',
 

@@ -18,6 +18,8 @@ const ICONS: Record<string, string> = {
   snowman: '⛄',
   table: '🪵',
   lantern: '🏮',
+  wreath: '🎀',
+  sticker: '❄️',
 };
 
 export function iconOf(def: ItemDef): string {

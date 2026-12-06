@@ -496,7 +496,7 @@ function editItem(initial: Json, initialEnabled: boolean, isNew: boolean): void 
           field('Название', text('name')),
           field('Категория', text('category')),
           field('Цена, монет', text('price', { type: 'number', min: 0 })),
-          field('Куда ставится', select(def.placement, [['floor', 'на пол'], ['hang', 'на ёлку (в слот)'], ['surface', 'на стол / подарок']], (v) => (def.placement = v))),
+          field('Куда ставится', select(def.placement, [['floor', 'на пол'], ['hang', 'на ёлку (в слот)'], ['surface', 'на стол / подарок'], ['wall', 'на стену (AR)']], (v) => (def.placement = v))),
           h('label', { class: 'check' }, enabledBox, ' В продаже'),
         ),
         ...extraFields(),

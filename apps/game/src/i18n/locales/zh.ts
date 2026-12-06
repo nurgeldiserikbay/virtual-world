@@ -169,7 +169,9 @@ const zh: Dict = {
   'hint.not_on_surface': '放不到这个表面上',
   'hint.aim_floor': '对准地面',
   'hint.aim_tree': '对准圣诞树',
-  'hint.aim_surface': '对准桌子或大礼物',
+  'hint.aim_surface': "对准桌子、架子、窗台或大礼物",
+  'hint.aim_wall': "对准墙壁或窗户",
+  'hint.wall_ar_only': "墙面装饰只能挂在真实的墙上——请打开相机（AR）",
   'hint.no_free_slot': '这棵树上没有空位了',
   'hint.cantPlace': '这里不能放',
 

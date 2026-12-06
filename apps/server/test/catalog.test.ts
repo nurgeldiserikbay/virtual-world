@@ -191,8 +191,8 @@ describe('catalogue revisions', () => {
     await store.init(0);
     const def = store.defs('ny-ball-red')!;
     expect(def.price).toBe(99);
-    expect((def.visual as { params?: { scale?: number } }).params?.scale).toBe(1.2);
-    expect((def.collider as { radius: number }).radius).toBeCloseTo(0.055 * 1.2);
+    expect((def.visual as { params?: { scale?: number } }).params?.scale).toBe(0.64);
+    expect((def.collider as { radius: number }).radius).toBeCloseTo(0.055 * 0.64);
     // Running again changes nothing: the revision is recorded.
     await db.query(`UPDATE catalog_items SET data = jsonb_set(data, '{price}', '77') WHERE id = 'ny-ball-red'`);
     await new CatalogStore(db, [newyear]).init(0);

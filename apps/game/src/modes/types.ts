@@ -23,6 +23,11 @@ export interface ViewMode {
   floorPoint(): Vector3 | null;
   /** Height of the floor in world space (found by AR, 0 otherwise). */
   floorY(): number;
+  /**
+   * The real surface under the aim with its normal (AR only): the floor, a
+   * table top or a wall, as the phone's AR found it.
+   */
+  surfaceHit?(): { point: Vector3; normal: Vector3 } | null;
   /** How the real surroundings are lit, so items match them (AR and camera modes). */
   light?(): LightReading | null;
   /** Called on a tap that is not on the UI. */

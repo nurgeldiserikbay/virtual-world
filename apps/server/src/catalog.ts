@@ -16,7 +16,7 @@ export const itemDefSchema = z.object({
   names: z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().trim().min(1).max(80)).optional(),
   price: z.number().int().min(0).max(1_000_000),
   currency: z.literal('coins'),
-  placement: z.enum(['floor', 'hang', 'surface']),
+  placement: z.enum(['floor', 'hang', 'surface', 'wall']),
   visual: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('procedural'), recipe: z.string().min(1).max(40), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), params: z.record(z.string(), z.number()).optional() }),
     z.object({

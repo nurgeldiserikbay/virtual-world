@@ -169,7 +169,9 @@ const de: Dict = {
   'hint.not_on_surface': 'Passt nicht auf die Fläche',
   'hint.aim_floor': 'Ziele auf den Boden',
   'hint.aim_tree': 'Ziele auf den Baum',
-  'hint.aim_surface': 'Ziele auf einen Tisch oder ein großes Geschenk',
+  'hint.aim_surface': "Ziele auf einen Tisch, ein Regal, eine Fensterbank oder ein großes Geschenk",
+  'hint.aim_wall': "Ziele auf eine Wand oder ein Fenster",
+  'hint.wall_ar_only': "Wanddeko kommt an echte Wände — öffne die Kamera (AR)",
   'hint.no_free_slot': 'An diesem Baum ist kein Platz mehr frei',
   'hint.cantPlace': 'Hier geht das nicht',
 

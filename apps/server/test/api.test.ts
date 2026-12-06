@@ -195,6 +195,27 @@ describe('access', () => {
   });
 });
 
+describe('real walls and tables', () => {
+  it('puts stickers on walls and lanterns on real tables, within reach', async () => {
+    const t = await register();
+    const spaceId = (await call('POST', '/api/me/space', t)).body.space.id;
+    const at = (itemDefId: string, x: number, y: number, z: number) => ({ itemDefId, parentId: null, slotIndex: null, pos: { x, y, z }, rot: rot0 });
+    const wreath = await call('POST', `/api/spaces/${spaceId}/placements`, t, at('ny-wreath', 1, 1.6, -2));
+    expect(wreath.status).toBe(200);
+    expect(wreath.body.placement.pos.y).toBeCloseTo(1.6);
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, t, at('ny-sticker-star', 2, 9, -2))).body.reason).toBe('not_on_surface');
+    // Two stickers in the same spot collide; one a bit higher does not.
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, t, at('ny-sticker-snowflake', -1, 1.2, -2))).status).toBe(200);
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, t, at('ny-sticker-star', -1, 1.25, -2))).body.reason).toBe('collision');
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, t, at('ny-sticker-star', -1, 1.6, -2))).status).toBe(200);
+    // A lantern on a real table 75 cm high; not on the floor itself.
+    const lantern = await call('POST', `/api/spaces/${spaceId}/placements`, t, at('ny-lantern', 0.5, 0.75, 1));
+    expect(lantern.status).toBe(200);
+    expect(lantern.body.placement.pos.y).toBeCloseTo(0.75);
+    expect((await call('POST', `/api/spaces/${spaceId}/placements`, t, at('ny-lantern', 2, 0, 1))).body.reason).toBe('not_on_surface');
+  });
+});
+
 describe('room setup', () => {
   it('saves the room, stores photos and hides private photos from strangers', async () => {
     const owner = await register('Комната');

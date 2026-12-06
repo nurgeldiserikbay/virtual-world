@@ -34,6 +34,7 @@ export class WebXrArMode implements ViewMode {
   /** Fired when the AR session ends (the user pressed back, etc.). */
   onEnded: (() => void) | null = null;
   private lastHit: Vector3 | null = null;
+  private lastNormal: Vector3 | null = null;
   private floor: number | null = null;
   /** Recent heights of surfaces hit, to find the floor among tables and noise. */
   private heights: number[] = [];
@@ -162,7 +163,10 @@ export class WebXrArMode implements ViewMode {
       }
       first.transformationMatrix.decompose(scale, rot, pos);
       mode.lastHit = pos.clone();
-      mode.noteHeight(pos.y);
+      // The hit's y axis is the surface normal: up on floors and tables, sideways on walls.
+      mode.lastNormal = Vector3.Up().rotateByQuaternionToRef(rot, new Vector3()).normalize();
+      // Only level surfaces tell where the floor is.
+      if (mode.lastNormal.y > 0.85) mode.noteHeight(pos.y);
     });
 
     // Taps on buttons and panels must not place items.
@@ -209,12 +213,17 @@ export class WebXrArMode implements ViewMode {
   }
 
   floorPoint(): Vector3 | null {
-    if (this.lastHit) return this.lastHit.clone();
+    // A wall under the aim is not a place on the floor.
+    if (this.lastHit && (this.lastNormal?.y ?? 1) > 0.85) return this.lastHit.clone();
     return rayFloorIntersection(this.aimRay(), this.floorY());
   }
 
   floorY(): number {
     return this.floor ?? 0;
+  }
+
+  surfaceHit(): { point: Vector3; normal: Vector3 } | null {
+    return this.lastHit && this.lastNormal ? { point: this.lastHit.clone(), normal: this.lastNormal.clone() } : null;
   }
 
   /** True once the phone has found a surface: until then the player is asked to look around. */

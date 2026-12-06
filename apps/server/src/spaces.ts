@@ -230,6 +230,8 @@ function normalise(ctx: Ctx, placements: Placement[], input: PlaceInput): PlaceI
     const slot = parent ? ctx.defs(parent.itemDefId)?.hangSlots?.[input.slotIndex] : undefined;
     if (slot) return { ...input, pos: { ...slot } };
   }
+  // Real walls and tables (AR): where the phone found them, with no parent.
+  if (def?.placement === 'wall' || (def?.placement === 'surface' && input.parentId === null)) return { ...input, parentId: null, slotIndex: null };
   if (def?.placement === 'surface' && input.parentId !== null) {
     const parent = placements.find((p) => p.id === input.parentId);
     const top = parent ? ctx.defs(parent.itemDefId)?.surface?.height : undefined;

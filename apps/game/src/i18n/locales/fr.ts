@@ -169,7 +169,9 @@ const fr: Dict = {
   'hint.not_on_surface': 'Ça ne tient pas sur la surface',
   'hint.aim_floor': 'Vise le sol',
   'hint.aim_tree': 'Vise le sapin',
-  'hint.aim_surface': 'Vise une table ou un gros cadeau',
+  'hint.aim_surface': "Vise une table, une étagère, un rebord de fenêtre ou un gros cadeau",
+  'hint.aim_wall': "Vise un mur ou une fenêtre",
+  'hint.wall_ar_only': "Les décorations murales vont sur de vrais murs — ouvre la caméra (AR)",
   'hint.no_free_slot': 'Plus de place libre sur ce sapin',
   'hint.cantPlace': 'Impossible de poser ici',
 
