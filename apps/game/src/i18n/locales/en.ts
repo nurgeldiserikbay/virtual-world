@@ -60,6 +60,7 @@ const en = {
   'anchor.farOther': "This tree is ≈ {m} m away. Go there to see it!",
   'nearby.one': "{name}'s tree is nearby!",
   'nearby.many': "{n} trees from other players nearby!",
+  'nearby.fixed': "📍 {name}'s tree found its exact spot",
   'anchor.acc': '🛰️ accuracy {m} m',
   'anchor.sats': '🛰️ finding satellites…',
   'anchor.compassOff': '🧭 compass asleep',

@@ -61,6 +61,7 @@ const ru: Dict = {
   'anchor.farOther': "Эта ёлка в ≈ {m} м отсюда. Подойди к ней, чтобы увидеть!",
   'nearby.one': "Рядом ёлка игрока {name}!",
   'nearby.many': "Рядом ёлки других игроков: {n}!",
+  'nearby.fixed': "📍 Ёлка игрока {name} встала точно на своё место",
   'anchor.acc': '🛰️ точность {m} м',
   'anchor.sats': '🛰️ ищем спутники…',
   'anchor.compassOff': '🧭 компас спит',

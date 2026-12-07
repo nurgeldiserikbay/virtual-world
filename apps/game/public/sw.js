@@ -3,6 +3,8 @@
  * the camera engine (several megabytes) is downloaded only once.
  *
  * - /assets/*  (names change with every build): from the cache, else network.
+ * - /cv/* (OpenCV for finding trees, ~13 MB): from the cache, else network. Its URL
+ *   carries the OpenCV version, so it is downloaded once per version and never refreshed.
  * - /xr/*, /env/*, fonts, icons: from the cache at once, refreshed in the background.
  * - the page itself: from the network, the cached copy only when offline.
  * Requests to other sites (the game server, ads) are left alone.
@@ -75,7 +77,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   // Range requests (video, audio) and thumbnails the page caches itself.
   if (request.headers.has('range') || url.pathname.startsWith('/__thumbs/')) return;
-  if (url.pathname.startsWith('/assets/')) event.respondWith(cacheFirst(request));
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/cv/')) event.respondWith(cacheFirst(request));
   else if (/^\/(xr|env|icons)\//.test(url.pathname) || /\.(woff2?|png|svg|ico|webmanifest)$/.test(url.pathname)) event.respondWith(staleWhileRevalidate(event));
   else if (request.mode === 'navigate') event.respondWith(networkFirst(request));
 });

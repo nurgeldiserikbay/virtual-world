@@ -1,7 +1,8 @@
 import type { RoomPhoto } from '@vw/shared';
 import type { CameraFrame } from '../modes/types';
-import type { FromWorker, PhotoIn, ToWorker } from './relocWorker';
-import type { RootFix, V3 } from './relocMath';
+import type { Features, FromWorker, PhotoIn, SourceIn, ToWorker } from './relocWorker';
+import { worldPoseToLocal, type CamPose, type Intrinsics, type RootFix, type V3 } from './relocMath';
+import type { PlacePrint } from './prints';
 
 /** Picture width the matching works at: enough detail, light on a weak phone. */
 const WIDTH = 640;
@@ -12,9 +13,23 @@ const GIVE_UP_MS = 4 * 60_000;
 
 export interface PhotoFinderHost {
   grabFrame(maxWidth?: number, timeoutMs?: number): Promise<CameraFrame | null>;
-  /** The saved photo `n` as a picture. */
-  photoBlob(n: number): Promise<Blob>;
-  found(fix: RootFix): void;
+  /** What to look for: saved photos and / or place prints, in the space's frame. */
+  sources(): Promise<SourceIn[]>;
+  /**
+   * The space is found. `print` is what the camera saw at that moment, in the
+   * space's frame: a fresh print of the place (another angle, another time of day).
+   */
+  found(fix: RootFix, print: PlacePrint): void;
+  /** Asked for with `exportSources`: the features of every source, in order. */
+  sourceFeatures?(feats: Features[]): void;
+}
+
+interface Sent {
+  pose: CamPose;
+  k: Intrinsics;
+  w: number;
+  h: number;
+  light?: number;
 }
 
 /**
@@ -30,17 +45,19 @@ export class PhotoFinder {
   private started = 0;
   private prev: (RootFix & { inliers: number }) | null = null;
   private stopped = false;
+  /** The frame the worker is looking at now. */
+  private sent: Sent | null = null;
 
   constructor(
     private readonly host: PhotoFinderHost,
-    private readonly photos: RoomPhoto[],
+    private readonly opts: { exportSources?: boolean } = {},
   ) {}
 
   async start(): Promise<void> {
     this.started = performance.now();
-    let pics: PhotoIn[];
+    let pics: SourceIn[];
     try {
-      pics = (await Promise.all(this.photos.map((p) => this.loadPhoto(p)))).filter((p): p is PhotoIn => !!p);
+      pics = await this.host.sources();
     } catch {
       return;
     }
@@ -49,13 +66,21 @@ export class PhotoFinder {
     this.worker = w;
     w.onmessage = (e: MessageEvent<FromWorker>) => this.onMessage(e.data);
     w.onerror = () => this.stop();
-    const cvUrl = new URL(`${import.meta.env.BASE_URL}cv/opencv.js`, location.href).href;
-    const msg: ToWorker = { type: 'init', cvUrl, photos: pics };
-    w.postMessage(
-      msg,
-      pics.map((p) => p.gray.buffer),
-    );
+    const cvUrl = opencvUrl();
+    const msg: ToWorker = { type: 'init', cvUrl, sources: pics, ...(this.opts.exportSources ? { exportSources: true } : {}) };
+    // Sources are copied when features are wanted back; otherwise handed over.
+    w.postMessage(msg, this.opts.exportSources ? [] : pics.map((p) => ('gray' in p ? p.gray.buffer : p.desc.buffer)));
     this.busy = true; // until the worker is ready
+  }
+
+  /** The search is over: found, given up or stopped. */
+  get over(): boolean {
+    return this.stopped;
+  }
+
+  /** Still looking (the worker is up and the search not over). */
+  get running(): boolean {
+    return !this.stopped && this.worker !== null;
   }
 
   stop(): void {
@@ -71,6 +96,10 @@ export class PhotoFinder {
       this.stop();
       return;
     }
+    if (m.type === 'sources') {
+      this.host.sourceFeatures?.(m.feats);
+      return;
+    }
     if (m.type === 'ready') {
       this.busy = false;
       this.timer = window.setInterval(() => void this.tick(), 150);
@@ -83,9 +112,20 @@ export class PhotoFinder {
     // A fix counts once the next one (with more of the room seen) agrees with it.
     const fix = { pos: m.pos, yaw: m.yaw, inliers: m.inliers };
     const prev = this.prev;
-    if (prev && dist(prev.pos, fix.pos) < 0.06 && Math.abs(angle(prev.yaw - fix.yaw)) < 0.02) {
+    const sent = this.sent;
+    if (prev && sent && dist(prev.pos, fix.pos) < 0.06 && Math.abs(angle(prev.yaw - fix.yaw)) < 0.02) {
       this.stop();
-      this.host.found({ pos: fix.pos, yaw: fix.yaw });
+      const root = { pos: fix.pos, yaw: fix.yaw };
+      this.host.found(root, {
+        pose: worldPoseToLocal(root, sent.pose),
+        k: sent.k,
+        w: sent.w,
+        h: sent.h,
+        pts: m.live.pts,
+        desc: m.live.desc,
+        at: new Date().toISOString(),
+        ...(sent.light !== undefined ? { light: sent.light } : {}),
+      });
       return;
     }
     this.prev = fix;
@@ -118,29 +158,62 @@ export class PhotoFinder {
       },
       k: { fx: frame.fx, fy: frame.fy, cx: frame.cx, cy: frame.cy },
     };
+    this.sent = { pose: msg.pose, k: msg.k, w, h, ...(frame.light !== undefined ? { light: frame.light } : {}) };
     this.worker.postMessage(msg, [msg.gray.buffer]);
   }
+}
 
-  private async loadPhoto(p: RoomPhoto): Promise<PhotoIn | null> {
-    try {
-      const bmp = await createImageBitmap(await this.host.photoBlob(p.n));
-      const s = Math.min(1, WIDTH / bmp.width);
-      const c = document.createElement('canvas');
-      c.width = Math.round(bmp.width * s);
-      c.height = Math.round(bmp.height * s);
-      const g = c.getContext('2d')!;
-      g.drawImage(bmp, 0, 0, c.width, c.height);
-      bmp.close();
-      return {
-        gray: toGray(g.getImageData(0, 0, c.width, c.height)),
-        w: c.width,
-        h: c.height,
-        pose: { pos: [p.pose.pos.x, p.pose.pos.y, p.pose.pos.z], rot: p.pose.rot },
-        fovY: p.fovY,
-      };
-    } catch {
-      return null;
-    }
+export function opencvUrl(): string {
+  const v = typeof __CV_VERSION__ === 'string' ? __CV_VERSION__ : '0';
+  return new URL(`${import.meta.env.BASE_URL}cv/opencv.js?v=${encodeURIComponent(v)}`, location.href).href;
+}
+
+let warmed = false;
+/**
+ * Downloads OpenCV ahead (the service worker keeps it), so that when the
+ * player walks up to a tree the search starts at once instead of after a
+ * few megabytes.
+ */
+export function warmOpencv(): void {
+  if (warmed) return;
+  warmed = true;
+  const go = () => void fetch(opencvUrl(), { priority: 'low' } as RequestInit).catch(() => (warmed = false));
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback;
+  if (idle) idle(go);
+  else window.setTimeout(go, 2000);
+}
+
+/** Saved room photos as pictures the worker can pick features from (`n`: which photo). */
+export async function photosToSources(photos: RoomPhoto[], blob: (n: number) => Promise<Blob>): Promise<(PhotoIn & { n: number })[]> {
+  return (await Promise.all(photos.map((p) => loadPhoto(p, blob)))).filter((p): p is PhotoIn & { n: number } => !!p);
+}
+
+/** Dark outside (winter evenings): prints seen at night are tried first. */
+export function darkHour(d = new Date()): boolean {
+  const h = d.getHours();
+  return h < 8 || h >= 18;
+}
+
+async function loadPhoto(p: RoomPhoto, blob: (n: number) => Promise<Blob>): Promise<(PhotoIn & { n: number }) | null> {
+  try {
+    const bmp = await createImageBitmap(await blob(p.n));
+    const s = Math.min(1, WIDTH / bmp.width);
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s);
+    c.height = Math.round(bmp.height * s);
+    const g = c.getContext('2d')!;
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    return {
+      gray: toGray(g.getImageData(0, 0, c.width, c.height)),
+      w: c.width,
+      h: c.height,
+      pose: { pos: [p.pose.pos.x, p.pose.pos.y, p.pose.pos.z], rot: p.pose.rot },
+      fovY: p.fovY,
+      n: p.n,
+    };
+  } catch {
+    return null;
   }
 }
 

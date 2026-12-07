@@ -270,3 +270,16 @@ export function normAngle(a: number): number {
   while (a < -Math.PI) a += 2 * Math.PI;
   return a;
 }
+
+/** a·b: first b, then a (Babylon's `a.multiply(b)` order is the other way round). */
+export function quatMul(a: Quat, b: Quat): Quat {
+  const [ax, ay, az, aw] = a;
+  const [bx, by, bz, bw] = b;
+  return [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+}
+
+/** A camera pose in the world turned into the space's frame, once the space is found there. */
+export function worldPoseToLocal(fix: RootFix, pose: CamPose): CamPose {
+  const h = -fix.yaw / 2;
+  return { pos: turnY(-fix.yaw, sub(pose.pos, fix.pos)), rot: quatMul([0, Math.sin(h), 0, Math.cos(h)], pose.rot) };
+}

@@ -249,6 +249,12 @@ export class Game {
         this.toast(found.length === 1 ? t('nearby.one', { name: found[0]!.ownerName }) : t('nearby.many', { n: found.length }), 'reward');
       }
     };
+    this.nearby.onFixed = (tree) => this.toast(t('nearby.fixed', { name: tree.ownerName }), 'reward');
+    // Nearby trees use the camera only when the player's own tree isn't being looked for.
+    this.nearby.seeker = {
+      canSeek: () => this.mode?.kind === 'ar' && !!(this.mode as unknown as RoomArMode).canSeeCamera && !this.room.finding,
+      grabFrame: (w, ms) => (this.mode?.kind === 'ar' ? (this.mode as unknown as RoomArMode).grabFrame(w, ms) : Promise.resolve(null)),
+    };
 
     this.scene.onBeforeRenderObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;

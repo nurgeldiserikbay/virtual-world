@@ -61,6 +61,7 @@ const ar: Dict = {
   'anchor.farOther': "هذه الشجرة على بُعد ≈ {m} م. اقترب لتراها!",
   'nearby.one': "شجرة {name} قريبة منك!",
   'nearby.many': "{n} أشجار للاعبين آخرين قريبة منك!",
+  'nearby.fixed': "📍 شجرة {name} وجدت مكانها الدقيق",
   'anchor.acc': '🛰️ الدقة {m} م',
   'anchor.sats': '🛰️ نبحث عن الأقمار الصناعية…',
   'anchor.compassOff': '🧭 البوصلة نائمة',

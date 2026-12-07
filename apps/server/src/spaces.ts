@@ -20,6 +20,7 @@ import {
 } from '@vw/shared';
 import type { Queryable } from './db.js';
 import { ApiError } from './errors.js';
+import { dropOwnerPrints } from './prints.js';
 import { FREE_SPACES, buyRope, entitlement, giveItems, takeOrBuy } from './economy.js';
 
 interface SpaceRow {
@@ -166,6 +167,7 @@ export async function setRoom(q: Queryable, spaceId: string, room: RoomSetup | n
   );
   const keep = room?.photos.map((p) => p.n) ?? [];
   await q.query('DELETE FROM room_photos WHERE space_id = $1 AND NOT (n = ANY($2::int[]))', [spaceId, keep]);
+  await dropOwnerPrints(q, spaceId, keep);
   return toSpace(rows[0]!);
 }
 
@@ -181,6 +183,8 @@ export async function putRoomPhoto(q: Queryable, spaceId: string, n: number, jpe
      ON CONFLICT (space_id, n) DO UPDATE SET jpeg = EXCLUDED.jpeg, updated_at = now()`,
     [spaceId, n, jpeg],
   );
+  // A new picture: its old print no longer matches it.
+  await q.query(`DELETE FROM place_prints WHERE space_id = $1 AND kind = 'owner' AND n = $2`, [spaceId, n]);
 }
 
 export async function roomPhoto(q: Queryable, spaceId: string, n: number): Promise<Buffer> {

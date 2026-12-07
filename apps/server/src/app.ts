@@ -42,6 +42,7 @@ import { TIP_AMOUNTS, tipSpace, tipsOf } from './tips.js';
 import { claimQuest, questStates } from './quests.js';
 import { allowTelemetry, analytics, pruneTelemetry, recordTelemetry, telemetryBody } from './telemetry.js';
 import { createSnapshot, getSnapshot, listSnapshots, snapshotThumb } from './snapshots.js';
+import { addCrowdPrint, listPrints, MAX_PRINT_BYTES, printBytes, putOwnerPrint } from './prints.js';
 import { RealtimeHub } from './realtime.js';
 
 // ---------- validation ----------
@@ -169,7 +170,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     catalog.refreshIfStale();
   });
   // Raw uploads (models, images) for the admin asset endpoint.
-  app.addContentTypeParser(['model/gltf-binary', 'image/png', 'image/jpeg', 'image/webp'], { parseAs: 'buffer', bodyLimit: 16 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+  app.addContentTypeParser(['model/gltf-binary', 'image/png', 'image/jpeg', 'image/webp', 'application/octet-stream'], { parseAs: 'buffer', bodyLimit: 16 * 1024 * 1024 }, (_req, body, done) => done(null, body));
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
 
   app.setErrorHandler((err, _req, reply) => {
@@ -386,6 +387,50 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const jpeg = await roomPhoto(db, space.id, Number(req.params.n));
     // The URL carries the room's update time, so a new photo gets a new URL.
     return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=604800').send(jpeg);
+  });
+
+  // ---------- place prints (finding the tree without photos) ----------
+
+  app.get<{ Params: { id: string } }>('/api/spaces/:id/prints', async (req) => {
+    const user = await currentUser(req);
+    const space = await getSpace(db, req.params.id);
+    await requireRole(db, space, user?.id ?? null, ['owner', 'editor', 'contributor', 'viewer']);
+    return { prints: await listPrints(db, space.id) };
+  });
+
+  app.get<{ Params: { id: string; n: string } }>('/api/spaces/:id/prints/:n', async (req, reply) => {
+    const user = await currentUser(req);
+    const space = await getSpace(db, req.params.id);
+    await requireRole(db, space, user?.id ?? null, ['owner', 'editor', 'contributor', 'viewer']);
+    const bytes = await printBytes(db, space.id, Number(req.params.n));
+    // The URL carries the print's version (`?v=`), so it never changes under one URL.
+    const scope = space.visibility === 'public' ? 'public' : 'private';
+    return reply.header('content-type', 'application/octet-stream').header('cache-control', `${scope}, max-age=31536000, immutable`).send(bytes);
+  });
+
+  app.put<{ Params: { id: string; n: string } }>('/api/spaces/:id/prints/:n', { bodyLimit: MAX_PRINT_BYTES + 1024 }, async (req) => {
+    const user = await requireUser(req);
+    if (!Buffer.isBuffer(req.body)) throw new ApiError('bad_request', { message: 'send the print as application/octet-stream' });
+    const body = req.body;
+    await db.tx(async (q) => {
+      const s = await getSpace(q, req.params.id, true);
+      await requireRole(q, s, user.id, ['owner', 'editor']);
+      await putOwnerPrint(q, s.id, Number(req.params.n), body, user.id);
+    });
+    return { ok: true };
+  });
+
+  /** Someone who found the tree adds what they saw: the place gets known from more sides. */
+  app.post<{ Params: { id: string } }>('/api/spaces/:id/prints', { bodyLimit: MAX_PRINT_BYTES + 1024 }, async (req) => {
+    const user = await requireUser(req);
+    if (!Buffer.isBuffer(req.body)) throw new ApiError('bad_request', { message: 'send the print as application/octet-stream' });
+    const body = req.body;
+    const n = await db.tx(async (q) => {
+      const s = await getSpace(q, req.params.id, true);
+      await requireRole(q, s, user.id, ['owner', 'editor', 'contributor', 'viewer']);
+      return addCrowdPrint(q, s.id, body, user.id);
+    });
+    return { n };
   });
 
   app.post<{ Params: { id: string } }>('/api/spaces/:id/placements', async (req) => {

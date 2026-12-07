@@ -5,6 +5,7 @@
  */
 import { photoIntrinsics, pixelDir, solveRoot, triangulateRobust, type CamPose, type Intrinsics, type Match, type Ray, type RootSolution } from './relocMath';
 
+/** A saved room photo: its features are picked out here. */
 export interface PhotoIn {
   gray: Uint8Array;
   w: number;
@@ -12,6 +13,22 @@ export interface PhotoIn {
   /** Camera pose in the space's frame. */
   pose: CamPose;
   fovY: number;
+}
+
+/** A place print: the features came ready (see prints.ts). */
+export interface PrintIn {
+  pts: Float32Array;
+  desc: Uint8Array;
+  pose: CamPose;
+  k: Intrinsics;
+}
+
+export type SourceIn = PhotoIn | PrintIn;
+
+/** Features of one source or live frame, ready to be stored as a place print. */
+export interface Features {
+  pts: Float32Array;
+  desc: Uint8Array;
 }
 
 export interface LiveFrame {
@@ -26,7 +43,7 @@ export interface LiveFrame {
 export interface FrameResult {
   /** Spots of the room seen from at least two places so far. */
   spots: number;
-  fix: (RootSolution & { photo: number }) | null;
+  fix: (RootSolution & { photo: number; live: Features }) | null;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -43,6 +60,7 @@ interface Photo {
   lastSolve: number;
 }
 
+const DESC_BYTES = 32;
 const MAX_RAYS = 8;
 const RATIO = 0.8;
 export const MIN_SPOTS = 10;
@@ -60,20 +78,29 @@ export class RelocEngine {
 
   constructor(
     private readonly cv: CV,
-    photos: PhotoIn[],
+    sources: SourceIn[],
   ) {
     const orbPhoto = new cv.ORB(900);
     this.orbLive = new cv.ORB(700);
     this.matcher = new cv.BFMatcher(cv.NORM_HAMMING, false);
-    this.photos = photos.map((ph) => {
-      const f = this.features(orbPhoto, ph.gray, ph.w, ph.h);
-      return { pose: ph.pose, k: photoIntrinsics(ph.w, ph.h, ph.fovY), pts: f.pts, desc: f.desc, rays: new Map(), lastSolve: -10 };
+    this.photos = sources.map((src) => {
+      if ('gray' in src) {
+        const f = this.features(orbPhoto, src.gray, src.w, src.h);
+        return { pose: src.pose, k: photoIntrinsics(src.w, src.h, src.fovY), pts: f.pts, desc: f.desc, rays: new Map(), lastSolve: -10 };
+      }
+      return { pose: src.pose, k: src.k, pts: src.pts, desc: this.descMat(src.desc), rays: new Map(), lastSolve: -10 };
     });
     orbPhoto.delete();
   }
 
   get featureCount(): number {
     return this.photos.reduce((s, p) => s + p.desc.rows, 0);
+  }
+
+  /** Features of source `i` (for turning a saved photo into a place print). */
+  sourceFeatures(i: number): Features {
+    const p = this.photos[i]!;
+    return { pts: p.pts.slice(), desc: descBytes(p.desc) };
   }
 
   addFrame(m: LiveFrame): FrameResult {
@@ -117,7 +144,7 @@ export class RelocEngine {
       while (matches.length > 300) matches.splice(Math.floor(Math.random() * matches.length), 1);
       const sol = solveRoot(p.pose.pos, matches, { seed: this.frames });
       const trusted = sol && sol.inliers >= MIN_SPOTS && sol.inliers >= matches.length * 0.4;
-      return { spots, fix: trusted ? { ...sol, photo: bestPhoto } : null };
+      return { spots, fix: trusted ? { ...sol, photo: bestPhoto, live: { pts: live.pts, desc: descBytes(live.desc) } } : null };
     } finally {
       live.desc.delete();
     }
@@ -127,6 +154,14 @@ export class RelocEngine {
     for (const p of this.photos) p.desc.delete();
     this.orbLive.delete();
     this.matcher.delete();
+  }
+
+  private descMat(bytes: Uint8Array): any {
+    const cv = this.cv;
+    const n = bytes.length / DESC_BYTES;
+    const m = new cv.Mat(n, DESC_BYTES, cv.CV_8UC1);
+    m.data.set(bytes);
+    return m;
   }
 
   private grayMat(gray: Uint8Array, w: number, h: number): any {
@@ -185,4 +220,9 @@ export class RelocEngine {
       mv.delete();
     }
   }
+}
+
+/** ORB descriptors of a Mat as plain bytes (DESC_BYTES per spot). */
+function descBytes(desc: any): Uint8Array {
+  return desc.rows ? new Uint8Array(desc.data.slice(0, desc.rows * DESC_BYTES)) : new Uint8Array(0);
 }
