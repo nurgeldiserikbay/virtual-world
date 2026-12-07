@@ -20,6 +20,7 @@ import {
   type RootPose,
 } from './geometry';
 import { findQr, markerSheet, markerUrl, spaceFromMarker } from './qr';
+import { PhotoFinder } from './photoFinder';
 
 /** What the room flow needs from the AR mode. */
 export interface RoomArMode {
@@ -90,6 +91,8 @@ export class RoomFlow {
   private tapA: Vector3 | null = null;
   private hintUrl: string | null = null;
   private saveTimer = 0;
+  /** Looks for the tree's spot in the saved room photos, quietly. */
+  private finder: PhotoFinder | null = null;
   /** Pictures taken quietly while the player decorates. */
   private bg: { timer: number; covered: Set<number>; shots: Shot[]; saving: boolean } | null = null;
 
@@ -118,14 +121,58 @@ export class RoomFlow {
   /** On entering AR: find the saved room, or offer to set one up. Returns true when the flow took over. */
   onEnterAr(): boolean {
     const room = this.host.space()?.room;
+    this.startPhotoFind();
     // A guest doesn't know the owner's reference spots: only the printed
-    // marker can find the room for them, otherwise GPS puts the tree in place.
+    // marker can find the room for them, otherwise GPS puts the tree in place
+    // until the room photos (if any) find the spot.
     const canFind = room && (room.marker || (room.refs && this.host.canEdit()));
     if (canFind) {
       this.startFind();
       return true;
     }
     return false;
+  }
+
+  // ---------- finding the tree by the room photos ----------
+
+  /**
+   * With room photos saved, the tree finds its spot by itself: while the
+   * player looks around, live camera frames are matched with the photos.
+   * Meanwhile GPS (or the marker / two taps, if set up) keeps working.
+   */
+  private startPhotoFind(): void {
+    this.stopPhotoFind();
+    const space = this.host.space();
+    const room = space?.room;
+    const ar = this.host.ar();
+    if (!space || !room || room.photos.length < 3 || !ar?.canSeeCamera) return;
+    const repo = this.host.repo();
+    const finder = new PhotoFinder(
+      {
+        grabFrame: (w, ms) => this.host.ar()?.grabFrame(w, ms) ?? Promise.resolve(null),
+        photoBlob: async (n) => {
+          const url = await repo.roomPhotoUrl(space.id, n, room.updatedAt);
+          try {
+            return await (await fetch(url)).blob();
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        },
+        found: (fix) => {
+          if (this.finder !== finder || this.host.space()?.id !== space.id) return;
+          this.finder = null;
+          this.place({ pos: new Vector3(fix.pos[0], fix.pos[1], fix.pos[2]), yaw: fix.yaw }, 'room.photoFound');
+        },
+      },
+      room.photos,
+    );
+    this.finder = finder;
+    void finder.start();
+  }
+
+  stopPhotoFind(): void {
+    this.finder?.stop();
+    this.finder = null;
   }
 
   // ---------- quiet room photos ----------
@@ -221,6 +268,7 @@ export class RoomFlow {
 
   startSetup(): void {
     this.stopBackground();
+    this.stopPhotoFind();
     this.reset();
     const room = this.host.space()?.room;
     if (room) {
@@ -232,6 +280,7 @@ export class RoomFlow {
 
   /** Links a printed marker to the room as it stands now. */
   startMarkerOnly(): void {
+    this.stopPhotoFind();
     if (!this.host.space()?.room) {
       this.startSetup();
       return;
@@ -286,6 +335,8 @@ export class RoomFlow {
    * didn't move, so their coordinates in the space's frame change.
    */
   rootMoved(before: RootPose): void {
+    // Put somewhere by hand on purpose: the photos must not move it back.
+    this.stopPhotoFind();
     const space = this.host.space();
     const room = space?.room;
     if (!room || !this.host.canEdit() || this.active) return;
@@ -311,6 +362,7 @@ export class RoomFlow {
   }
 
   cancel(): void {
+    this.stopPhotoFind();
     const finding = this.step?.startsWith('find');
     this.close();
     if (finding) this.host.showRoot(true);
@@ -559,14 +611,16 @@ export class RoomFlow {
     this.place(r);
   }
 
-  private place(r: RootPose): void {
+  private place(r: RootPose, msg: Key = 'room.found'): void {
+    // Found some other way first: the photo search is no longer needed.
+    if (msg === 'room.found') this.stopPhotoFind();
     const root = this.host.root;
     root.position.copyFrom(r.pos);
     root.rotation.y = r.yaw;
     this.host.showRoot(true);
     this.host.rootSettled();
-    this.host.toast(t('room.found'), 'reward');
-    this.close();
+    this.host.toast(t(msg), 'reward');
+    if (this.step?.startsWith('find')) this.close();
   }
 
   // ---------- sheet ----------

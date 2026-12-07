@@ -376,6 +376,7 @@ const de: Dict = {
   'room.useTaps': "Lieber mit zwei Tippern",
   'room.skip': "Überspringen",
   'room.found': "✅ Der Baum steht wieder an seinem Platz",
+  'room.photoFound': "📍 Der Baum hat seinen Platz anhand der Raumfotos gefunden",
   'room.mismatch': "Die Punkte passen nicht zu den gespeicherten ({pct} % Abweichung). Versuch es noch einmal.",
   'room.sheetTitle': "Baum-Aufkleber",
   'room.sheetLine1': "Kleb ihn gerade an eine Wand oder einen Schrank neben dem Baum. Danach nicht mehr verschieben.",

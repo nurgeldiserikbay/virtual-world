@@ -376,6 +376,7 @@ const ja: Dict = {
   'room.useTaps': "2回タップで合わせる",
   'room.skip': "スキップ",
   'room.found': "✅ ツリーが元の場所に戻りました",
+  'room.photoFound': "📍 部屋の写真からツリーの場所が見つかりました",
   'room.mismatch': "保存した点と一致しません（{pct}%のずれ）。もう一度お試しください。",
   'room.sheetTitle': "ツリーのステッカー",
   'room.sheetLine1': "ツリーの近くの壁やたんすにまっすぐ貼ってください。貼ったら動かさないで。",

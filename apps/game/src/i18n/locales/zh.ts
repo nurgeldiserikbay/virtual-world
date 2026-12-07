@@ -376,6 +376,7 @@ const zh: Dict = {
   'room.useTaps': "改用两次点按",
   'room.skip': "跳过",
   'room.found': "✅ 树已回到原位",
+  'room.photoFound': "📍 已根据房间照片找到树的位置",
   'room.mismatch': "这些点与保存的不一致（相差{pct}%）。请再试一次。",
   'room.sheetTitle': "圣诞树贴纸",
   'room.sheetLine1': "平整地贴在树旁边的墙上或衣柜上。之后不要移动它。",

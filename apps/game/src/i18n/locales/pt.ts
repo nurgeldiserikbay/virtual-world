@@ -376,6 +376,7 @@ const pt: Dict = {
   'room.useTaps': "Usar dois toques",
   'room.skip': "Pular",
   'room.found': "✅ A árvore voltou ao seu lugar",
+  'room.photoFound': "📍 A árvore encontrou o seu lugar pelas fotos do quarto",
   'room.mismatch': "Os pontos não batem com os salvos ({pct}% de diferença). Tente de novo.",
   'room.sheetTitle': "Adesivo da árvore",
   'room.sheetLine1': "Cole bem reto numa parede ou armário perto da árvore. Não o mova depois.",

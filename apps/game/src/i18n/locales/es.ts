@@ -376,6 +376,7 @@ const es: Dict = {
   'room.useTaps': "Mejor con dos toques",
   'room.skip': "Omitir",
   'room.found': "✅ El árbol ha vuelto a su sitio",
+  'room.photoFound': "📍 El árbol encontró su sitio gracias a las fotos de la habitación",
   'room.mismatch': "Los puntos no coinciden con los guardados (un {pct}%). Inténtalo de nuevo.",
   'room.sheetTitle': "Pegatina del árbol",
   'room.sheetLine1': "Pégala bien plana en una pared o armario cerca del árbol. No la muevas después.",

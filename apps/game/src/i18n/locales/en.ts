@@ -375,6 +375,7 @@ const en = {
   'room.useTaps': "Use two taps instead",
   'room.skip': "Skip",
   'room.found': "✅ The tree is back in its place",
+  'room.photoFound': "📍 The tree found its spot from the room photos",
   'room.mismatch': "The points don’t match the saved ones ({pct}% off). Try again.",
   'room.sheetTitle': "Tree sticker",
   'room.sheetLine1': "Stick it flat on a wall or wardrobe near the tree. Don’t move it afterwards.",

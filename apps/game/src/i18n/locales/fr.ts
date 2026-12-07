@@ -376,6 +376,7 @@ const fr: Dict = {
   'room.useTaps': "Plutôt deux touches",
   'room.skip': "Passer",
   'room.found': "✅ Le sapin est de retour à sa place",
+  'room.photoFound': "📍 Le sapin a retrouvé sa place grâce aux photos de la pièce",
   'room.mismatch': "Les points ne correspondent pas à ceux enregistrés ({pct} % d’écart). Réessaie.",
   'room.sheetTitle': "Autocollant du sapin",
   'room.sheetLine1': "Colle-le bien à plat sur un mur ou une armoire près du sapin. Ne le déplace plus ensuite.",
