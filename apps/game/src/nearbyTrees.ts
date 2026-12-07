@@ -6,7 +6,7 @@ import { ItemRenderer } from './render/itemRenderer';
 import { RemoteRepo } from './data/remoteRepo';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
 import type { CameraFrame } from './modes/types';
-import { darkHour, PhotoFinder, warmOpencv } from './room/photoFinder';
+import { darkHour, PhotoFinder } from './room/photoFinder';
 import { addCrowdPrint, loadPrints } from './room/printStore';
 import type { RootFix } from './room/relocMath';
 
@@ -99,8 +99,6 @@ export class NearbyTrees {
         tree.renderer.sync(s.placements as Placement[]);
         found.push({ title: s.title, ownerName: s.ownerName, distanceM: s.distanceM });
       }
-      // Trees around and a camera that can look for them: have OpenCV ready before the player gets there.
-      if (found.length && this.seeker?.canSeek()) warmOpencv();
       this.onLoaded?.(found);
     } catch {
       // No server or no network: the player's own space still works.
