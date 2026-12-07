@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // virtual-world API at the edge: sits in front of the server on Render.
+  // See README → «Cloudflare перед сервером».
+  "name": "vw-edge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-03",
+  "vars": {
+    // The server it stands in front of.
+    "ORIGIN": "https://vw-server-k2lb.onrender.com"
+  },
+  // Every 10 minutes: keeps the free Render server from falling asleep (it sleeps after 15).
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  }
+}

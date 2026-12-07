@@ -3,6 +3,8 @@ import type { CameraFrame } from '../modes/types';
 import type { Features, FromWorker, PhotoIn, SourceIn, ToWorker } from './relocWorker';
 import { worldPoseToLocal, type CamPose, type Intrinsics, type RootFix, type V3 } from './relocMath';
 import type { PlacePrint } from './prints';
+// Hashed file under /assets/: the service worker keeps it until it changes.
+import orbWasmUrl from './orb.wasm?url';
 
 /** Picture width the matching works at: enough detail, light on a weak phone. */
 const WIDTH = 640;
@@ -66,8 +68,8 @@ export class PhotoFinder {
     this.worker = w;
     w.onmessage = (e: MessageEvent<FromWorker>) => this.onMessage(e.data);
     w.onerror = () => this.stop();
-    const cvUrl = opencvUrl();
-    const msg: ToWorker = { type: 'init', cvUrl, sources: pics, ...(this.opts.exportSources ? { exportSources: true } : {}) };
+    const wasmUrl = new URL(orbWasmUrl, location.href).href;
+    const msg: ToWorker = { type: 'init', wasmUrl, sources: pics, ...(this.opts.exportSources ? { exportSources: true } : {}) };
     // Sources are copied when features are wanted back; otherwise handed over.
     w.postMessage(msg, this.opts.exportSources ? [] : pics.map((p) => ('gray' in p ? p.gray.buffer : p.desc.buffer)));
     this.busy = true; // until the worker is ready
@@ -161,26 +163,6 @@ export class PhotoFinder {
     this.sent = { pose: msg.pose, k: msg.k, w, h, ...(frame.light !== undefined ? { light: frame.light } : {}) };
     this.worker.postMessage(msg, [msg.gray.buffer]);
   }
-}
-
-export function opencvUrl(): string {
-  const v = typeof __CV_VERSION__ === 'string' ? __CV_VERSION__ : '0';
-  return new URL(`${import.meta.env.BASE_URL}cv/opencv.js?v=${encodeURIComponent(v)}`, location.href).href;
-}
-
-let warmed = false;
-/**
- * Downloads OpenCV ahead (the service worker keeps it), so that when the
- * player walks up to a tree the search starts at once instead of after a
- * few megabytes.
- */
-export function warmOpencv(): void {
-  if (warmed) return;
-  warmed = true;
-  const go = () => void fetch(opencvUrl(), { priority: 'low' } as RequestInit).catch(() => (warmed = false));
-  const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback;
-  if (idle) idle(go);
-  else window.setTimeout(go, 2000);
 }
 
 /** Saved room photos as pictures the worker can pick features from (`n`: which photo). */
