@@ -276,4 +276,18 @@ CREATE TABLE room_photos (
   PRIMARY KEY (space_id, n)
 )
 `,
+  `
+CREATE TABLE place_prints (
+  space_id text NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  n integer NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('owner', 'crowd')),
+  data bytea NOT NULL,
+  meta jsonb NOT NULL,
+  created_by text REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (space_id, n)
+);
+
+CREATE INDEX place_prints_crowd_idx ON place_prints (space_id, created_by, created_at DESC)
+`,
 ];

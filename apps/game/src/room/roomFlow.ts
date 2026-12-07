@@ -20,7 +20,10 @@ import {
   type RootPose,
 } from './geometry';
 import { findQr, markerSheet, markerUrl, spaceFromMarker } from './qr';
-import { PhotoFinder } from './photoFinder';
+import { darkHour, PhotoFinder, photosToSources } from './photoFinder';
+import { addCrowdPrint, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint } from './printStore';
+import { photoIntrinsics } from './relocMath';
+import type { SourceIn } from './relocEngine';
 
 /** What the room flow needs from the AR mode. */
 export interface RoomArMode {
@@ -145,29 +148,70 @@ export class RoomFlow {
     const space = this.host.space();
     const room = space?.room;
     const ar = this.host.ar();
-    if (!space || !room || room.photos.length < 3 || !ar?.canSeeCamera) return;
+    if (!space || !ar?.canSeeCamera) return;
     const repo = this.host.repo();
+    const remote = repo.kind === 'remote';
+    const photos = room?.photos ?? [];
+    // Room photos the owner's phone has not turned into place prints yet.
+    let missing: number[] = [];
+    let sourcePhotos: { n: number; w: number; h: number; fovY: number; pose: { pos: [number, number, number]; rot: [number, number, number, number] } }[] = [];
     const finder = new PhotoFinder(
       {
         grabFrame: (w, ms) => this.host.ar()?.grabFrame(w, ms) ?? Promise.resolve(null),
-        photoBlob: async (n) => {
-          const url = await repo.roomPhotoUrl(space.id, n, room.updatedAt);
-          try {
-            return await (await fetch(url)).blob();
-          } finally {
-            URL.revokeObjectURL(url);
-          }
+        sources: async () => {
+          const pics = await photosToSources(photos, async (n) => {
+            const url = await repo.roomPhotoUrl(space.id, n, room!.updatedAt);
+            try {
+              return await (await fetch(url)).blob();
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+          });
+          sourcePhotos = pics.map((p) => ({ n: p.n, w: p.w, h: p.h, fovY: p.fovY, pose: p.pose as (typeof sourcePhotos)[number]['pose'] }));
+          if (!remote) return pics;
+          const list = await listPrints(space.id);
+          const have = new Set(list.filter((p) => p.kind === 'owner').map((p) => p.n));
+          missing = this.host.canEdit() ? pics.map((p) => p.n).filter((n) => !have.has(n)) : [];
+          // Photos cover the owner prints; the rest is what passers-by added.
+          const crowd = await loadPrints(space.id, { skip: new Set(pics.map((p) => p.n)), dark: darkHour(), max: Math.max(0, MAX_SOURCES - pics.length) });
+          return [...pics, ...crowd] as SourceIn[];
         },
-        found: (fix) => {
+        sourceFeatures: (feats) => {
+          // The owner's phone already picked the features out of the photos: store them as prints.
+          if (!this.host.canEdit()) return;
+          sourcePhotos.forEach((p, i) => {
+            const f = feats[i];
+            if (!f || !missing.includes(p.n)) return;
+            const ph = photos.find((x) => x.n === p.n);
+            void putOwnerPrint(space.id, p.n, {
+              pose: p.pose,
+              k: photoIntrinsics(p.w, p.h, p.fovY),
+              w: p.w,
+              h: p.h,
+              pts: f.pts,
+              desc: f.desc,
+              at: room!.updatedAt,
+              ...(ph?.light !== undefined ? { light: ph.light } : {}),
+            });
+          });
+        },
+        found: (fix, print) => {
           if (this.finder !== finder || this.host.space()?.id !== space.id) return;
           this.finder = null;
           this.place({ pos: new Vector3(fix.pos[0], fix.pos[1], fix.pos[2]), yaw: fix.yaw }, 'room.photoFound');
+          if (remote) void addCrowdPrint(space.id, print);
         },
       },
-      room.photos,
+      // Exporting copies the photos' pixels once more: only when prints are worth making.
+      { exportSources: remote && this.host.canEdit() && photos.length > 0 },
     );
     this.finder = finder;
     void finder.start();
+  }
+
+  /** The tree of this space is being looked for in the camera now. */
+  get finding(): boolean {
+    return this.finder !== null;
   }
 
   stopPhotoFind(): void {

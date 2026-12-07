@@ -61,6 +61,7 @@ const pt: Dict = {
   'anchor.farOther': "Esta árvore está a ≈ {m} m. Chegue perto para vê-la!",
   'nearby.one': "A árvore de {name} está por perto!",
   'nearby.many': "{n} árvores de outros jogadores por perto!",
+  'nearby.fixed': "📍 A árvore de {name} encontrou o lugar exato",
   'anchor.acc': '🛰️ precisão {m} m',
   'anchor.sats': '🛰️ procurando satélites…',
   'anchor.compassOff': '🧭 bússola dormindo',
