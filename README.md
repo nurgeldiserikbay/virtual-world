@@ -11,6 +11,7 @@ apps/
   game/          клиент игры: Babylon.js + TypeScript + Vite, без React
   server/        API и WebSocket: Fastify + PostgreSQL (локально — PGlite)
   admin/         админка: статистика, игроки и монеты, модерация, сезоны, реклама
+  edge/          Cloudflare Worker перед сервером: кеш рядом с игроком, сервер не засыпает
 packages/
   shared/        общие типы, геометрия якоря, правила установки и коллизии (без 3D-движка)
 modules/
@@ -105,6 +106,24 @@ pnpm build
 Всё собирается само при пуше в `main`. Сервер: build `corepack enable && pnpm install --frozen-lockfile`, start `pnpm --filter @vw/server start`. Сайты: `pnpm --filter @vw/game build` (или `@vw/admin`) с `VITE_API_URL=https://vw-server-k2lb.onrender.com/api`. Env сервера: `DATABASE_URL`, `ADMIN_EMAILS`, `CORS_ORIGIN` (адреса игры и админки через запятую).
 
 На бесплатном тарифе Render сервер засыпает через 15 минут без запросов, первый вход после этого ждёт около минуты. Диск там временный: пока не настроен R2, загруженные модели пропадают при каждом перезапуске.
+
+### Cloudflare перед сервером
+
+`apps/edge` — Cloudflare Worker, через который игра и админка ходят на сервер:
+
+- **Сервер не засыпает.** Раз в 10 минут Worker стучится в `/api/health` (без базы). Бесплатный сервер Render засыпает после 15 минут без запросов, а просыпается до минуты. 750 бесплатных часов Render в месяц хватает на один сервер без перерыва (если завести второй бесплатный сервер, часов не хватит).
+- **Кеш рядом с игроком.** Отпечатки места, модели и каталог (то, что сервер помечает `public`) и «ёлки рядом» (на 20 с, точка округляется до ~110 м) хранятся в ближайшем дата-центре Cloudflare: следующий игрок рядом получает их без поездки во Франкфурт. Личное (`/api/me`, сохранение и т. п.) не кешируется никогда. Кеш Cloudflare работает только на своём домене; на `*.workers.dev` всё остальное работает, просто без кеша.
+- Остальное, включая WebSocket и редиректы, проходит без изменений. В ответе заголовок `x-vw-edge: hit/miss`.
+
+Бесплатный тариф Workers — 100 000 запросов в сутки.
+
+**Как включить:**
+1. Cloudflare → Workers & Pages → Create → Import a repository → `nurgeldiserikbay/virtual-world`, Root directory `apps/edge`, Deploy command `npx wrangler deploy`. Дальше Worker обновляется сам при пуше в `main`. (Или вручную: `cd apps/edge && npm install && npx wrangler login && npx wrangler deploy`.)
+2. Адрес будет вида `https://vw-edge.<ваш-поддомен>.workers.dev`. Проверка: на `/api/health` он отвечает `{"ok":true}`.
+3. В Render у сайтов игры и админки поменяйте `VITE_API_URL` на `https://vw-edge.<…>.workers.dev/api` и пересоберите их. `CORS_ORIGIN` сервера менять не нужно.
+4. Для кеша: Worker → Settings → Domains & Routes → Add custom domain, например `api.virtual-world.kz` (домен должен быть в Cloudflare). Тогда `VITE_API_URL=https://api.virtual-world.kz/api`.
+
+Адрес сервера — `ORIGIN` в `apps/edge/wrangler.jsonc`. Worker ставится отдельно от остального (своим `npm install` в `apps/edge`), чтобы сборка сервера на Render не качала Wrangler. Проверки: `pnpm test:edge`; локально `cd apps/edge && npx wrangler dev` (по умолчанию ходит на сервер в Render; на свой: `--var ORIGIN:http://127.0.0.1:8787`).
 
 ### База в Neon
 

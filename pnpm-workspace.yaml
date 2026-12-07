@@ -2,3 +2,6 @@ packages:
   - "apps/*"
   - "packages/*"
   - "modules/*"
+  # The Cloudflare Worker has its own install (npm, apps/edge/package-lock.json):
+  # Render's server build shouldn't download Wrangler.
+  - "!apps/edge"
