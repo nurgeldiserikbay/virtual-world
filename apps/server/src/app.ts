@@ -30,6 +30,7 @@ import {
   mySpace,
   nearby,
   treesInCell,
+  addLinkObservation,
   placeItem,
   requireRole,
   roleIn,
@@ -315,6 +316,18 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const spaces = await treesInCell(db, req.params.cell);
     reply.header('cache-control', `public, max-age=${CELL_TTL_S}`);
     return { cell: req.params.cell, spaces };
+  });
+
+  // A phone saw two trees exactly at once: where the second stands from the first.
+  const linkBody = z.object({
+    a: z.string().min(1).max(64),
+    b: z.string().min(1).max(64),
+    pose: z.object({ x: z.number().finite(), y: z.number().finite(), z: z.number().finite(), yaw: z.number().finite() }),
+  });
+  app.post('/api/links', async (req) => {
+    const user = await requireUser(req);
+    const body = parse(linkBody, req.body);
+    return { trusted: await db.tx((q) => addLinkObservation(q, user.id, body.a, body.b, body.pose)) };
   });
 
   app.get<{ Params: { id: string } }>('/api/spaces/:id', async (req) => {

@@ -1,5 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  distanceMeters,
+  invert as invertPose,
+  LINK_MAX_M,
+  linkKey,
+  trustedLink,
+  type LinkObservation,
+  type Pose,
   cellOf,
   canPlace,
   cleanRopeState,
@@ -428,7 +435,7 @@ export const CELL_MAX_TREES = 30;
  * every player there, so it can be kept at the edge for a few seconds.
  * Two queries, whatever the number of trees.
  */
-export async function treesInCell(q: Queryable, cell: string): Promise<(Space & { ownerName: string; placements: Placement[] })[]> {
+export async function treesInCell(q: Queryable, cell: string): Promise<(Space & { ownerName: string; placements: Placement[]; links: TreeLink[] })[]> {
   const { rows } = await q.query<SpaceRow & { owner_name: string }>(
     `SELECT s.${SPACE_COLS.split(', ').join(', s.')}, u.display_name AS owner_name FROM spaces s JOIN users u ON u.id = s.owner_id
      WHERE s.cell = $1 AND s.deleted_at IS NULL AND s.visibility = 'public' AND s.anchor IS NOT NULL
@@ -443,7 +450,74 @@ export async function treesInCell(q: Queryable, cell: string): Promise<(Space & 
   );
   const by = new Map<string, Placement[]>(ids.map((id) => [id, []]));
   for (const r of items.rows) by.get(r.space_id)?.push(toPlacement(r));
-  return rows.map((r) => ({ ...toSpace(r), ownerName: r.owner_name, placements: by.get(r.id)! }));
+  const links = await trustedLinks(q, ids);
+  return rows.map((r) => ({ ...toSpace(r), ownerName: r.owner_name, placements: by.get(r.id)!, links: links.get(r.id) ?? [] }));
+}
+
+// ---------- trees seen together (see packages/shared/src/links.ts) ----------
+
+/** A trusted link from a tree: where tree `to` stands in this tree's frame. */
+export interface TreeLink {
+  to: string;
+  pose: Pose;
+}
+
+/** Observations kept per pair of trees (the newest). */
+const LINK_KEEP = 20;
+
+/**
+ * A player's phone saw trees `a` and `b` exactly at once: `pose` is where `b`
+ * stands in `a`'s frame. Both must be public (or the player's own) and close
+ * on the map. One observation per player and pair; a newer one replaces it.
+ * Returns whether the link is now trusted.
+ */
+export async function addLinkObservation(q: Queryable, userId: string, a: string, b: string, pose: Pose): Promise<boolean> {
+  if (a === b) throw new ApiError('bad_request');
+  if (Math.hypot(pose.x, pose.y, pose.z) > LINK_MAX_M || Math.abs(pose.y) > 3) throw new ApiError('rejected', { message: 'too far apart' });
+  const sa = await getSpace(q, a);
+  const sb = await getSpace(q, b);
+  for (const s of [sa, sb]) {
+    if (!s.anchor) throw new ApiError('rejected', { message: 'no anchor' });
+    if (s.visibility !== 'public' && s.ownerId !== userId) throw new ApiError('forbidden');
+  }
+  // GPS on both sides may be tens of metres off, but not hundreds.
+  if (distanceMeters(sa.anchor!, sb.anchor!) > LINK_MAX_M + 150) throw new ApiError('rejected', { message: 'too far apart' });
+  const k = linkKey(a, b, pose);
+  await q.query(
+    `INSERT INTO space_links (a, b, observer, pose) VALUES ($1, $2, $3, $4::jsonb)
+     ON CONFLICT (a, b, observer) DO UPDATE SET pose = EXCLUDED.pose, at = now()`,
+    [k.a, k.b, userId, JSON.stringify(k.pose)],
+  );
+  await q.query(
+    `DELETE FROM space_links WHERE a = $1 AND b = $2 AND observer NOT IN (SELECT observer FROM space_links WHERE a = $1 AND b = $2 ORDER BY at DESC LIMIT ${LINK_KEEP})`,
+    [k.a, k.b],
+  );
+  return (await trustedLinks(q, [k.a])).get(k.a)?.some((l) => l.to === k.b) ?? false;
+}
+
+/** Trusted links of the given trees, each seen from that tree. */
+export async function trustedLinks(q: Queryable, ids: string[]): Promise<Map<string, TreeLink[]>> {
+  const out = new Map<string, TreeLink[]>();
+  if (!ids.length) return out;
+  const { rows } = await q.query<{ a: string; b: string; observer: string; pose: Pose }>(
+    `SELECT a, b, observer, pose FROM space_links WHERE a = ANY($1::text[]) OR b = ANY($1::text[])`,
+    [ids],
+  );
+  const pairs = new Map<string, { a: string; b: string; obs: LinkObservation[] }>();
+  for (const r of rows) {
+    const key = `${r.a}|${r.b}`;
+    const p = pairs.get(key) ?? { a: r.a, b: r.b, obs: [] };
+    p.obs.push({ observer: r.observer, pose: r.pose });
+    pairs.set(key, p);
+  }
+  const want = new Set(ids);
+  for (const { a, b, obs } of pairs.values()) {
+    const pose = trustedLink(obs);
+    if (!pose) continue;
+    if (want.has(a)) out.set(a, [...(out.get(a) ?? []), { to: b, pose }]);
+    if (want.has(b)) out.set(b, [...(out.get(b) ?? []), { to: a, pose: invertPose(pose) }]);
+  }
+  return out;
 }
 
 export { mayChange };
