@@ -44,6 +44,8 @@ export interface RoomHost {
   canEdit(): boolean;
   /** Where the main tree stands in the space's frame, if there is one. */
   treeLocal(): Vector3 | null;
+  /** Something stands in the scene (a tree or anything else): its frame means a real spot now. */
+  sceneStands(): boolean;
   spaceSaved(space: Space): void;
   toast(text: string, kind?: 'error' | 'reward'): void;
   /** The root was put somewhere on purpose: stop following the floor, re-attach to an AR anchor. */
@@ -269,13 +271,13 @@ export class RoomFlow {
     this.bg = { timer: window.setInterval(() => void this.bgTick(), 600), covered: new Set(), shots: [], saving: false };
   }
 
-  /** Leaving AR (or enough pictures): save what was taken, if the tree stands. */
+  /** Leaving AR (or enough pictures): save what was taken, once something stands in the scene. */
   flushBackground(): void {
     const bg = this.bg;
     if (!bg || bg.saving) return;
     window.clearInterval(bg.timer);
     const space = this.host.space();
-    if (!space || bg.shots.length < 3 || !this.host.treeLocal() || space.room?.photos.length) {
+    if (!space || bg.shots.length < 3 || !this.host.sceneStands() || space.room?.photos.length) {
       this.bg = null;
       return;
     }
@@ -337,8 +339,8 @@ export class RoomFlow {
       this.grabbing = false;
     }
     if (bg.covered.size >= SECTORS_NEEDED || bg.shots.length >= ROOM_MAX_PHOTOS) {
-      // Enough of the room: save as soon as the tree stands.
-      if (this.host.treeLocal()) this.flushBackground();
+      // Enough of the room: save as soon as something stands in the scene.
+      if (this.host.sceneStands()) this.flushBackground();
       else window.clearInterval(bg.timer);
     }
   }
