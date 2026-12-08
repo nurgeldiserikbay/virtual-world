@@ -16,6 +16,12 @@ const RADIUS_M = 250;
 const RELOAD_AFTER_M = 60;
 /** A tree this close (by GPS) is looked for in the camera by its place prints. */
 const SEEK_WITHIN_M = 60;
+/** After a search that didn't find a tree, wait this long before trying it again… */
+const RETRY_AFTER_MS = 3 * 60_000;
+/** …or less, once the player has moved this far (a new view of the place). */
+const RETRY_MOVED_M = 8;
+const RETRY_MOVED_AFTER_MS = 30_000;
+
 /** A tree drawn by GPS is moved only when its spot changed by more than this (no jitter). */
 const STEADY_M = 1;
 const STEADY_RAD = (5 * Math.PI) / 180;
@@ -84,8 +90,10 @@ export class NearbyTrees {
   /** Set by the game: lets nearby trees use the camera. */
   seeker: NearbySeeker | null = null;
   private finder: { id: string; finder: PhotoFinder } | null = null;
-  /** Trees already looked for this time in the camera (each is tried once). */
-  private readonly tried = new Set<string>();
+  /** When and where each tree was last looked for in the camera. */
+  private readonly tried = new Map<string, { atMs: number; where: GeoSample }>();
+  /** Clock, replaceable in tests. */
+  now: () => number = () => performance.now();
 
   constructor(
     private readonly scene: Scene,
@@ -100,7 +108,11 @@ export class NearbyTrees {
   /** Looks for trees around the fix (again only after the player has walked a bit). */
   async refresh(fix: GeoSample | null, excludeSpaceId: string | null): Promise<void> {
     if (!fix || this.loading) return;
-    if (this.lookedAt && distanceMeters(this.lookedAt, fix) < RELOAD_AFTER_M) return;
+    if (this.lookedAt && distanceMeters(this.lookedAt, fix) < RELOAD_AFTER_M) {
+      // Nothing new from the server, but a tree not found yet may be worth another look.
+      this.seek(fix);
+      return;
+    }
     this.loading = true;
     const gen = this.gen;
     try {
@@ -230,18 +242,23 @@ export class NearbyTrees {
    * owner put it, and what this phone saw is added to its prints.
    */
   private seek(here: GeoSample | null): void {
-    // A search that ended without an answer (gave up, or nothing to look for) frees the camera.
-    if (this.finder?.finder.over) this.finder = null;
+    // A search that ended without an answer (gave up, or nothing to look for)
+    // frees the camera; the wait before trying that tree again starts now.
+    if (this.finder?.finder.over) {
+      const last = this.tried.get(this.finder.id);
+      if (last) last.atMs = this.now();
+      this.finder = null;
+    }
     if (this.finder || !here || !this.seeker?.canSeek()) return;
     let best: { id: string; tree: Tree; d: number } | null = null;
     for (const [id, tree] of this.trees) {
-      if (tree.fix || this.tried.has(id)) continue;
+      if (tree.fix || !this.mayTry(id, here)) continue;
       const d = distanceMeters(tree.anchor, here);
       if (d <= SEEK_WITHIN_M && (!best || d < best.d)) best = { id, tree, d };
     }
     if (!best) return;
     const { id } = best;
-    this.tried.add(id);
+    this.tried.set(id, { atMs: this.now(), where: here });
     const gen = this.gen;
     const seeker = this.seeker;
     let sources: KindedPrint[] = [];
@@ -264,6 +281,18 @@ export class NearbyTrees {
       // Nothing to look for (no prints): let the next tree have a turn.
       if (!finder.running) finder.stop();
     });
+  }
+
+  /**
+   * A tree not found last time is tried again after a while, sooner if the
+   * player has walked to see the place from elsewhere.
+   */
+  private mayTry(id: string, here: GeoSample): boolean {
+    const last = this.tried.get(id);
+    if (!last) return true;
+    const waited = this.now() - last.atMs;
+    if (waited >= RETRY_AFTER_MS) return true;
+    return waited >= RETRY_MOVED_AFTER_MS && distanceMeters(last.where, here) >= RETRY_MOVED_M;
   }
 
   /** Stops looking (own tree search starts, or the camera closes). */
