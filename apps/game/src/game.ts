@@ -264,7 +264,9 @@ export class Game {
       if (this.mode?.kind === 'ar' && !this.floorLocked) {
         this.root.position.y = this.mode.floorY();
         this.nearby.setFloor(this.mode.floorY());
-        const found = (this.mode as unknown as { floorFound(): boolean }).floorFound();
+        // An estimated floor is followed but never locked: a real one may come.
+        const m = this.mode as unknown as { floorMeasured?(): boolean; floorFound(): boolean };
+        const found = m.floorMeasured ? m.floorMeasured() : m.floorFound();
         if (found) {
           this.floorSeenAt ??= performance.now();
           if (performance.now() - this.floorSeenAt > 2500) this.floorLocked = true;
@@ -854,6 +856,19 @@ export class Game {
    * being dropped into 3D silently. Computers get the 3D view.
    */
   private async play(): Promise<void> {
+    // A second tap while the camera is starting (or already running) would
+    // ask for a second AR session and take the camera from the first.
+    if (this.starting || this.mode?.needsAnchor) return;
+    this.starting = true;
+    try {
+      await this.playNow();
+    } finally {
+      this.starting = false;
+    }
+  }
+  private starting = false;
+
+  private async playNow(): Promise<void> {
     track('play_click');
     sfx.unlock();
     sfx.play('start');
@@ -881,17 +896,37 @@ export class Game {
         this.toast(t('toast.tapAgain'));
         return;
       }
+      // Another AR session still holds the camera: nothing else can open it now.
+      if ((arErr as { name?: string })?.name === 'InvalidStateError') {
+        this.toast(t('toast.tapAgain'));
+        return;
+      }
+      // ARCore is missing or out of date: say how to get full AR, meanwhile
+      // the camera in the page still works.
+      if ((arErr as { arcore?: boolean })?.arcore) this.arcoreHint = true;
+      // ARCore lets go of the camera a moment after a failed start.
+      await new Promise((r) => window.setTimeout(r, 600));
     }
     const slamErr = await this.enter('slam');
+    if (!slamErr && this.arcoreHint) {
+      this.arcoreHint = false;
+      this.toast(t('ar.updateArcore'), undefined, 9000);
+    }
     if (!slamErr) return;
     // A blocked camera won't open in the simpler mode either.
     if (isCameraBlocked(slamErr)) {
       this.showCameraHelp(slamErr);
       return;
     }
-    const err = await this.enter('camera');
+    let err = await this.enter('camera');
+    // Busy for a moment (the tracker or ARCore still letting go): once more.
+    if (err && !isCameraBlocked(err)) {
+      await new Promise((r) => window.setTimeout(r, 900));
+      err = await this.enter('camera');
+    }
     if (err) this.showCameraHelp(err);
   }
+  private arcoreHint = false;
 
   /** Why the camera didn't open, and what the player can do about it. */
   private showCameraHelp(err: unknown): void {
@@ -904,6 +939,8 @@ export class Game {
         ? t('cam.denied')
         : t('cam.failed');
     $('btn-camera-copy').hidden = !app;
+    $('btn-arcore').hidden = !this.arcoreHint || !!app;
+    this.arcoreHint = false;
     $('camera-panel').hidden = false;
     sfx.play('error');
   }
@@ -1799,12 +1836,20 @@ export class Game {
   private renderGuideTick(): void {
     const m = this.mode;
     const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam') && !(m as unknown as { floorFound(): boolean }).floorFound();
-    if (scanning !== this.wasScanning) {
+    const tip = scanning && this.floorSearchSeconds() > 3.5;
+    if (scanning !== this.wasScanning || tip !== this.wasTip) {
       this.wasScanning = scanning;
+      this.wasTip = tip;
       this.renderGuide();
     }
   }
   private wasScanning = false;
+  private wasTip = false;
+
+  private floorSearchSeconds(): number {
+    const m = this.mode as unknown as { floorSearchSeconds?(): number } | null;
+    return m?.floorSearchSeconds?.() ?? 0;
+  }
 
   /**
    * One instruction at a time, at the top: find the floor (AR), put the tree,
@@ -1849,6 +1894,7 @@ export class Game {
     if (scanning) {
       ico = '📱';
       text = t('scan.floor');
+      if (this.wasTip) sub = t('scan.floorTip');
       step = 1;
     } else if (rs) {
       ico = rs.spec.kind === 'lights' ? '💡' : '✨';
@@ -2279,13 +2325,13 @@ export class Game {
     );
   }
 
-  private toast(msg: string, sound?: 'error' | 'reward'): void {
+  private toast(msg: string, sound?: 'error' | 'reward', ms = 2600): void {
     if (sound) sfx.play(sound);
     const el = $('toast');
     el.textContent = msg;
     el.hidden = false;
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (el.hidden = true), 2600);
+    this.toastTimer = window.setTimeout(() => (el.hidden = true), ms);
   }
 }
 

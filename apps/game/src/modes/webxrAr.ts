@@ -36,6 +36,7 @@ export class WebXrArMode implements ViewMode {
   private lastHit: Vector3 | null = null;
   private lastNormal: Vector3 | null = null;
   private floor: number | null = null;
+  private startedAt = performance.now();
   /** Recent heights of surfaces hit, to find the floor among tables and noise. */
   private heights: number[] = [];
   private ended = false;
@@ -59,30 +60,42 @@ export class WebXrArMode implements ViewMode {
   }
 
   /**
-   * Starts AR with anchors, camera frames and depth when the phone takes
-   * them; if that fails, with the basic set that every ARCore phone runs.
+   * Starts AR with the richest set of features this phone takes: anchors,
+   * camera frames and depth; then camera frames alone; then the basic set
+   * that every ARCore phone runs. The set that worked is remembered for a
+   * few days, so the next start is a single request (browsers and ARCore get
+   * updates, so it is tried again later).
    */
   static async create(scene: Scene, overlay: HTMLElement, onExtrasFailed?: (e: unknown) => void): Promise<WebXrArMode> {
-    // A phone that failed with the extras once starts straight with the basic set.
-    if (!basicOnly()) {
+    const tiers = TIERS.slice(rememberedTier());
+    let first: unknown = null;
+    for (let i = 0; i < tiers.length; i++) {
+      const tier = tiers[i]!;
       try {
-        return await WebXrArMode.createWith(scene, overlay, true);
+        const mode = await WebXrArMode.createWith(scene, overlay, tier);
+        rememberTier(TIERS.indexOf(tier));
+        return mode;
       } catch (e) {
-        // Too late after the tap (slow phone or network): the basic set would
-        // be refused just the same, and the extras are not to blame.
-        if ((e as { name?: string })?.name === 'SecurityError') throw e;
-        onExtrasFailed?.(e);
-        try {
-          localStorage.setItem(BASIC_KEY, '1');
-        } catch {
-          /* private mode */
+        const name = (e as { name?: string })?.name;
+        // Only "this set isn't supported" is a reason to try a smaller set.
+        // Too late after the tap, a session already running, ARCore missing:
+        // a smaller set would be refused just the same.
+        if (name !== 'NotSupportedError' || i === tiers.length - 1) {
+          // Every set refused as unsupported: AR itself is off on this phone
+          // (ARCore missing or out of date), not one of the extras.
+          if (name === 'NotSupportedError') throw Object.assign(e as object, { arcore: true });
+          throw e;
+        }
+        if (!first) {
+          first = e;
+          onExtrasFailed?.(e);
         }
       }
     }
-    return await WebXrArMode.createWith(scene, overlay, false);
+    throw new Error('no AR');
   }
 
-  private static async createWith(scene: Scene, overlay: HTMLElement, extras: boolean): Promise<WebXrArMode> {
+  private static async createWith(scene: Scene, overlay: HTMLElement, tier: Tier): Promise<WebXrArMode> {
     const xr = await WebXRDefaultExperience.CreateAsync(scene, {
       // Fewer pixels than the screen: indistinguishable on a phone, much lighter for the GPU.
       outputCanvasOptions: { canvasOptions: { framebufferScaleFactor: weakPhone() ? 0.6 : 0.75 } },
@@ -94,7 +107,7 @@ export class WebXrArMode implements ViewMode {
       inputOptions: { doNotLoadControllerMeshes: true },
     });
     try {
-      return await WebXrArMode.setUp(scene, overlay, xr, extras);
+      return await WebXrArMode.setUp(scene, overlay, xr, tier);
     } catch (e) {
       try {
         await xr.baseExperience.exitXRAsync();
@@ -106,7 +119,7 @@ export class WebXrArMode implements ViewMode {
     }
   }
 
-  private static async setUp(scene: Scene, overlay: HTMLElement, xr: WebXRDefaultExperience, extras: boolean): Promise<WebXrArMode> {
+  private static async setUp(scene: Scene, overlay: HTMLElement, xr: WebXRDefaultExperience, tier: Tier): Promise<WebXrArMode> {
     const mode = new WebXrArMode(scene, xr);
     const fm = xr.baseExperience.featuresManager;
     const hitTest = fm.enableFeature(WebXRFeatureName.HIT_TEST, 'latest', {}, true, false) as WebXRHitTest;
@@ -127,20 +140,20 @@ export class WebXrArMode implements ViewMode {
 
     // ARCore anchors: the phone keeps correcting where they are as it learns
     // the room, so a scene attached to one doesn't drift.
-    if (extras) try {
+    if (tier.anchors) try {
       mode.anchors = fm.enableFeature(WebXRFeatureName.ANCHOR_SYSTEM, 'latest', { doNotRemoveAnchorsOnSessionEnded: false }, true, false) as WebXRAnchorSystem;
       mode.anchors.onAnchorUpdatedObservable.add((a) => mode.followAnchor(a));
     } catch {
       mode.anchors = null;
     }
     // Camera frames: room photos for visitors and finding the QR marker.
-    if (extras) try {
+    if (tier.camera) try {
       mode.camAccess = fm.enableFeature(WebXRFeatureName.RAW_CAMERA_ACCESS, 'latest', {}, true, false) as WebXRRawCameraAccess;
     } catch {
       mode.camAccess = null;
     }
     // Depth: real furniture hides the items behind it. Too heavy for weak phones.
-    if (extras && occlusionWanted()) {
+    if (tier.depth && occlusionWanted()) {
       try {
         fm.enableFeature(
           WebXRFeatureName.DEPTH_SENSING,
@@ -179,11 +192,12 @@ export class WebXrArMode implements ViewMode {
     });
 
     await xr.baseExperience.enterXRAsync('immersive-ar', 'local-floor', xr.renderTarget, {
-      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation', ...(extras ? ['anchors', 'camera-access'] : []), ...(mode.occlusion ? ['depth-sensing'] : [])],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation', ...(tier.anchors ? ['anchors'] : []), ...(tier.camera ? ['camera-access'] : []), ...(mode.occlusion ? ['depth-sensing'] : [])],
       domOverlay: { root: overlay },
     } as XRSessionInit);
     // Reading the camera image every frame costs time: only while a picture is wanted.
     mode.camAccess?.detach();
+    mode.startedAt = performance.now();
     const session = xr.baseExperience.sessionManager.session;
     session.addEventListener('select', () => mode.onTap?.());
     xr.baseExperience.sessionManager.onXRSessionEnded.add(() => {
@@ -222,16 +236,34 @@ export class WebXrArMode implements ViewMode {
   }
 
   floorY(): number {
-    return this.floor ?? 0;
+    if (this.floor !== null) return this.floor;
+    // Not measured yet: the session's floor (local-floor puts it at 0). If the
+    // phone is oddly low in that space, the usual hand height instead.
+    const y = this.camera.position.y;
+    return y > 0.6 ? 0 : y - 1.3;
   }
 
   surfaceHit(): { point: Vector3; normal: Vector3 } | null {
     return this.lastHit && this.lastNormal ? { point: this.lastHit.clone(), normal: this.lastNormal.clone() } : null;
   }
 
-  /** True once the phone has found a surface: until then the player is asked to look around. */
+  /**
+   * True once the phone has found a surface, or after a few seconds without
+   * one (plain or dark floors): then the estimated floor is used so the player
+   * isn't stuck, and a real surface still corrects it as soon as one is seen.
+   */
   floorFound(): boolean {
+    return this.floor !== null || performance.now() - this.startedAt > FLOOR_WAIT_MS;
+  }
+
+  /** True only when the floor was actually measured, not estimated. */
+  floorMeasured(): boolean {
     return this.floor !== null;
+  }
+
+  /** Seconds spent looking for the floor without finding it (0 once found). */
+  floorSearchSeconds(): number {
+    return this.floor !== null ? 0 : (performance.now() - this.startedAt) / 1000;
   }
 
   light(): LightReading | null {
@@ -449,12 +481,38 @@ function occlusionWanted(): boolean {
   return !weakPhone();
 }
 
-const BASIC_KEY = 'vw-ar-basic-v2';
+/** How long the player looks for the floor before the estimate is used. */
+const FLOOR_WAIT_MS = 7000;
 
-function basicOnly(): boolean {
+type Tier = { anchors: boolean; camera: boolean; depth: boolean };
+
+/** Richest first. Camera frames come before anchors: room photos and finding the tree's spot need them. */
+const TIERS: Tier[] = [
+  { anchors: true, camera: true, depth: true },
+  { anchors: false, camera: true, depth: false },
+  { anchors: false, camera: false, depth: false },
+];
+
+const TIER_KEY = 'vw-ar-tier-v3';
+const TIER_DAYS = 3;
+
+function rememberedTier(): number {
   try {
-    return localStorage.getItem(BASIC_KEY) === '1';
+    const v = JSON.parse(localStorage.getItem(TIER_KEY) ?? 'null') as { i: number; at: number } | null;
+    if (!v || Date.now() - v.at > TIER_DAYS * 864e5) return 0;
+    return Math.max(0, Math.min(TIERS.length - 1, v.i | 0));
   } catch {
-    return false;
+    return 0;
+  }
+}
+
+function rememberTier(i: number): void {
+  try {
+    // The richest set needs no note: it is tried first anyway.
+    if (i === 0) localStorage.removeItem(TIER_KEY);
+    else if (rememberedTier() !== i) localStorage.setItem(TIER_KEY, JSON.stringify({ i, at: Date.now() }));
+    localStorage.removeItem('vw-ar-basic-v2');
+  } catch {
+    /* private mode */
   }
 }

@@ -155,7 +155,8 @@ export class SlamMode implements ViewMode {
 
   private start(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(new Error('camera did not start')), 20000);
+      // A healthy camera starts in 1–3 s; past this the player has waited enough.
+      const timer = window.setTimeout(() => reject(new Error('camera did not start')), 12000);
       this.xr.addCameraPipelineModule({
         name: 'vw-status',
         onCameraStatusChange: ({ status }: { status: string }) => {
@@ -165,8 +166,12 @@ export class SlamMode implements ViewMode {
             resolve();
           } else if (status === 'failed') {
             window.clearTimeout(timer);
-            // The engine reports a denied camera as a plain failure.
-            reject(Object.assign(new Error('camera failed'), { name: 'NotAllowedError' }));
+            // The engine reports a denied camera and a busy one alike: only the
+            // browser's permission tells them apart. A busy camera is worth
+            // another try; a denied one needs the player's settings.
+            void cameraDenied().then((denied) =>
+              reject(Object.assign(new Error('camera failed'), { name: denied ? 'NotAllowedError' : 'NotReadableError' })),
+            );
           }
         },
         onException: (e: unknown) => {
@@ -270,5 +275,15 @@ export class SlamMode implements ViewMode {
     }
     this.scene.autoClear = true;
     this.camera.dispose();
+  }
+}
+
+/** True when the browser says the camera is blocked for this site (unknown counts as not blocked). */
+async function cameraDenied(): Promise<boolean> {
+  try {
+    const st = await navigator.permissions?.query({ name: 'camera' as PermissionName });
+    return st?.state === 'denied';
+  } catch {
+    return false;
   }
 }
