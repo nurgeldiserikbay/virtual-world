@@ -38,24 +38,44 @@ export function localToGeo(origin: { lat: number; lng: number }, p: { x: number;
 
 /**
  * Averages GPS samples weighted by 1/accuracy². Returns the averaged point and
- * an estimate of its accuracy. Samples worse than `maxAccuracyM` are ignored
- * unless nothing better exists.
+ * an honest estimate of its accuracy. Samples worse than `maxAccuracyM` are
+ * ignored unless nothing better exists, and a fix that lands far from the
+ * others (a jump) is left out.
+ *
+ * The accuracy is never better than 0.8 × the best single fix: fixes a second
+ * apart share most of their error, so a few seconds of them are worth little
+ * more than one. Nor is it better than how far the fixes actually scatter.
  */
 export function averageSamples(samples: GeoSample[], maxAccuracyM = 50): GeoSample | null {
   if (samples.length === 0) return null;
   const good = samples.filter((s) => s.accuracyM > 0 && s.accuracyM <= maxAccuracyM);
   const used = good.length > 0 ? good : samples.filter((s) => s.accuracyM > 0);
   if (used.length === 0) return null;
+  // The median as the centre: one wild fix can't drag it.
+  const mid = { lat: median(used.map((s) => s.lat)), lng: median(used.map((s) => s.lng)) };
+  const near = used.filter((s) => distanceMeters(mid, s) <= 2.5 * s.accuracyM + 5);
+  const pts = near.length > 0 ? near : used;
   let wSum = 0;
   let lat = 0;
   let lng = 0;
-  for (const s of used) {
+  for (const s of pts) {
     const w = 1 / (s.accuracyM * s.accuracyM);
     wSum += w;
     lat += s.lat * w;
     lng += s.lng * w;
   }
-  return { lat: lat / wSum, lng: lng / wSum, accuracyM: Math.sqrt(1 / wSum) };
+  const mean = { lat: lat / wSum, lng: lng / wSum };
+  let spread = 0;
+  for (const s of pts) spread += distanceMeters(mean, s) ** 2 / (s.accuracyM * s.accuracyM);
+  const best = Math.min(...pts.map((s) => s.accuracyM));
+  const accuracyM = Math.max(Math.sqrt(1 / wSum), 0.8 * best, Math.sqrt(spread / wSum));
+  return { ...mean, accuracyM };
+}
+
+function median(xs: number[]): number {
+  const a = xs.slice().sort((p, q) => p - q);
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2;
 }
 
 /**
