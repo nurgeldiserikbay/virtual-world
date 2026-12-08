@@ -62,6 +62,7 @@ const zh: Dict = {
   'nearby.one': "{name} 的圣诞树就在附近！",
   'nearby.many': "附近有 {n} 棵其他玩家的圣诞树！",
   'nearby.fixed': "📍 {name} 的圣诞树已精确就位",
+  'nearby.lookAround': "🎄 {name} 的圣诞树就在这里——慢慢环顾四周，它就会出现",
   'anchor.acc': '🛰️ 精度 {m} 米',
   'anchor.sats': '🛰️ 正在搜索卫星…',
   'anchor.compassOff': '🧭 指南针未启用',

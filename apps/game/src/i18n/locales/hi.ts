@@ -62,6 +62,7 @@ const hi: Dict = {
   'nearby.one': "{name} का पेड़ पास में है!",
   'nearby.many': "पास में दूसरे खिलाड़ियों के {n} पेड़ हैं!",
   'nearby.fixed': "📍 {name} का पेड़ अपनी सही जगह पर आ गया",
+  'nearby.lookAround': "🎄 {name} का पेड़ यहीं है — धीरे-धीरे चारों ओर देखें, वह दिखाई देगा",
   'anchor.acc': '🛰️ सटीकता {m} मी',
   'anchor.sats': '🛰️ सैटेलाइट खोज रहे हैं…',
   'anchor.compassOff': '🧭 कम्पास बंद है',
