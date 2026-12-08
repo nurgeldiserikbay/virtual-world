@@ -374,6 +374,7 @@ const de: Dict = {
   'room.bgSaved': "📷 Fotos vom Zimmer gespeichert: Freunde sehen deinen Baum darin",
   'room.saveFailed': "Der Raum konnte nicht gespeichert werden. Prüfe die Verbindung und versuch es noch einmal.",
   'room.findTitle': "🔎 Wir suchen deinen Baum",
+  'room.findManual': "📍 Platz des Baums von Hand finden",
   'room.findMarker': "Richte die Kamera auf deinen QR-Aufkleber",
   'room.findTapA': "Ziele auf den Boden, wo der Baum steht, und tippe",
   'room.findTapB': "Ziele jetzt auf den Bezugspunkt und tippe",

@@ -374,6 +374,7 @@ const ja: Dict = {
   'room.bgSaved': "📷 部屋の写真を保存したよ：友だちはこの部屋でツリーを見られるよ",
   'room.saveFailed': "部屋を保存できませんでした。接続を確認してもう一度お試しください。",
   'room.findTitle': "🔎 ツリーを探しています",
+  'room.findManual': "📍 ツリーの場所を手動で探す",
   'room.findMarker': "QRステッカーにカメラを向けてください",
   'room.findTapA': "ツリーがある床を狙ってタップ",
   'room.findTapB': "次に目印を狙ってタップ",

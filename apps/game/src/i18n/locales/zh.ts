@@ -374,6 +374,7 @@ const zh: Dict = {
   'room.bgSaved': "📷 房间照片已保存：朋友会在这个房间里看到你的圣诞树",
   'room.saveFailed': "无法保存房间。请检查网络后重试。",
   'room.findTitle': "🔎 正在寻找你的树",
+  'room.findManual': "📍 手动找到圣诞树的位置",
   'room.findMarker': "把相机对准你的二维码贴纸",
   'room.findTapA': "对准树所在的地面并点按",
   'room.findTapB': "现在对准参照点并点按",

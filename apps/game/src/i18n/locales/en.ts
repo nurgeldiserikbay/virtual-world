@@ -373,6 +373,7 @@ const en = {
   'room.bgSaved': "📷 Photos of the room saved: friends will see your tree in it",
   'room.saveFailed': "Couldn’t save the room. Check the connection and try again.",
   'room.findTitle': "🔎 Finding your tree",
+  'room.findManual': "📍 Find the tree's spot by hand",
   'room.findMarker': "Point the camera at your QR sticker",
   'room.findTapA': "Aim at the floor where the tree stands and tap",
   'room.findTapB': "Now aim at the landmark and tap",
