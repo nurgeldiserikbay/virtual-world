@@ -21,6 +21,7 @@ import {
 } from './geometry';
 import { findQr, markerSheet, markerUrl, spaceFromMarker } from './qr';
 import { darkHour, PhotoFinder, photosToSources } from './photoFinder';
+import { withoutMovers } from './movers';
 import { addCrowdPrint, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint, worthSharing } from './printStore';
 import { photoIntrinsics } from './relocMath';
 import type { SourceIn } from './relocEngine';
@@ -218,7 +219,7 @@ export class RoomFlow {
             const f = feats[i];
             if (!f || !missing.includes(p.n)) return;
             const ph = photos.find((x) => x.n === p.n);
-            void putOwnerPrint(space.id, p.n, {
+            const print = {
               pose: p.pose,
               k: photoIntrinsics(p.w, p.h, p.fovY),
               w: p.w,
@@ -227,14 +228,18 @@ export class RoomFlow {
               desc: f.desc,
               at: room!.updatedAt,
               ...(ph?.light !== undefined ? { light: ph.light } : {}),
-            });
+            };
+            // People and pets in the room photo are left out of the print.
+            void this.photoBitmap(space.id, p.n, room!.updatedAt)
+              .then((bmp) => (bmp ? withoutMovers(bmp, print).finally(() => bmp.close()) : print))
+              .then((clean) => putOwnerPrint(space.id, p.n, clean));
           });
         },
         found: (fix, print, match) => {
           if (this.finder !== finder || this.host.space()?.id !== space.id) return;
           this.finder = null;
           this.place({ pos: new Vector3(fix.pos[0], fix.pos[1], fix.pos[2]), yaw: fix.yaw }, 'room.photoFound');
-          if (remote && worthSharing(match, match.source < ownerSources)) void addCrowdPrint(space.id, print);
+          if (remote && worthSharing(match, match.source < ownerSources)) void print().then((p) => addCrowdPrint(space.id, p));
         },
       },
       // Exporting copies the photos' pixels once more: only when prints are worth making.
@@ -242,6 +247,20 @@ export class RoomFlow {
     );
     this.finder = finder;
     void finder.start();
+  }
+
+  /** A saved room photo as a picture, or null. */
+  private async photoBitmap(spaceId: string, n: number, updatedAt: string): Promise<ImageBitmap | null> {
+    try {
+      const url = await this.host.repo().roomPhotoUrl(spaceId, n, updatedAt);
+      try {
+        return await createImageBitmap(await (await fetch(url)).blob());
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      return null;
+    }
   }
 
   /** The tree of this space is being looked for in the camera now. */

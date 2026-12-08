@@ -379,8 +379,9 @@ export class NearbyTrees {
           this.direct.set(src.scene, compose(poseOf(fix), src.islandPose));
           // What the camera saw becomes a print of that scene, in that scene's frame.
           const ip = src.islandPose;
-          const own = { ...print, pose: worldPoseToLocal({ pos: [ip.x, ip.y, ip.z], yaw: ip.yaw }, print.pose) };
-          if (worthSharing(match, src.kind === 'owner')) void addCrowdPrint(src.scene, own);
+          if (worthSharing(match, src.kind === 'owner')) {
+            void print().then((p) => addCrowdPrint(src.scene, { ...p, pose: worldPoseToLocal({ pos: [ip.x, ip.y, ip.z], yaw: ip.yaw }, p.pose) }));
+          }
         }
         this.spread();
         if (src) this.report(src.scene);

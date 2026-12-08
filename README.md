@@ -103,7 +103,7 @@ pnpm build
 | Админка | Render static site | https://vw-admin.onrender.com |
 | База | Neon, Frankfurt | проект `virtual-world` |
 
-Всё собирается само при пуше в `main`. Сервер: build `corepack enable && pnpm install --frozen-lockfile`, start `pnpm --filter @vw/server start`. Сайты: `pnpm --filter @vw/game build` (или `@vw/admin`) с `VITE_API_URL=https://vw-server-k2lb.onrender.com/api`. Env сервера: `DATABASE_URL`, `ADMIN_EMAILS`, `CORS_ORIGIN` (адреса игры и админки через запятую).
+Всё собирается само при пуше в `main`. Сервер: build `corepack enable && pnpm install --frozen-lockfile`, start `pnpm --filter @vw/server start`. Сайты: `pnpm --filter @vw/game build` (или `@vw/admin`) с `VITE_API_URL=https://vw-server-k2lb.onrender.com/api`. Необязательно: `VITE_SEG_MODEL_URL` — адрес модели DeepLab v3 (`deeplab_v3.tflite`, 2,7 МБ), которая убирает людей и машины из отпечатков места; без него модель берётся из публичного хранилища Google. Чтобы не зависеть от Google, положите файл в R2 и укажите его адрес. Env сервера: `DATABASE_URL`, `ADMIN_EMAILS`, `CORS_ORIGIN` (адреса игры и админки через запятую).
 
 На бесплатном тарифе Render сервер засыпает через 15 минут без запросов, первый вход после этого ждёт около минуты. Диск там временный: пока не настроен R2, загруженные модели пропадают при каждом перезапуске.
 

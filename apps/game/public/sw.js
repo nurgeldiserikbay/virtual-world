@@ -2,7 +2,8 @@
  * Keeps the game's files on the phone so a second visit starts at once and
  * the camera engine (several megabytes) is downloaded only once.
  *
- * - /assets/*  (names change with every build): from the cache, else network.
+ * - /assets/*  (names change with every build) and /seg/<version>/ (the people-and-cars
+ *   network, loaded only when a place print is kept): from the cache, else network.
  * - /xr/*, /env/*, fonts, icons: from the cache at once, refreshed in the background.
  * - the page itself: from the network, the cached copy only when offline.
  * Requests to other sites (the game server, ads) are left alone.
@@ -78,7 +79,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   // Range requests (video, audio) and thumbnails the page caches itself.
   if (request.headers.has('range') || url.pathname.startsWith('/__thumbs/')) return;
-  if (url.pathname.startsWith('/assets/')) event.respondWith(cacheFirst(request));
+  // /seg/<version>/ never changes under the same name: kept once downloaded.
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/seg/')) event.respondWith(cacheFirst(request));
   else if (/^\/(xr|env|icons)\//.test(url.pathname) || /\.(woff2?|png|svg|ico|webmanifest)$/.test(url.pathname)) event.respondWith(staleWhileRevalidate(event));
   else if (request.mode === 'navigate') event.respondWith(networkFirst(request));
 });
