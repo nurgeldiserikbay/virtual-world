@@ -7,7 +7,7 @@ import { RemoteRepo } from './data/remoteRepo';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
 import type { CameraFrame } from './modes/types';
 import { darkHour, PhotoFinder } from './room/photoFinder';
-import { addCrowdPrint, loadPrints } from './room/printStore';
+import { addCrowdPrint, loadPrints, worthSharing, type KindedPrint } from './room/printStore';
 import type { RootFix } from './room/relocMath';
 
 /** How far around the player other people's public trees are drawn. */
@@ -159,10 +159,11 @@ export class NearbyTrees {
     this.tried.add(id);
     const gen = this.gen;
     const seeker = this.seeker;
+    let sources: KindedPrint[] = [];
     const finder = new PhotoFinder({
       grabFrame: (w, ms): Promise<CameraFrame | null> => seeker.grabFrame(w, ms),
-      sources: () => loadPrints(id, { dark: darkHour() }),
-      found: (fix, print) => {
+      sources: async () => (sources = await loadPrints(id, { dark: darkHour() })),
+      found: (fix, print, match) => {
         if (this.finder?.finder === finder) this.finder = null;
         const tree = this.trees.get(id);
         if (gen !== this.gen || !tree) return;
@@ -171,7 +172,7 @@ export class NearbyTrees {
         tree.root.rotation.set(0, fix.yaw, 0);
         tree.root.setEnabled(true);
         this.onFixed?.({ title: tree.title, ownerName: tree.ownerName });
-        void addCrowdPrint(id, print);
+        if (worthSharing(match, sources[match.source]?.kind === 'owner')) void addCrowdPrint(id, print);
       },
     });
     this.finder = { id, finder };

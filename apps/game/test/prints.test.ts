@@ -60,4 +60,29 @@ describe('choosing prints to look for', async () => {
   it('leaves out owner prints whose photos the phone already has', () => {
     expect(choosePrints(list, { skip: new Set([0, 1]), dark: false }).map((x) => x.n)).toEqual([101, 102, 100]);
   });
+
+  it('keeps a third of the places for the owner prints, even at night', () => {
+    const night = Array.from({ length: 12 }, (_, i) => p(200 + i, 'crowd', `2026-12-0${(i % 7) + 1}T21:00:00Z`, 0.1));
+    const got = choosePrints([...list, ...night], { dark: true, max: 10 });
+    expect(got).toHaveLength(10);
+    expect(got.filter((x) => x.kind === 'owner').map((x) => x.n).sort()).toEqual([0, 1]);
+  });
+});
+
+describe('sharing what a phone saw', async () => {
+  const { worthSharing, SHARE_MIN_INLIERS, SHARE_MAX_ERR } = await import('../src/room/printStore');
+  const strong = { inliers: SHARE_MIN_INLIERS + 5, err: SHARE_MAX_ERR / 2 };
+
+  it('shares a clear find against the owner prints', () => {
+    expect(worthSharing(strong, true)).toBe(true);
+  });
+
+  it('never breeds a print from a passer-by print', () => {
+    expect(worthSharing(strong, false)).toBe(false);
+  });
+
+  it('keeps weak or loose finds to this phone', () => {
+    expect(worthSharing({ ...strong, inliers: SHARE_MIN_INLIERS - 1 }, true)).toBe(false);
+    expect(worthSharing({ ...strong, err: SHARE_MAX_ERR * 1.5 }, true)).toBe(false);
+  });
 });

@@ -21,7 +21,7 @@ import {
 } from './geometry';
 import { findQr, markerSheet, markerUrl, spaceFromMarker } from './qr';
 import { darkHour, PhotoFinder, photosToSources } from './photoFinder';
-import { addCrowdPrint, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint } from './printStore';
+import { addCrowdPrint, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint, worthSharing } from './printStore';
 import { photoIntrinsics } from './relocMath';
 import type { SourceIn } from './relocEngine';
 
@@ -154,6 +154,8 @@ export class RoomFlow {
     const photos = room?.photos ?? [];
     // Room photos the owner's phone has not turned into place prints yet.
     let missing: number[] = [];
+    /** Sources before this index are the owner's room photos; after it, passers-by's prints. */
+    let ownerSources = 0;
     let sourcePhotos: { n: number; w: number; h: number; fovY: number; pose: { pos: [number, number, number]; rot: [number, number, number, number] } }[] = [];
     const finder = new PhotoFinder(
       {
@@ -167,6 +169,7 @@ export class RoomFlow {
               URL.revokeObjectURL(url);
             }
           });
+          ownerSources = pics.length;
           sourcePhotos = pics.map((p) => ({ n: p.n, w: p.w, h: p.h, fovY: p.fovY, pose: p.pose as (typeof sourcePhotos)[number]['pose'] }));
           if (!remote) return pics;
           const list = await listPrints(space.id);
@@ -195,11 +198,11 @@ export class RoomFlow {
             });
           });
         },
-        found: (fix, print) => {
+        found: (fix, print, match) => {
           if (this.finder !== finder || this.host.space()?.id !== space.id) return;
           this.finder = null;
           this.place({ pos: new Vector3(fix.pos[0], fix.pos[1], fix.pos[2]), yaw: fix.yaw }, 'room.photoFound');
-          if (remote) void addCrowdPrint(space.id, print);
+          if (remote && worthSharing(match, match.source < ownerSources)) void addCrowdPrint(space.id, print);
         },
       },
       // Exporting copies the photos' pixels once more: only when prints are worth making.

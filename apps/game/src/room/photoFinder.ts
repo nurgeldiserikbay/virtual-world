@@ -20,10 +20,19 @@ export interface PhotoFinderHost {
   /**
    * The space is found. `print` is what the camera saw at that moment, in the
    * space's frame: a fresh print of the place (another angle, another time of day).
+   * `match` says which source (index into `sources()`) gave the fix and how well.
    */
-  found(fix: RootFix, print: PlacePrint): void;
+  found(fix: RootFix, print: PlacePrint, match: FixMatch): void;
   /** Asked for with `exportSources`: the features of every source, in order. */
   sourceFeatures?(feats: Features[]): void;
+}
+
+/** How a fix was reached: the source it matched and how strongly. */
+export interface FixMatch {
+  source: number;
+  inliers: number;
+  /** Mean angle error of the inliers, radians. */
+  err: number;
 }
 
 interface Sent {
@@ -45,7 +54,7 @@ export class PhotoFinder {
   private busy = false;
   private lastSent = 0;
   private started = 0;
-  private prev: (RootFix & { inliers: number }) | null = null;
+  private prev: (RootFix & { inliers: number; err: number; photo: number }) | null = null;
   private stopped = false;
   /** The frame the worker is looking at now. */
   private sent: Sent | null = null;
@@ -112,7 +121,7 @@ export class PhotoFinder {
       return;
     }
     // A fix counts once the next one (with more of the room seen) agrees with it.
-    const fix = { pos: m.pos, yaw: m.yaw, inliers: m.inliers };
+    const fix = { pos: m.pos, yaw: m.yaw, inliers: m.inliers, err: m.err, photo: m.photo };
     const prev = this.prev;
     const sent = this.sent;
     if (prev && sent && dist(prev.pos, fix.pos) < 0.06 && Math.abs(angle(prev.yaw - fix.yaw)) < 0.02) {
@@ -127,6 +136,11 @@ export class PhotoFinder {
         desc: m.live.desc,
         at: new Date().toISOString(),
         ...(sent.light !== undefined ? { light: sent.light } : {}),
+      }, {
+        // The weaker of the two agreeing answers speaks for both.
+        source: fix.photo,
+        inliers: Math.min(prev.inliers, fix.inliers),
+        err: Math.max(prev.err, fix.err),
       });
       return;
     }
