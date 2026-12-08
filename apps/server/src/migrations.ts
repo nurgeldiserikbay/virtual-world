@@ -308,4 +308,11 @@ CREATE TABLE space_links (
 
 CREATE INDEX space_links_b_idx ON space_links (b)
 `,
+  `
+ALTER TABLE spaces ADD COLUMN place jsonb;
+
+ALTER TABLE spaces ADD COLUMN island text;
+
+CREATE INDEX spaces_island_idx ON spaces (island) WHERE island IS NOT NULL
+`,
 ];

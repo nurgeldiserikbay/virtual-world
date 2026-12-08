@@ -22,8 +22,7 @@ import {
   type Role,
   type SpaceRepository,
   type SpaceSnapshot,
-  type SpaceVisibility,
-} from '@vw/shared';
+  type SpaceVisibility, gpsPlace } from '@vw/shared';
 import type { LocalRepo } from './data/localRepo';
 import { auth, RemoteRepo, setSlowRequestHandler } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
@@ -214,6 +213,7 @@ export class Game {
         repo: () => this.repo,
         canEdit: () => this.canSetAnchor,
         treeLocal: () => this.treeLocal(),
+        sceneStands: () => (this.snapshot?.placements ?? []).some((p) => p.status === 'placed'),
         spaceSaved: (space) => {
           if (this.snapshot) this.snapshot = { ...this.snapshot, space };
           this.renderUi();
@@ -272,7 +272,8 @@ export class Game {
           ? { x: g.pos.x, y: g.pos.y, z: g.pos.z, yaw: g.yaw }
           : { x: this.root.position.x, y: this.root.position.y, z: this.root.position.z, yaw: this.root.rotation.y }
         : null;
-      return { id: space.id, pose, anchor: space.anchor ?? null, storey: space.room?.storey ?? null };
+      const place = space.place ?? (space.anchor ? gpsPlace(space.id, space.anchor) : null);
+      return { id: space.id, pose, place, anchor: space.anchor ?? null, storey: space.room?.storey ?? null };
     };
     this.nearby.linker = (a, b, pose) => void this.remote?.addLink(a, b, pose).catch(() => undefined);
     this.nearby.onRightHere = (tree) => this.toast(t('nearby.lookAround', { name: tree.ownerName }));
@@ -1467,8 +1468,9 @@ export class Game {
     }
     this.busy = true;
     const c = st.candidate;
-    // The first tree of the space set up right here: its spot is exact by definition.
-    const firstTree = !st.moving && st.def.category === 'trees' && !this.treeLocal() && !!this.mode?.needsAnchor;
+    // The first thing of the scene put down right here - a tree or anything else -
+    // sets the scene's point: its spot is exact by definition.
+    const firstItem = !st.moving && !(this.snapshot.placements ?? []).some((p) => p.status === 'placed') && !!this.mode?.needsAnchor;
     try {
       if (st.moving) {
         await this.repo.move(this.snapshot.space.id, st.moving.id, { pos: c.pos, rot: c.rot, parentId: c.parentId, slotIndex: c.slotIndex }, st.moving.version);
@@ -1481,7 +1483,7 @@ export class Game {
         );
         track((st.def.hangSlots?.length ?? 0) > 0 ? 'tree_placed' : 'item_placed', { item: st.def.id, cat: st.def.category });
         if (!this.placedThisSession) this.rootSettled();
-        if (firstTree) {
+        if (firstItem) {
           this.rootExact = true;
           this.nearby.ownExact();
         }

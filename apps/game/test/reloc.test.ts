@@ -174,3 +174,24 @@ describe('finding the tree by room photos', () => {
     }
   });
 });
+
+describe('poses between a scene and its island', async () => {
+  const { localPoseToWorld, worldPoseToLocal, rotate } = await import('../src/room/relocMath');
+  it('a print put into the island frame and back is the same print', () => {
+    const scene = { pos: [3, 0.2, -7] as [number, number, number], yaw: 1.3 };
+    const q = [0.1, 0.3, -0.05, 0.948];
+    const n = Math.hypot(...q);
+    const cam = { pos: [0.5, 1.4, 2] as [number, number, number], rot: q.map((v) => v / n) as [number, number, number, number] };
+    const inIsland = localPoseToWorld(scene, cam);
+    const back = worldPoseToLocal(scene, inIsland);
+    back.pos.forEach((v, i) => expect(v).toBeCloseTo(cam.pos[i]!, 9));
+    back.rot.forEach((v, i) => expect(v).toBeCloseTo(cam.rot[i]!, 9));
+    // The camera still looks at the same spot of the scene.
+    const fwdLocal = rotate(cam.rot, [0, 0, 1]);
+    const fwdIsland = rotate(inIsland.rot, [0, 0, 1]);
+    const c = Math.cos(scene.yaw);
+    const s = Math.sin(scene.yaw);
+    expect(fwdIsland[0]).toBeCloseTo(fwdLocal[0] * c + fwdLocal[2] * s, 9);
+    expect(fwdIsland[2]).toBeCloseTo(-fwdLocal[0] * s + fwdLocal[2] * c, 9);
+  });
+});

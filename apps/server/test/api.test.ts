@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import newyear, { treeCone } from '@vw/module-newyear';
-import { cellOf, coneRadius, HANG_OUT, quatFromYaw, type Placement } from '@vw/shared';
+import { cellOf, compose, coneRadius, HANG_OUT, quatFromYaw, type Placement } from '@vw/shared';
 import { buildApp, type App } from '../src/app.js';
 import { migrate, PgDb, PgliteDb, type Db } from '../src/db.js';
 
@@ -306,6 +306,29 @@ describe('trees seen together', () => {
     expect(la[0].pose.x).toBeCloseTo(3, 1);
     expect(lb[0].to).toBe(A.id);
     expect(lb[0].pose.yaw).toBeCloseTo(-0.5, 2);
+
+    // Stitched: B joins A's island (A is older) where the cameras saw it, turn included.
+    const pa = cell.spaces.find((x: Json) => x.id === A.id).place;
+    const pb = cell.spaces.find((x: Json) => x.id === B.id).place;
+    expect(pa).toMatchObject({ island: A.id, source: 'gps' });
+    expect(pb).toMatchObject({ island: A.id, source: 'stitched' });
+    const want = compose(pa.islandPose, la[0].pose);
+    expect(pb.islandPose.x).toBeCloseTo(want.x, 6);
+    expect(pb.islandPose.z).toBeCloseTo(want.z, 6);
+    expect(pb.islandPose.yaw).toBeCloseTo(want.yaw, 6);
+    // A new GPS fix for B doesn't undo what the cameras measured.
+    await call('PUT', `/api/spaces/${B.id}/anchor`, B.t, { lat: lat + 0.0003, lng, headingDeg: 0, accuracyM: 8, createdAt: new Date().toISOString() });
+    const again = (await call('GET', `/api/spaces/${B.id}`, B.t)).body.space.place;
+    expect(again.islandPose.x).toBeCloseTo(want.x, 6);
+    // Nor for A: B was measured from it.
+    await call('PUT', `/api/spaces/${A.id}/anchor`, A.t, { lat: lat + 0.0003, lng, headingDeg: 0, accuracyM: 8, createdAt: new Date().toISOString() });
+    expect((await call('GET', `/api/spaces/${A.id}`, A.t)).body.space.place.pose).toEqual(pa.pose);
+    // A lone scene follows its new GPS anchor.
+    const C = await tree('Гамма');
+    const pc = (await call('GET', `/api/spaces/${C.id}`, C.t)).body.space.place;
+    await call('PUT', `/api/spaces/${C.id}/anchor`, C.t, { lat: lat + 0.0003, lng, headingDeg: 0, accuracyM: 8, createdAt: new Date().toISOString() });
+    const moved = (await call('GET', `/api/spaces/${C.id}`, C.t)).body.space.place;
+    expect(moved.pose.z - pc.pose.z).toBeCloseTo(0.0003 * 111_320, -1);
   });
 });
 

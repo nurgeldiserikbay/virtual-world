@@ -1,3 +1,4 @@
+import type { ScenePlace } from './cells.js';
 /**
  * Core data types shared by the game client, the server and the admin panel.
  *
@@ -199,6 +200,8 @@ export interface Space {
   visibility: SpaceVisibility;
   maxItems: number;
   version: number;
+  /** Where the scene stands in its map cell (see cells.ts); absent until it has an anchor. */
+  place?: ScenePlace | null;
 }
 
 export type Role = 'owner' | 'editor' | 'contributor' | 'viewer';

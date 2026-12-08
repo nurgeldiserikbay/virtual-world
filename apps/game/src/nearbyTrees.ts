@@ -1,14 +1,15 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { cellsAround, compose, distanceMeters, invert, relative, type Anchor, type DefLookup, type GeoSample, type Placement, type Pose, type Space } from '@vw/shared';
+import { cellsAround, compose, distanceMeters, gpsPlace, invert, relative, type Anchor, type DefLookup, type GeoSample, type Placement, type Pose, type ScenePlace, type Space } from '@vw/shared';
 import { ItemRenderer } from './render/itemRenderer';
 import { RemoteRepo } from './data/remoteRepo';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
 import type { CameraFrame } from './modes/types';
 import { darkHour, PhotoFinder } from './room/photoFinder';
-import { addCrowdPrint, loadPrints, worthSharing, type KindedPrint } from './room/printStore';
-import type { RootFix } from './room/relocMath';
+import { addCrowdPrint, loadPrints, MAX_SOURCES, worthSharing, type KindedPrint } from './room/printStore';
+import { localPoseToWorld, worldPoseToLocal, type RootFix } from './room/relocMath';
+import type { PrintIn } from './room/relocEngine';
 
 /** A trusted link from a tree: where tree `to` stands in this tree's frame (see shared/links.ts). */
 export interface TreeLink {
@@ -23,10 +24,15 @@ export interface OwnTree {
   id: string;
   /** Where its frame stands in the scene, when that is known exactly (found or just set up); else null. */
   pose: Pose | null;
+  /** Where it stands in its cell and island, when it has an anchor. */
+  place: ScenePlace | null;
   anchor: Anchor | null;
   /** Floor it was set up on, if the owner said. */
   storey: number | null;
 }
+
+/** Most scenes of one island whose prints one search looks through (nearest first). */
+const ISLAND_SEARCH_SCENES = 4;
 
 /** Within this distance of the player's own tree, its floor counts as the player's floor. */
 const SAME_BUILDING_M = 40;
@@ -57,6 +63,7 @@ interface Spot {
 }
 
 interface Tree {
+  id: string;
   root: TransformNode;
   renderer: ItemRenderer;
   anchor: Anchor;
@@ -65,9 +72,9 @@ interface Tree {
   /** Found in the camera by its place prints: stands exactly there, GPS no longer moves it. */
   fix: RootFix | null;
   /** How the exact spot was found: by this phone's camera, or through a trusted link to another tree. */
-  fixedBy: 'camera' | 'link' | null;
-  /** Trusted links of this tree. */
-  links: TreeLink[];
+  fixedBy: 'island' | null;
+  /** Where the scene stands in its map cell and island (see shared/cells.ts). */
+  place: ScenePlace | null;
   /** Where the tree stands now (null: not drawn). */
   at: Spot | null;
   /** Where it is gliding to. */
@@ -118,8 +125,12 @@ export class NearbyTrees {
   own: (() => OwnTree | null) | null = null;
   /** Set by the game: sends what this phone saw of two trees at once (signed-in players only). */
   linker: ((a: string, b: string, poseOfBInA: Pose) => void) | null = null;
-  /** Links of the player's own tree, from the cell answer. */
-  private ownLinks: TreeLink[] = [];
+  /** The own scene's place as the server has it now (it may have been stitched since the game loaded). */
+  private ownPlace: ScenePlace | null = null;
+  /** Islands that stand exactly now: where each island's frame is in the scene. */
+  private readonly islands = new Map<string, Pose>();
+  /** Scenes this phone saw exactly itself (not through their island), where they stand. */
+  private readonly direct = new Map<string, Pose>();
   /** Pairs already sent this session. */
   private readonly linked = new Set<string>();
   /** Set by the game: lets nearby trees use the camera. */
@@ -167,7 +178,7 @@ export class NearbyTrees {
       const all = [...new Map(ok.flatMap((a) => a.value).map((s) => [s.id, s] as const)).values()];
       const own = this.own?.() ?? null;
       const mine = own ? all.find((s) => s.id === own.id) : undefined;
-      if (mine) this.ownLinks = mine.links ?? [];
+      if (mine?.place) this.ownPlace = mine.place;
       // In the same building as the player's own tree, trees set up on another floor are above or below: not here.
       const floor = own?.storey != null && own.anchor && distanceMeters(own.anchor, fix) < SAME_BUILDING_M ? own.storey : null;
       const keep = all
@@ -189,8 +200,13 @@ export class NearbyTrees {
           tree.fix = null;
           tree.fixedBy = null;
         }
+        // Stitched into another island, or moved: what was known no longer holds.
+        if (tree.place && s.place && (tree.place.island !== s.place.island || !samePose(tree.place.islandPose, s.place.islandPose))) {
+          tree.fix = null;
+          tree.fixedBy = null;
+        }
         tree.anchor = s.anchor!;
-        tree.links = s.links ?? [];
+        tree.place = s.place ?? null;
         tree.renderer.sync(s.placements as Placement[]);
         found.push({ title: s.title, ownerName: s.ownerName, distanceM: s.distanceM });
       }
@@ -301,135 +317,143 @@ export class NearbyTrees {
   }
 
   /**
-   * The nearest tree within reach that has place prints is looked for in the
-   * camera, quietly, one at a time: once found it stands exactly where its
-   * owner put it, and what this phone saw is added to its prints.
+   * The nearest island within reach that isn't placed yet is looked for in
+   * the camera, quietly, one at a time. An island is one scene, or several
+   * stitched together: their prints are all searched at once, turned into the
+   * island's frame, and one find puts every scene of the island exactly.
    */
   private seek(here: GeoSample | null): void {
     // A search that ended without an answer (gave up, or nothing to look for)
-    // frees the camera; the wait before trying that tree again starts now.
+    // frees the camera; the wait before trying that island again starts now.
     if (this.finder?.finder.over) {
       const last = this.tried.get(this.finder.id);
       if (last) last.atMs = this.now();
       this.finder = null;
     }
     if (this.finder || !here || !this.seeker?.canSeek()) return;
-    let best: { id: string; tree: Tree; d: number } | null = null;
-    for (const [id, tree] of this.trees) {
-      if (tree.fix || !this.mayTry(id, here)) continue;
+    let best: { island: string; d: number } | null = null;
+    for (const tree of this.trees.values()) {
+      const island = placeOf(tree).island;
+      if (tree.fix || this.islands.has(island) || !this.mayTry(island, here)) continue;
       const d = distanceMeters(tree.anchor, here);
-      if (d <= SEEK_WITHIN_M && (!best || d < best.d)) best = { id, tree, d };
+      if (d <= SEEK_WITHIN_M && (!best || d < best.d)) best = { island, d };
     }
     if (!best) return;
-    const { id } = best;
-    this.tried.set(id, { atMs: this.now(), where: here });
+    const { island } = best;
+    this.tried.set(island, { atMs: this.now(), where: here });
+    // Its scenes, nearest first: a few of them give the prints.
+    const members = [...this.trees.entries()]
+      .filter(([, t]) => placeOf(t).island === island)
+      .sort((a, b) => distanceMeters(a[1].anchor, here) - distanceMeters(b[1].anchor, here))
+      .slice(0, ISLAND_SEARCH_SCENES);
     const gen = this.gen;
     const seeker = this.seeker;
-    let sources: KindedPrint[] = [];
+    /** Which scene each source came from, in order. */
+    let from: { scene: string; kind: KindedPrint['kind']; islandPose: Pose }[] = [];
     const finder = new PhotoFinder({
       grabFrame: (w, ms): Promise<CameraFrame | null> => seeker.grabFrame(w, ms),
-      sources: async () => (sources = await loadPrints(id, { dark: darkHour() })),
+      sources: async () => {
+        const per = Math.max(2, Math.floor(MAX_SOURCES / members.length));
+        const lists = await Promise.all(members.map(([id]) => loadPrints(id, { dark: darkHour(), max: per })));
+        const out: PrintIn[] = [];
+        from = [];
+        lists.forEach((prints, i) => {
+          const [id, tree] = members[i]!;
+          const ip = placeOf(tree).islandPose;
+          for (const p of prints) {
+            // The print was seen in its scene's frame: put it into the island's.
+            out.push({ ...p, pose: localPoseToWorld({ pos: [ip.x, ip.y, ip.z], yaw: ip.yaw }, p.pose) });
+            from.push({ scene: id, kind: p.kind, islandPose: ip });
+          }
+        });
+        return out;
+      },
       found: (fix, print, match) => {
         if (this.finder?.finder === finder) this.finder = null;
-        const tree = this.trees.get(id);
-        if (gen !== this.gen || !tree) return;
-        tree.fix = fix;
-        tree.fixedBy = 'camera';
-        // From its rough GPS spot it glides onto the exact one (or appears there).
-        this.moveTo(tree, { x: fix.pos[0], y: fix.pos[1], z: fix.pos[2], rotY: fix.yaw }, true);
-        this.onFixed?.({ title: tree.title, ownerName: tree.ownerName });
-        this.exact(id);
-        if (worthSharing(match, sources[match.source]?.kind === 'owner')) void addCrowdPrint(id, print);
+        if (gen !== this.gen) return;
+        // The fix is where the island's frame stands in the scene.
+        this.islands.set(island, poseOf(fix));
+        const src = from[match.source];
+        if (src) {
+          // That scene was seen directly by this camera: it may vouch for links to other islands.
+          this.direct.set(src.scene, compose(poseOf(fix), src.islandPose));
+          // What the camera saw becomes a print of that scene, in that scene's frame.
+          const ip = src.islandPose;
+          const own = { ...print, pose: worldPoseToLocal({ pos: [ip.x, ip.y, ip.z], yaw: ip.yaw }, print.pose) };
+          if (worthSharing(match, src.kind === 'owner')) void addCrowdPrint(src.scene, own);
+        }
+        this.spread();
+        if (src) this.report(src.scene);
       },
     });
-    this.finder = { id, finder };
+    this.finder = { id: island, finder };
     void finder.start().then(() => {
-      // Nothing to look for (no prints): let the next tree have a turn.
+      // Nothing to look for (no prints): let the next island have a turn.
       if (!finder.running) finder.stop();
     });
   }
 
   /**
-   * A tree not found last time is tried again after a while, sooner if the
+   * An island not found last time is tried again after a while, sooner if the
    * player has walked to see the place from elsewhere.
    */
-  private mayTry(id: string, here: GeoSample): boolean {
-    const last = this.tried.get(id);
+  private mayTry(island: string, here: GeoSample): boolean {
+    const last = this.tried.get(island);
     if (!last) return true;
     const waited = this.now() - last.atMs;
     if (waited >= RETRY_AFTER_MS) return true;
     return waited >= RETRY_MOVED_AFTER_MS && distanceMeters(last.where, here) >= RETRY_MOVED_M;
   }
 
-  /** The player's own tree now stands exactly (found by the camera or QR, or just set up). */
+  /** The player's own scene now stands exactly (found by the camera or QR, or just set up). */
   ownExact(): void {
     const own = this.own?.();
-    if (own?.pose) this.exact(own.id);
+    if (!own?.pose) return;
+    this.direct.set(own.id, own.pose);
+    const place = this.ownPlace ?? own.place;
+    if (place) this.islands.set(place.island, compose(own.pose, invert(place.islandPose)));
+    this.spread();
+    this.report(own.id);
   }
 
-  // ---------- trees seen together ----------
+  // ---------- islands and links ----------
 
   /**
-   * Tree `id` was just put exactly by this phone itself (camera, QR, or the
-   * player's own fresh tree): tell the server where it stands from every other
-   * tree this phone has exactly right now, then let trusted links place the rest.
-   * Trees placed only through a link are never reported: a link must not vouch for itself.
+   * Scene `id` was just seen exactly by this phone itself: tell the server
+   * where it stands from every scene of ANOTHER island this phone has seen
+   * exactly too. That is how islands get stitched. Scenes placed only through
+   * their island are never reported: they were not seen.
    */
-  private exact(id: string): void {
-    const seen = this.seenExactly();
-    const here = seen.get(id);
-    if (here && this.linker) {
-      for (const [other, pose] of seen) {
-        if (other === id) continue;
-        const key = id < other ? `${id}|${other}` : `${other}|${id}`;
-        if (this.linked.has(key)) continue;
-        this.linked.add(key);
-        this.linker(other, id, relative(pose, here));
-      }
+  private report(id: string): void {
+    const here = this.direct.get(id);
+    if (!here || !this.linker) return;
+    const islandOf = (sid: string): string => {
+      const own = this.own?.();
+      if (own && sid === own.id) return (this.ownPlace ?? own.place)?.island ?? own.id;
+      const t = this.trees.get(sid);
+      return t ? placeOf(t).island : sid;
+    };
+    for (const [other, pose] of this.direct) {
+      if (other === id || islandOf(other) === islandOf(id)) continue;
+      const key = id < other ? `${id}|${other}` : `${other}|${id}`;
+      if (this.linked.has(key)) continue;
+      this.linked.add(key);
+      this.linker(other, id, relative(pose, here));
     }
-    this.spread();
   }
 
-  /** Trees this phone has put exactly by itself, with where they stand in the scene. */
-  private seenExactly(): Map<string, Pose> {
-    const out = new Map<string, Pose>();
-    const own = this.own?.();
-    if (own?.pose) out.set(own.id, own.pose);
-    for (const [id, t] of this.trees) if (t.fix && t.fixedBy === 'camera') out.set(id, poseOf(t.fix));
-    return out;
-  }
-
-  /** Every tree with a trusted link to a tree that stands exactly goes exactly where the link says. */
+  /** Every scene of an island that stands exactly goes where the island says. */
   private spread(): void {
-    const own = this.own?.();
-    const known = new Map<string, Pose>();
-    if (own?.pose) known.set(own.id, own.pose);
-    for (const [id, t] of this.trees) if (t.fix) known.set(id, poseOf(t.fix));
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const [id, t] of this.trees) {
-        if (known.has(id)) continue;
-        let at: Pose | null = null;
-        // This tree's own links: `to` stands at link.pose in this tree's frame.
-        for (const l of t.links) {
-          const e = known.get(l.to);
-          if (e) at = compose(e, invert(l.pose));
-        }
-        // The player's own tree's links: this tree stands at link.pose in the own frame.
-        if (!at && own?.pose && known.has(own.id)) {
-          const l = this.ownLinks.find((x) => x.to === id);
-          if (l) at = compose(own.pose, l.pose);
-        }
-        if (!at) continue;
-        t.fix = { pos: [at.x, at.y, at.z], yaw: at.yaw };
-        t.fixedBy = 'link';
-        known.set(id, at);
-        changed = true;
-        this.moveTo(t, { x: at.x, y: at.y, z: at.z, rotY: at.yaw }, true);
-        t.root.setEnabled(true);
-        this.onFixed?.({ title: t.title, ownerName: t.ownerName });
-      }
+    for (const t of this.trees.values()) {
+      if (t.fix) continue;
+      const place = placeOf(t);
+      const frame = this.islands.get(place.island);
+      if (!frame) continue;
+      const at = compose(frame, place.islandPose);
+      t.fix = { pos: [at.x, at.y, at.z], yaw: at.yaw };
+      t.fixedBy = 'island';
+      this.moveTo(t, { x: at.x, y: at.y, z: at.z, rotY: at.yaw }, true);
+      this.onFixed?.({ title: t.title, ownerName: t.ownerName });
     }
   }
 
@@ -451,7 +475,9 @@ export class NearbyTrees {
     this.stopSeeking();
     this.tried.clear();
     this.linked.clear();
-    this.ownLinks = [];
+    this.islands.clear();
+    this.direct.clear();
+    this.ownPlace = null;
     for (const [id, tree] of this.trees) this.release(id, tree);
   }
 
@@ -470,7 +496,7 @@ export class NearbyTrees {
     slot.renderer.setRealWorld(this.realWorld);
     // Hidden until placed: before that it would stand on the player.
     slot.root.setEnabled(false);
-    const tree: Tree = { ...slot, anchor, title, ownerName, fix: null, fixedBy: null, links: [], at: null, to: null, hinted: false };
+    const tree: Tree = { ...slot, id, anchor, title, ownerName, fix: null, fixedBy: null, place: null, at: null, to: null, hinted: false };
     this.trees.set(id, tree);
     return tree;
   }
@@ -491,4 +517,13 @@ function turn(a: number, b: number): number {
 
 function poseOf(f: RootFix): Pose {
   return { x: f.pos[0], y: f.pos[1], z: f.pos[2], yaw: f.yaw };
+}
+
+/** A tree's place; one with none yet (older server) is a lone island at its GPS anchor. */
+function placeOf(t: { id: string; place: ScenePlace | null; anchor: Anchor }): ScenePlace {
+  return t.place ?? gpsPlace(t.id, t.anchor);
+}
+
+function samePose(a: Pose, b: Pose): boolean {
+  return a.x === b.x && a.y === b.y && a.z === b.z && a.yaw === b.yaw;
 }
