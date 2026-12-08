@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { PGlite } from '@electric-sql/pglite';
-import { cellOf } from '@vw/shared';
+import { cellOf, gpsPlace } from '@vw/shared';
 import { MIGRATIONS } from './migrations.js';
 
 export interface Queryable {
@@ -90,6 +90,18 @@ export async function migrate(db: Db): Promise<void> {
     });
   }
   await fillCells(db);
+  await fillPlaces(db);
+}
+
+/** Scenes anchored before places existed get their place from GPS (once; cheap when there are none). */
+async function fillPlaces(db: Db): Promise<void> {
+  const { rows } = await db.query<{ id: string; anchor_lat: number; anchor_lng: number }>(
+    'SELECT id, anchor_lat, anchor_lng FROM spaces WHERE place IS NULL AND anchor_lat IS NOT NULL AND anchor_lng IS NOT NULL',
+  );
+  for (const r of rows) {
+    const p = gpsPlace(r.id, { lat: r.anchor_lat, lng: r.anchor_lng });
+    await db.query('UPDATE spaces SET place = $2::jsonb, island = $3, cell = $4 WHERE id = $1', [r.id, JSON.stringify(p), p.island, p.cell]);
+  }
 }
 
 /** Trees anchored before cells existed get their cell (once; cheap when there are none). */

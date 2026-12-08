@@ -1,5 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  cellCenter,
+  compose as composePose,
+  gpsPlace,
+  localToGeo,
+  moveToCell,
+  type ScenePlace,
   distanceMeters,
   invert as invertPose,
   LINK_MAX_M,
@@ -42,6 +48,7 @@ interface SpaceRow {
   visibility: SpaceVisibility;
   max_items: number;
   version: number;
+  place: ScenePlace | null;
 }
 
 interface PlacementRow {
@@ -60,7 +67,7 @@ interface PlacementRow {
   updated_at: string | Date;
 }
 
-const SPACE_COLS = 'id, owner_id, module, title, anchor, room, radius_m, visibility, max_items, version';
+const SPACE_COLS = 'id, owner_id, module, title, anchor, room, radius_m, visibility, max_items, version, place';
 const PLACEMENT_COLS = 'id, space_id, item_def_id, parent_id, slot_index, pos, rot, scale, status, state, placed_by, version, updated_at';
 
 export function toSpace(r: SpaceRow): Space {
@@ -74,6 +81,7 @@ export function toSpace(r: SpaceRow): Space {
     radiusM: Number(r.radius_m),
     visibility: r.visibility,
     maxItems: r.max_items,
+    place: r.place ?? null,
     version: r.version,
   };
 }
@@ -160,9 +168,19 @@ export async function mySpace(q: Queryable, ctx: Ctx, userId: string, moduleId: 
 }
 
 export async function setAnchor(q: Queryable, spaceId: string, anchor: Anchor): Promise<Space> {
+  // A place measured by cameras (stitched into an island) is better than any
+  // GPS fix: it stays. So does the first scene of an island: the others were
+  // measured from it. Only a lone scene follows the new GPS anchor.
+  const { rows: cur } = await q.query<{ place: ScenePlace | null; members: number }>(
+    `SELECT place, (SELECT count(*)::int FROM spaces o WHERE o.island = s.id AND o.id <> s.id AND o.deleted_at IS NULL) AS members FROM spaces s WHERE id = $1`,
+    [spaceId],
+  );
+  const c = cur[0];
+  const kept = c?.place && (c.place.source === 'stitched' || c.members > 0) ? c.place : null;
+  const place = kept ?? gpsPlace(spaceId, anchor);
   const { rows } = await q.query<SpaceRow>(
-    `UPDATE spaces SET anchor = $2::jsonb, anchor_lat = $3, anchor_lng = $4, cell = $5, version = version + 1 WHERE id = $1 RETURNING ${SPACE_COLS}`,
-    [spaceId, JSON.stringify(anchor), anchor.lat, anchor.lng, cellOf(anchor.lat, anchor.lng)],
+    `UPDATE spaces SET anchor = $2::jsonb, anchor_lat = $3, anchor_lng = $4, cell = $5, place = $6::jsonb, island = $7, version = version + 1 WHERE id = $1 RETURNING ${SPACE_COLS}`,
+    [spaceId, JSON.stringify(anchor), anchor.lat, anchor.lng, place.cell, JSON.stringify(place), place.island],
   );
   return toSpace(rows[0]!);
 }
@@ -492,7 +510,68 @@ export async function addLinkObservation(q: Queryable, userId: string, a: string
     `DELETE FROM space_links WHERE a = $1 AND b = $2 AND observer NOT IN (SELECT observer FROM space_links WHERE a = $1 AND b = $2 ORDER BY at DESC LIMIT ${LINK_KEEP})`,
     [k.a, k.b],
   );
-  return (await trustedLinks(q, [k.a])).get(k.a)?.some((l) => l.to === k.b) ?? false;
+  const trusted = (await trustedLinks(q, [k.a])).get(k.a)?.some((l) => l.to === k.b) ?? false;
+  if (trusted) await stitch(q, k.a);
+  return trusted;
+}
+
+/** Most scenes one island takes (a city block of trees, not a city). */
+const ISLAND_MAX = 60;
+
+/**
+ * Re-stitches the island `start` belongs to: every scene reachable from it by
+ * trusted links. The oldest scene keeps its place; each other scene gets the
+ * place the links measured from it, turn included, and the cell that place is in.
+ */
+export async function stitch(q: Queryable, start: string): Promise<void> {
+  const seen = new Map<string, TreeLink[]>();
+  let frontier = [start];
+  while (frontier.length && seen.size < ISLAND_MAX) {
+    const links = await trustedLinks(q, frontier);
+    const next: string[] = [];
+    for (const id of frontier) {
+      const ls = links.get(id) ?? [];
+      seen.set(id, ls);
+      for (const l of ls) if (!seen.has(l.to) && !next.includes(l.to) && !frontier.includes(l.to)) next.push(l.to);
+    }
+    frontier = next.slice(0, ISLAND_MAX - seen.size);
+  }
+  const ids = [...seen.keys()];
+  const { rows } = await q.query<{ id: string; place: ScenePlace | null; created_at: string | Date }>(
+    `SELECT id, place, created_at FROM spaces WHERE id = ANY($1::text[]) AND deleted_at IS NULL AND place IS NOT NULL ORDER BY created_at, id`,
+    [ids],
+  );
+  if (rows.length < 2) return;
+  const root = rows[0]!;
+  const rootPlace = root.place!;
+  const islandPose = new Map<string, Pose>([[root.id, rootPlace.pose]]);
+  // Breadth first from the oldest scene: each scene placed from one already placed.
+  const queue = [root.id];
+  while (queue.length) {
+    const id = queue.shift()!;
+    const from = islandPose.get(id)!;
+    for (const l of seen.get(id) ?? []) {
+      if (islandPose.has(l.to) || !rows.some((r) => r.id === l.to)) continue;
+      islandPose.set(l.to, composePose(from, l.pose));
+      queue.push(l.to);
+    }
+  }
+  const origin = cellCenter(rootPlace.cell);
+  for (const r of rows) {
+    const ip = islandPose.get(r.id);
+    if (!ip) continue;
+    const isRoot = r.id === root.id;
+    const geo = localToGeo(origin, { x: ip.x, z: ip.z });
+    const cell = isRoot ? rootPlace.cell : cellOf(geo.lat, geo.lng);
+    const place: ScenePlace = {
+      cell,
+      pose: isRoot ? rootPlace.pose : moveToCell(ip, rootPlace.cell, cell),
+      island: root.id,
+      islandPose: ip,
+      source: isRoot ? rootPlace.source : 'stitched',
+    };
+    await q.query('UPDATE spaces SET place = $2::jsonb, island = $3, cell = $4 WHERE id = $1', [r.id, JSON.stringify(place), root.id, cell]);
+  }
 }
 
 /** Trusted links of the given trees, each seen from that tree. */

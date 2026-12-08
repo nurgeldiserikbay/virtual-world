@@ -39,3 +39,35 @@ describe('cells', () => {
     expect(cellsAround(0.0001, 179.9999)).toHaveLength(9);
   });
 });
+
+describe('the cell frame', async () => {
+  const { cellCenter, cellOffset, gpsPlace, moveToCell, geoToLocal, localToGeo } = await import('../src/index.js');
+
+  it('a scene from GPS stands where its anchor is in its cell, axes east and north', () => {
+    const anchor = { lat: 43.2389, lng: 76.8897 };
+    const p = gpsPlace('s1', anchor);
+    expect(p.cell).toBe(cellOf(anchor.lat, anchor.lng));
+    const back = localToGeo(cellCenter(p.cell), { x: p.pose.x, z: p.pose.z });
+    expect(back.lat).toBeCloseTo(anchor.lat, 9);
+    expect(back.lng).toBeCloseTo(anchor.lng, 9);
+    expect(p).toMatchObject({ island: 's1', source: 'gps', islandPose: p.pose });
+    expect(Math.abs(p.pose.x)).toBeLessThan(60);
+    expect(Math.abs(p.pose.z)).toBeLessThan(80);
+  });
+
+  it('moves poses between neighbouring cells without losing where they are', () => {
+    const anchor = { lat: 43.2389, lng: 76.8897 };
+    const here = cellOf(anchor.lat, anchor.lng);
+    const east = cellOf(anchor.lat, anchor.lng + 0.002);
+    expect(east).not.toBe(here);
+    const pose = { ...gpsPlace('x', anchor).pose, yaw: 0.3 };
+    const there = moveToCell(pose, here, east);
+    // The same point on Earth, whichever cell measures it.
+    const g1 = localToGeo(cellCenter(here), { x: pose.x, z: pose.z });
+    const g2 = localToGeo(cellCenter(east), { x: there.x, z: there.z });
+    expect(geoToLocal(g1, g2).x).toBeCloseTo(0, 2);
+    expect(geoToLocal(g1, g2).z).toBeCloseTo(0, 2);
+    expect(there.yaw).toBe(0.3);
+    expect(cellOffset(here, east).x).toBeGreaterThan(50);
+  });
+});
