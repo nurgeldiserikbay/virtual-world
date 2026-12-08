@@ -2,7 +2,10 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { z } from 'zod';
-import { ROOM_MAX_PHOTOS, type ModuleManifest, type Role } from '@vw/shared';
+import { isCell, ROOM_MAX_PHOTOS, type ModuleManifest, type Role } from '@vw/shared';
+
+/** How long one cell's trees may be kept (edge and browser), seconds. */
+const CELL_TTL_S = 20;
 import type { Db } from './db.js';
 import { ApiError } from './errors.js';
 import { bearer, checkCredentials, createSession, createUser, deleteSession, syncAdmin, userByToken, type AuthUser } from './auth.js';
@@ -26,6 +29,7 @@ import {
   moveItem,
   mySpace,
   nearby,
+  treesInCell,
   placeItem,
   requireRole,
   roleIn,
@@ -302,6 +306,15 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const near = spaces.slice(0, 8);
     const placements = await Promise.all(near.map((s) => getPlacements(db, s.id)));
     return { spaces: near.map((s, i) => ({ ...s, placements: placements[i]!.filter((p) => p.status === 'placed') })) };
+  });
+
+  // Public trees of one map cell, with what stands in them (for AR around the
+  // player). The same for everyone: kept at the edge and in browsers briefly.
+  app.get<{ Params: { cell: string } }>('/api/cells/:cell/trees', async (req, reply) => {
+    if (!isCell(req.params.cell)) throw new ApiError('bad_request');
+    const spaces = await treesInCell(db, req.params.cell);
+    reply.header('cache-control', `public, max-age=${CELL_TTL_S}`);
+    return { cell: req.params.cell, spaces };
   });
 
   app.get<{ Params: { id: string } }>('/api/spaces/:id', async (req) => {

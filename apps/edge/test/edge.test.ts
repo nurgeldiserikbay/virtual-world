@@ -35,6 +35,24 @@ function deps(reply: (req: Request) => Response, cache: ReturnType<typeof memCac
 const get = (path: string, headers: Record<string, string> = {}) => new Request(`https://edge.example${path}`, { headers: { origin: 'https://game.example', ...headers } });
 
 describe('the edge in front of the server', () => {
+  it('keeps one map cell\'s trees at the edge, so players around share one answer', async () => {
+    let calls = 0;
+    const t = deps(() => {
+      calls++;
+      return new Response('{"spaces":[]}', { headers: { 'cache-control': 'public, max-age=20', 'content-type': 'application/json' } });
+    });
+    expect(t.d.cache).not.toBe(null);
+    expect((await handle(get('/api/cells/txwts2b/trees'), t.d)).headers.get('x-vw-edge')).toBe('miss');
+    await t.settle();
+    expect((await handle(get('/api/cells/txwts2b/trees'), t.d)).headers.get('x-vw-edge')).toBe('hit');
+    expect(calls).toBe(1);
+    // Not a cell: passed on, never kept.
+    await handle(get('/api/cells/../trees'), t.d);
+    await handle(get('/api/cells/abc/trees'), t.d);
+    await t.settle();
+    expect([...t.cache!.m.keys()].filter((k) => k.includes('/cells/'))).toHaveLength(1);
+  });
+
   it('passes requests on unchanged, with method, body, token and query', async () => {
     const t = deps(() => new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } }));
     const req = new Request('https://edge.example/api/spaces/s1/placements?x=1', {

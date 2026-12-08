@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import newyear from '@vw/module-newyear';
-import { quatFromYaw, type Placement } from '@vw/shared';
+import newyear, { treeCone } from '@vw/module-newyear';
+import { cellOf, coneRadius, HANG_OUT, quatFromYaw, type Placement } from '@vw/shared';
 import { buildApp, type App } from '../src/app.js';
 import { migrate, PgDb, PgliteDb, type Db } from '../src/db.js';
 
@@ -132,6 +132,28 @@ describe('placing', () => {
   });
 });
 
+describe('hanging anywhere on the tree', () => {
+  it('takes an ornament where the player aimed, and refuses one on top of it', async () => {
+    const token = await register();
+    const spaceId = (await call('POST', '/api/me/space', token)).body.space.id;
+    const tree = (await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('ny-tree', 0, 0))).body.placement;
+    const cone = treeCone();
+    const at = (y: number, a: number) => {
+      const r = coneRadius(cone, y) + HANG_OUT;
+      return { itemDefId: 'ny-ball-red', parentId: tree.id, slotIndex: null, pos: { x: Math.sin(a) * r, y, z: Math.cos(a) * r }, rot: rot0 };
+    };
+    const a = await call('POST', `/api/spaces/${spaceId}/placements`, token, at(1.13, 0.4));
+    expect(a.status).toBe(200);
+    expect(a.body.placement.slotIndex).toBe(null);
+    expect(a.body.placement.pos.y).toBeCloseTo(1.13, 3);
+    const b = await call('POST', `/api/spaces/${spaceId}/placements`, token, at(1.15, 0.42));
+    expect(b.body.reason).toBe('slot_taken');
+    // In the air next to the tree: no.
+    const air = await call('POST', `/api/spaces/${spaceId}/placements`, token, { ...at(1.2, 2), pos: { x: 1.4, y: 1.2, z: 0 } });
+    expect(air.body.reason).toBe('bad_slot');
+  });
+});
+
 describe('access', () => {
   it('owner invites; roles limit what others can do', async () => {
     const owner = await register('Владелец');
@@ -217,6 +239,36 @@ describe('access', () => {
     expect(near.body.spaces[0].id).toBe(mine);
     const d = near.body.spaces.map((s: Json) => s.distanceM as number);
     expect([...d].sort((a, b) => a - b)).toEqual(d);
+  });
+});
+
+describe('trees by map cell', () => {
+  it('gives the public trees of a cell with their ornaments, cacheable', async () => {
+    const lat = 43.2501;
+    const lng = 76.9123;
+    const mk = async (name: string, visibility: 'public' | 'private') => {
+      const t = await register(name);
+      const id = (await call('POST', '/api/me/space', t)).body.space.id;
+      await call('PUT', `/api/spaces/${id}/anchor`, t, { lat, lng, headingDeg: 0, accuracyM: 5, createdAt: new Date().toISOString() });
+      await call('PATCH', `/api/spaces/${id}`, t, { visibility });
+      const tree = (await call('POST', `/api/spaces/${id}/placements`, t, floor('ny-tree', 0, 0))).body.placement;
+      await call('POST', `/api/spaces/${id}/placements`, t, hang('ny-ball-red', tree.id, 2));
+      return id;
+    };
+    const open = await mk('Открытая', 'public');
+    const hidden = await mk('Закрытая', 'private');
+    const cell = cellOf(lat, lng);
+    const res = await app.server.inject({ method: 'GET', url: `/api/cells/${cell}/trees` });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toMatch(/public, max-age=\d+/);
+    const body = res.json() as Json;
+    const ids = body.spaces.map((s: Json) => s.id);
+    expect(ids).toContain(open);
+    expect(ids).not.toContain(hidden);
+    const mine = body.spaces.find((s: Json) => s.id === open);
+    expect(mine.ownerName).toBe('Открытая');
+    expect(mine.placements).toHaveLength(2);
+    expect((await call('GET', '/api/cells/not-a-cell/trees')).status).toBe(400);
   });
 });
 

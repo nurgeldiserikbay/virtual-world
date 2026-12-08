@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  cellOf,
   canPlace,
   cleanRopeState,
   isRopeItem,
@@ -153,8 +154,8 @@ export async function mySpace(q: Queryable, ctx: Ctx, userId: string, moduleId: 
 
 export async function setAnchor(q: Queryable, spaceId: string, anchor: Anchor): Promise<Space> {
   const { rows } = await q.query<SpaceRow>(
-    `UPDATE spaces SET anchor = $2::jsonb, anchor_lat = $3, anchor_lng = $4, version = version + 1 WHERE id = $1 RETURNING ${SPACE_COLS}`,
-    [spaceId, JSON.stringify(anchor), anchor.lat, anchor.lng],
+    `UPDATE spaces SET anchor = $2::jsonb, anchor_lat = $3, anchor_lng = $4, cell = $5, version = version + 1 WHERE id = $1 RETURNING ${SPACE_COLS}`,
+    [spaceId, JSON.stringify(anchor), anchor.lat, anchor.lng, cellOf(anchor.lat, anchor.lng)],
   );
   return toSpace(rows[0]!);
 }
@@ -417,6 +418,32 @@ export async function nearby(q: Queryable, lat: number, lng: number, radiusM: nu
     })
     .filter((s) => s.distanceM <= radiusM)
     .sort((a, b) => a.distanceM - b.distanceM);
+}
+
+/** Most trees one cell gives: a crowded square must not flood a phone. */
+export const CELL_MAX_TREES = 30;
+
+/**
+ * The public trees of one cell with what stands in them: the same answer for
+ * every player there, so it can be kept at the edge for a few seconds.
+ * Two queries, whatever the number of trees.
+ */
+export async function treesInCell(q: Queryable, cell: string): Promise<(Space & { ownerName: string; placements: Placement[] })[]> {
+  const { rows } = await q.query<SpaceRow & { owner_name: string }>(
+    `SELECT s.${SPACE_COLS.split(', ').join(', s.')}, u.display_name AS owner_name FROM spaces s JOIN users u ON u.id = s.owner_id
+     WHERE s.cell = $1 AND s.deleted_at IS NULL AND s.visibility = 'public' AND s.anchor IS NOT NULL
+     ORDER BY s.id LIMIT ${CELL_MAX_TREES}`,
+    [cell],
+  );
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const items = await q.query<PlacementRow>(
+    `SELECT ${PLACEMENT_COLS} FROM placements WHERE space_id = ANY($1::text[]) AND status = 'placed' ORDER BY updated_at`,
+    [ids],
+  );
+  const by = new Map<string, Placement[]>(ids.map((id) => [id, []]));
+  for (const r of items.rows) by.get(r.space_id)?.push(toPlacement(r));
+  return rows.map((r) => ({ ...toSpace(r), ownerName: r.owner_name, placements: by.get(r.id)! }));
 }
 
 export { mayChange };
