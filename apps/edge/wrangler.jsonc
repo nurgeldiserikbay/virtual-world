@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // virtual-world API at the edge: sits in front of the server on Render.
   // See README → «Cloudflare перед сервером».
-  "name": "vw-edge",
+  "name": "virtual-world",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-03",
   "vars": {
