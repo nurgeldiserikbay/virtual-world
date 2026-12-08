@@ -394,12 +394,17 @@ export async function members(q: Queryable, spaceId: string): Promise<{ userId: 
 /** Public spaces with an anchor within `radiusM` of a point (bounding-box prefilter + exact distance). */
 export async function nearby(q: Queryable, lat: number, lng: number, radiusM: number): Promise<(Space & { distanceM: number; ownerName: string })[]> {
   const dLat = radiusM / 111_320;
-  const dLng = radiusM / (111_320 * Math.max(0.05, Math.cos((lat * Math.PI) / 180)));
+  const cosLat = Math.max(0.05, Math.cos((lat * Math.PI) / 180));
+  const dLng = radiusM / (111_320 * cosLat);
+  // Nearest first BEFORE the limit: in a crowded place a plain LIMIT kept an
+  // arbitrary 200 and could drop the trees right next to the player. The
+  // flat-earth distance is exact enough to order spots a few km apart.
   const { rows } = await q.query<SpaceRow & { owner_name: string }>(
     `SELECT s.${SPACE_COLS.split(', ').join(', s.')}, u.display_name AS owner_name FROM spaces s JOIN users u ON u.id = s.owner_id
      WHERE s.deleted_at IS NULL AND s.visibility = 'public' AND s.anchor_lat BETWEEN $1 AND $2 AND s.anchor_lng BETWEEN $3 AND $4
+     ORDER BY (s.anchor_lat - $5::float8) ^ 2 + ((s.anchor_lng - $6::float8) * $7::float8) ^ 2
      LIMIT 200`,
-    [lat - dLat, lat + dLat, lng - dLng, lng + dLng],
+    [lat - dLat, lat + dLat, lng - dLng, lng + dLng, lat, lng, cosLat],
   );
   const R = 6_371_000;
   const rad = Math.PI / 180;
