@@ -12,9 +12,11 @@ import '@babylonjs/core/Culling/ray';
 import {
   canPlace,
   findNearestFreePosition,
+  hangCapacity,
   isWrapItem,
   isWrapSlot,
   quatFromYaw,
+  rayHitsCone,
   REAL_MIN_SURFACE,
   type CandidatePlacement,
   type DefLookup,
@@ -146,7 +148,14 @@ export class PlacementController {
       if (p.status !== 'placed') continue;
       const d = this.ctx.defs(p.itemDefId);
       if (!d?.hangSlots?.length) continue;
-      const used = new Set(placements.filter((x) => x.parentId === p.id && x.status === 'placed').map((x) => x.slotIndex));
+      const on = placements.filter((x) => x.parentId === p.id && x.status === 'placed');
+      if (d.hangCone) {
+        // Hanging anywhere: about how many more fit on the crown.
+        const hung = on.filter((x) => !isWrapItem(this.ctx.defs(x.itemDefId) ?? ({} as ItemDef))).length;
+        free += Math.max(0, hangCapacity(d.hangCone) - hung);
+        continue;
+      }
+      const used = new Set(on.map((x) => x.slotIndex));
       free += d.hangSlots.filter((s, i) => !used.has(i) && !isWrapSlot(s)).length;
     }
     return free;
@@ -319,6 +328,10 @@ export class PlacementController {
   ): { candidate: CandidatePlacement | null; valid: boolean; hint: PlacingHint; display: { parent: TransformNode; pos: Vector3 } | null } {
     const placements = this.ctx.placements();
     const wrap = isWrapItem(st.def);
+    if (!wrap) {
+      const free = this.hangOnCrown(st, ray, base);
+      if (free) return free;
+    }
     type Best = { host: Placement; slot: number; d: number; node: TransformNode };
     let best: Best | null = null;
     let anyTree = false;
@@ -380,6 +393,46 @@ export class PlacementController {
     return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: found.node, pos: new Vector3(s.x, s.y, s.z) } };
   }
 
+  /**
+   * Ornaments on a tree with a crown cone go exactly where the aim meets the
+   * crown, not to a fixed slot. Near the very top (above where ornaments hang)
+   * the star slot still pulls. Null: the aim misses every crown.
+   */
+  private hangOnCrown(
+    st: PlacingState,
+    ray: Ray,
+    base: Omit<Parameters<typeof canPlace>[0], 'candidate'>,
+  ): { candidate: CandidatePlacement | null; valid: boolean; hint: PlacingHint; display: { parent: TransformNode; pos: Vector3 } | null } | null {
+    let best: { host: Placement; node: TransformNode; local: Vector3; dist: number } | null = null;
+    for (const host of this.ctx.placements()) {
+      if (host.status !== 'placed' || host.id === st.moving?.id) continue;
+      const cone = this.ctx.defs(host.itemDefId)?.hangCone;
+      const node = cone ? this.ctx.renderer.nodeOf(host.id) : undefined;
+      if (!cone || !node) continue;
+      const inv = node.computeWorldMatrix(true).clone().invert();
+      const o = Vector3.TransformCoordinates(ray.origin, inv);
+      const d = Vector3.TransformNormal(ray.direction, inv).normalize();
+      const hit = rayHitsCone(cone, o, d);
+      if (!hit) continue;
+      const local = new Vector3(hit.x, hit.y, hit.z);
+      const dist = Vector3.Distance(o, local);
+      if (!best || dist < best.dist) best = { host, node, local, dist };
+    }
+    if (!best) return null;
+    const { host, node, local } = best;
+    if (host.id !== this.lastSlot) {
+      this.lastSlot = host.id;
+      this.onSnap?.();
+    }
+    // Face away from the trunk, so flat ornaments show their front.
+    const outward = Math.atan2(local.x, local.z);
+    st.hangYaw = outward;
+    const pos = { x: round3(local.x), y: round3(local.y), z: round3(local.z) };
+    const candidate: CandidatePlacement = { itemDefId: st.def.id, parentId: host.id, slotIndex: null, pos, rot: quatFromYaw(outward) };
+    const check = canPlace({ ...base, candidate });
+    return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: node, pos: local } };
+  }
+
   /** Walks up from the picked item to the nearest one that can host `def`. */
   private findHost(pickedId: string | null, def: ItemDef): string | null {
     const byId = new Map(this.ctx.placements().map((p) => [p.id, p] as const));
@@ -405,4 +458,9 @@ function toLocal(node: TransformNode, world: Vector3): Vector3 {
   const inv = new Matrix();
   node.computeWorldMatrix(true).invertToRef(inv);
   return Vector3.TransformCoordinates(world, inv);
+}
+
+/** Millimetres are plenty, and the server gets a short number. */
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
 }

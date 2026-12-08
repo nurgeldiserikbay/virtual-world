@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { PGlite } from '@electric-sql/pglite';
+import { cellOf } from '@vw/shared';
 import { MIGRATIONS } from './migrations.js';
 
 export interface Queryable {
@@ -88,4 +89,13 @@ export async function migrate(db: Db): Promise<void> {
       await q.query('INSERT INTO schema_migrations (version) VALUES ($1)', [version]);
     });
   }
+  await fillCells(db);
+}
+
+/** Trees anchored before cells existed get their cell (once; cheap when there are none). */
+async function fillCells(db: Db): Promise<void> {
+  const { rows } = await db.query<{ id: string; anchor_lat: number; anchor_lng: number }>(
+    'SELECT id, anchor_lat, anchor_lng FROM spaces WHERE cell IS NULL AND anchor_lat IS NOT NULL AND anchor_lng IS NOT NULL',
+  );
+  for (const r of rows) await db.query('UPDATE spaces SET cell = $2 WHERE id = $1', [r.id, cellOf(r.anchor_lat, r.anchor_lng)]);
 }

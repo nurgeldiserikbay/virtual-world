@@ -374,6 +374,7 @@ const pt: Dict = {
   'room.bgSaved': "📷 Fotos do cômodo salvas: seus amigos verão sua árvore nele",
   'room.saveFailed': "Não foi possível salvar o cômodo. Verifique a conexão e tente de novo.",
   'room.findTitle': "🔎 Procurando a sua árvore",
+  'room.findManual': "📍 Encontrar o lugar da árvore à mão",
   'room.findMarker': "Aponte a câmera para o seu adesivo QR",
   'room.findTapA': "Aponte para o chão onde a árvore está e toque",
   'room.findTapB': "Agora aponte para a referência e toque",

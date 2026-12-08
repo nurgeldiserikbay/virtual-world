@@ -374,6 +374,7 @@ const fr: Dict = {
   'room.bgSaved': "📷 Photos de la pièce enregistrées : tes amis verront ton sapin dedans",
   'room.saveFailed': "Impossible d’enregistrer la pièce. Vérifie la connexion et réessaie.",
   'room.findTitle': "🔎 On cherche ton sapin",
+  'room.findManual': "📍 Retrouver la place du sapin à la main",
   'room.findMarker': "Vise ton autocollant QR avec la caméra",
   'room.findTapA': "Vise le sol là où se trouve le sapin et touche",
   'room.findTapB': "Vise maintenant le repère et touche",

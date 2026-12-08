@@ -5,8 +5,8 @@
  *   server's answer comes back unchanged, redirects included.
  * - Answers that never change, or change slowly, are kept in the Cloudflare
  *   data centre near the player: place prints and models (marked public and
- *   immutable by the server), the catalogue when marked public, and trees
- *   nearby for a few seconds. The next player around gets them without
+ *   immutable by the server), the catalogue when marked public, the trees
+ *   of a map cell (public for 20 s) and trees nearby for a few seconds. The next player around gets them without
  *   waiting for Frankfurt. (The Cache API works only on a custom domain; on
  *   *.workers.dev everything still works, just without this.)
  * - A cron keeps the free server awake (see index.ts).
@@ -29,7 +29,7 @@ export const NEARBY_TTL_S = 20;
 const NEARBY_DECIMALS = 3;
 
 /** GET paths whose answers may be kept at the edge when the server says they are public. */
-const CACHEABLE = [/^\/api\/spaces\/[^/]+\/prints\/\d+$/, /^\/api\/assets\/[^/]+$/, /^\/api\/catalog\/[^/]+$/];
+const CACHEABLE = [/^\/api\/spaces\/[^/]+\/prints\/\d+$/, /^\/api\/assets\/[^/]+$/, /^\/api\/catalog\/[^/]+$/, /^\/api\/cells\/[0-9b-hjkmnp-z]{7}\/trees$/];
 const NEARBY = '/api/spaces/nearby';
 
 export async function handle(req: Request, deps: EdgeDeps): Promise<Response> {

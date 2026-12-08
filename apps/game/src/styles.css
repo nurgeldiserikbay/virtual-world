@@ -642,11 +642,17 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
   background: rgba(20, 30, 60, 0.5);
   backdrop-filter: blur(3px);
   z-index: 4;
+  /* A tall sheet on a short screen scrolls instead of being cut off. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal.top { place-items: start center; padding-top: 70px; background: rgba(20, 30, 60, 0.25); backdrop-filter: none; }
 .sheet {
   width: 100%;
   max-width: 400px;
+  /* Never wider than the screen, whatever the language: long words wrap instead. */
+  min-width: 0;
+  box-sizing: border-box;
   display: grid;
   gap: 12px;
   padding: 16px;
@@ -668,9 +674,14 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 
 .seg { display: flex; gap: 4px; padding: 4px; background: var(--cream-2); border-radius: 16px; border: var(--bw) solid var(--line); }
 .seg.scroll { overflow-x: auto; scrollbar-width: none; }
+.seg.scroll .seg-btn { flex: 0 0 auto; white-space: nowrap; }
 .seg-btn {
-  flex: 1;
-  white-space: nowrap;
+  flex: 1 1 0;
+  min-width: 0;
+  /* Long labels (Kazakh, German…) go onto two lines rather than off the screen. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
   padding: 8px 10px;
   font-size: 14px;
   font-weight: 900;
@@ -696,10 +707,10 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 }
 .field input::placeholder { color: #b3b9c7; }
 .field input:focus { outline: none; box-shadow: 0 0 0 4px rgba(82, 174, 252, 0.4); }
-.share-link { width: 100%; font-size: 13px; }
+.share-link { width: 100%; min-width: 0; box-sizing: border-box; font-size: 13px; }
 
-.invite-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.invite-grid.two { grid-template-columns: repeat(2, 1fr); }
+.invite-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.invite-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .invite {
   display: grid;
   justify-items: center;
@@ -713,7 +724,8 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 }
 .invite:active { transform: translateY(3px); box-shadow: var(--drop-sm); }
 .invite .ico { font-size: 34px; line-height: 1.1; }
-.invite b { font-size: 14px; line-height: 1.1; }
+.invite { min-width: 0; }
+.invite b { font-size: 14px; line-height: 1.1; overflow-wrap: anywhere; }
 .invite span:last-child { font-size: 11px; color: var(--ink-soft); font-weight: 800; }
 
 .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
@@ -1131,7 +1143,7 @@ button.coin-pill:active { transform: translateY(2px); box-shadow: var(--drop-sm)
 .quest-btn.claimed { background: transparent; color: var(--green); border-color: transparent; font-size: 20px; }
 
 /* ---------- Video ---------- */
-.invite-grid.three { grid-template-columns: repeat(3, 1fr); }
+.invite-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rec {
   position: absolute;
   bottom: calc(150px + env(safe-area-inset-bottom));

@@ -198,3 +198,72 @@ describe('garland points on items', () => {
     expect(resolveRopePoints(s, () => null)[0]).toEqual({ x: 1, y: 1, z: 0 });
   });
 });
+
+describe('hanging anywhere on the crown', async () => {
+  const { coneRadius, onHangCone, rayHitsCone, snapToCone, hangCapacity, HANG_OUT } = await import('../src/index.js');
+  const cone = { baseY: 0.42, apexY: 2.2, radius: 0.8, minY: 0.5, maxY: 1.9 };
+  const fir: ItemDef = { ...defs.pole!, id: 'fir', hangCone: cone, hangSlots: [{ x: 0, y: 2.22, z: 0 }, { x: 0.6, y: 1, z: 0 }] };
+  const look = (id: string) => (id === 'fir' ? fir : defs[id]);
+  const spot = (y: number, angle: number) => {
+    const r = coneRadius(cone, y) + HANG_OUT;
+    return { x: Math.sin(angle) * r, y, z: Math.cos(angle) * r };
+  };
+  const hangAt = (pos: { x: number; y: number; z: number }, others: Placement[], tree: Placement) =>
+    canPlace({ candidate: { itemDefId: 'ball', parentId: tree.id, slotIndex: null, pos, rot: quatFromYaw(0) }, placements: [tree, ...others], defs: look, limits });
+
+  it('takes any spot on the crown', () => {
+    const tree = placed('fir', 0, 0);
+    expect(hangAt(spot(1.1, 0.3), [], tree)).toEqual({ ok: true });
+    expect(hangAt(spot(0.6, 2.9), [], tree)).toEqual({ ok: true });
+  });
+
+  it('refuses spots off the tree: in the air, inside the trunk, above the star', () => {
+    const tree = placed('fir', 0, 0);
+    expect(hangAt({ x: 1.5, y: 1, z: 0 }, [], tree)).toMatchObject({ ok: false, reason: 'bad_slot' });
+    expect(hangAt({ x: 0.05, y: 1, z: 0 }, [], tree)).toMatchObject({ ok: false, reason: 'bad_slot' });
+    expect(hangAt(spot(2.05, 0), [], tree)).toMatchObject({ ok: false, reason: 'bad_slot' });
+  });
+
+  it('keeps ornaments from piling into one another, hung freely or in a slot', () => {
+    const tree = placed('fir', 0, 0);
+    const a = spot(1.2, 1);
+    const ballA = placed('ball', 0, 0, { parentId: tree.id, pos: a });
+    expect(hangAt({ ...a, y: a.y + 0.03 }, [ballA], tree)).toMatchObject({ ok: false, reason: 'slot_taken', conflictIds: [ballA.id] });
+    expect(hangAt(spot(1.2, 1.5), [ballA], tree)).toEqual({ ok: true });
+    // An old ornament in slot 1 (x 0.6, y 1) blocks a free one right next to it…
+    const inSlot = placed('ball', 0, 0, { parentId: tree.id, slotIndex: 1 });
+    expect(hangAt(snapToCone(cone, { x: 0.6, y: 1.02, z: 0 }), [inSlot], tree)).toMatchObject({ ok: false, reason: 'slot_taken' });
+    // …and a free one blocks that slot.
+    const free = placed('ball', 0, 0, { parentId: tree.id, pos: snapToCone(cone, { x: 0.6, y: 1, z: 0 }) });
+    const r = canPlace({ candidate: { itemDefId: 'ball', parentId: tree.id, slotIndex: 1, pos: { x: 0, y: 0, z: 0 }, rot: quatFromYaw(0) }, placements: [tree, free], defs: look, limits });
+    expect(r).toMatchObject({ ok: false, reason: 'slot_taken' });
+  });
+
+  it('a garland still needs its wrap slot, not a free spot', () => {
+    const tree = placed('fir', 0, 0);
+    const wrapDef: ItemDef = { ...defs.ball!, id: 'wrap', components: { wrap: true } };
+    const r = canPlace({ candidate: { itemDefId: 'wrap', parentId: tree.id, slotIndex: null, pos: spot(1, 0), rot: quatFromYaw(0) }, placements: [tree], defs: (id) => (id === 'wrap' ? wrapDef : look(id)), limits });
+    expect(r).toMatchObject({ ok: false, reason: 'bad_slot' });
+  });
+
+  it('finds where the aim meets the crown, and snaps nearby points onto it', () => {
+    // From 3 m in front, aiming level at 1.2 m: hits the front of the crown.
+    const hit = rayHitsCone(cone, { x: 0, y: 1.2, z: 3 }, { x: 0, y: 0, z: -1 })!;
+    expect(hit.z).toBeCloseTo(coneRadius(cone, 1.2) + HANG_OUT, 6);
+    expect(onHangCone(cone, hit)).toBe(true);
+    // Aiming beside the tree misses; aiming above the hanging zone misses too.
+    expect(rayHitsCone(cone, { x: 2, y: 1.2, z: 3 }, { x: 0, y: 0, z: -1 })).toBe(null);
+    expect(rayHitsCone(cone, { x: 0, y: 2.1, z: 3 }, { x: 0, y: 0, z: -1 })).toBe(null);
+    // Looking down at the tree from above: still lands on the near side.
+    const d = { x: 0, y: -0.6, z: -0.8 };
+    const down = rayHitsCone(cone, { x: 0, y: 3, z: 2.4 }, d);
+    expect(down && down.z > 0 && onHangCone(cone, down)).toBe(true);
+    expect(onHangCone(cone, snapToCone(cone, { x: 0.1, y: 1, z: 0.9 }))).toBe(true);
+  });
+
+  it('holds a few hundred ornaments on a 2.2 m tree', () => {
+    const n = hangCapacity(cone);
+    expect(n).toBeGreaterThan(150);
+    expect(n).toBeLessThan(600);
+  });
+});

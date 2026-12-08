@@ -7,7 +7,7 @@
  * With up to a few hundred items per space a brute-force pass is fast enough.
  */
 import { add, horizontalLength, rotateY, yawFromQuat } from './math.js';
-import type { ItemDef, Placement, Quat, Vec3 } from './types.js';
+import type { HangCone, ItemDef, Placement, Quat, Vec3 } from './types.js';
 
 /** Items may touch: overlaps smaller than this (metres) are allowed. */
 export const CONTACT_TOLERANCE = 0.01;
@@ -18,6 +18,81 @@ export const CONTACT_TOLERANCE = 0.01;
  */
 export function isWrapSlot(s: Vec3): boolean {
   return Math.abs(s.y) < 1e-6 && s.x * s.x + s.z * s.z < 0.02 * 0.02;
+}
+
+// ---------- hanging anywhere on a tree ----------
+
+/** Ornaments hang this far outside the cone, on the tips of the branches. */
+export const HANG_OUT = 0.03;
+/** How far from the cone (metres) a free spot may be and still count as on the tree. */
+const HANG_TOLERANCE = 0.06;
+/** Ornaments may touch a little: branches hide the overlap. */
+const HANG_OVERLAP = 0.85;
+
+/** Radius of the cone at height `y` (0 above the apex). */
+export function coneRadius(cone: HangCone, y: number): number {
+  return Math.max(0, cone.radius * (1 - (y - cone.baseY) / (cone.apexY - cone.baseY)));
+}
+
+/** Smaller trees get smaller ornaments (the renderer scales them the same way). */
+export function ornamentScale(treeHeight: number): number {
+  return Math.min(1, 0.45 + (0.55 * treeHeight) / 2.2);
+}
+
+/** The hanging spot on the cone nearest to a point (in the tree's frame). */
+export function snapToCone(cone: HangCone, p: Vec3): Vec3 {
+  const y = Math.min(cone.maxY, Math.max(cone.minY, p.y));
+  const r = coneRadius(cone, y) + HANG_OUT;
+  const h = Math.hypot(p.x, p.z);
+  const [ux, uz] = h > 1e-6 ? [p.x / h, p.z / h] : [0, 1];
+  return { x: ux * r, y, z: uz * r };
+}
+
+/** Whether a spot (in the tree's frame) is on the tree's crown. */
+export function onHangCone(cone: HangCone, p: Vec3): boolean {
+  if (!(p.y >= cone.minY - 1e-6 && p.y <= cone.maxY + 1e-6)) return false;
+  return Math.abs(Math.hypot(p.x, p.z) - (coneRadius(cone, p.y) + HANG_OUT)) <= HANG_TOLERANCE;
+}
+
+/**
+ * Where on the cone the ray (in the tree's frame) first meets the crown
+ * between `minY` and `maxY`, or null when it misses.
+ */
+export function rayHitsCone(cone: HangCone, o: Vec3, d: Vec3): Vec3 | null {
+  // r(y) = A − B·y on the hanging surface (the cone pushed out by HANG_OUT).
+  const B = cone.radius / (cone.apexY - cone.baseY);
+  const A = B * cone.apexY + HANG_OUT;
+  const ra = A - B * o.y;
+  const a = d.x * d.x + d.z * d.z - B * B * d.y * d.y;
+  const b = 2 * (o.x * d.x + o.z * d.z + ra * B * d.y);
+  const c = o.x * o.x + o.z * o.z - ra * ra;
+  const roots: number[] = [];
+  if (Math.abs(a) < 1e-9) {
+    if (Math.abs(b) > 1e-9) roots.push(-c / b);
+  } else {
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return null;
+    const s = Math.sqrt(disc);
+    roots.push((-b - s) / (2 * a), (-b + s) / (2 * a));
+  }
+  roots.sort((p, q) => p - q);
+  for (const t of roots) {
+    if (t <= 0) continue;
+    const p = { x: o.x + t * d.x, y: o.y + t * d.y, z: o.z + t * d.z };
+    // The other nappe of the double cone (above the apex) is no tree.
+    if (p.y >= cone.minY && p.y <= cone.maxY && A - B * p.y > 0) return p;
+  }
+  return null;
+}
+
+/** About how many ornaments of radius `r` fit on the crown. */
+export function hangCapacity(cone: HangCone, r = 0.055): number {
+  const r0 = coneRadius(cone, cone.minY);
+  const r1 = coneRadius(cone, cone.maxY);
+  const slant = Math.hypot(r0 - r1, cone.maxY - cone.minY);
+  const area = Math.PI * (r0 + r1) * slant;
+  const step = 2 * r * ornamentScale(cone.apexY) * HANG_OVERLAP;
+  return Math.floor(area / (step * step));
 }
 
 /** True when the item spirals round its host rather than hanging at one spot. */
@@ -264,8 +339,16 @@ export function canPlace(input: PlaceCheckInput): PlaceResult {
 
     if (def.placement === 'hang') {
       const slots = parentDef.hangSlots ?? [];
-      if (slots.length === 0) return { ok: false, reason: 'parent_not_allowed' };
-      if (candidate.slotIndex === null || candidate.slotIndex < 0 || candidate.slotIndex >= slots.length) {
+      const cone = parentDef.hangCone;
+      if (slots.length === 0 && !cone) return { ok: false, reason: 'parent_not_allowed' };
+      if (candidate.slotIndex === null) {
+        // Anywhere on the crown, as long as it isn't on top of another ornament.
+        if (!cone || isWrapItem(def)) return { ok: false, reason: 'bad_slot' };
+        if (!onHangCone(cone, candidate.pos)) return { ok: false, reason: 'bad_slot' };
+        const near = hangNeighbour(candidate.pos, def, parent, parentDef, others, defs);
+        return near ? { ok: false, reason: 'slot_taken', conflictIds: [near] } : { ok: true };
+      }
+      if (candidate.slotIndex < 0 || candidate.slotIndex >= slots.length) {
         return { ok: false, reason: 'bad_slot' };
       }
       const taken = others.find(
@@ -273,7 +356,11 @@ export function canPlace(input: PlaceCheckInput): PlaceResult {
       );
       if (taken) return { ok: false, reason: 'slot_taken', conflictIds: [taken.id] };
       if (isWrapSlot(slots[candidate.slotIndex]!) !== isWrapItem(def)) return { ok: false, reason: 'bad_slot' };
-      // Ornaments are small and live in slots: no free-form collision check.
+      // A slot can be covered by an ornament hung freely next to it.
+      if (cone && !isWrapItem(def)) {
+        const near = hangNeighbour(slots[candidate.slotIndex]!, def, parent, parentDef, others, defs);
+        if (near) return { ok: false, reason: 'slot_taken', conflictIds: [near] };
+      }
       return { ok: true };
     }
 
@@ -382,4 +469,26 @@ export function findNearestFreePosition(
     }
   }
   return null;
+}
+
+/** An ornament on the same tree too close to `spot` (tree frame), if any. */
+function hangNeighbour(spot: Vec3, def: ItemDef, parent: Placement, parentDef: ItemDef, others: readonly Placement[], defs: DefLookup): string | null {
+  const scale = ornamentScale(parentDef.hangCone?.apexY ?? 2.2);
+  const ownR = hangRadius(def);
+  for (const o of others) {
+    if (o.parentId !== parent.id) continue;
+    const od = defs(o.itemDefId);
+    if (!od || od.placement !== 'hang' || isWrapItem(od)) continue;
+    const at = o.slotIndex !== null ? parentDef.hangSlots?.[o.slotIndex] : o.pos;
+    if (!at) continue;
+    const gap = (ownR + hangRadius(od)) * scale * HANG_OVERLAP;
+    if ((at.x - spot.x) ** 2 + (at.y - spot.y) ** 2 + (at.z - spot.z) ** 2 < gap * gap) return o.id;
+  }
+  return null;
+}
+
+/** How much room an ornament takes on the tree, sideways. */
+function hangRadius(def: ItemDef): number {
+  const c = def.collider;
+  return c.shape === 'cylinder' ? c.radius : Math.max(c.size.x, c.size.z) / 2;
 }

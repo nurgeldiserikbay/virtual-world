@@ -99,3 +99,62 @@ describe('looking for a tree in the camera again', () => {
     expect(searching()).toBe('t1');
   });
 });
+
+describe('asking for trees by map cell', async () => {
+  const { vi } = await import('vitest');
+  const { RemoteRepo } = await import('../src/data/remoteRepo');
+  const { cellOf } = await import('@vw/shared');
+
+  it('asks the nine cells around once, again in another cell or after a minute', async () => {
+    const { trees } = setup();
+    let clock = 0;
+    trees.now = () => clock;
+    const asked: string[] = [];
+    const spy = vi.spyOn(RemoteRepo, 'cellTrees').mockImplementation(async (c: string) => {
+      asked.push(c);
+      return [];
+    });
+    await trees.refresh(at(0), null);
+    expect(asked).toHaveLength(9);
+    expect(asked[0]).toBe(cellOf(at(0).lat, at(0).lng));
+    clock = 30_000;
+    await trees.refresh(at(5), null);
+    expect(asked).toHaveLength(9);
+    clock = 61_000;
+    await trees.refresh(at(5), null);
+    expect(asked).toHaveLength(18);
+    clock = 62_000;
+    await trees.refresh(at(400), null); // another cell
+    expect(asked).toHaveLength(27);
+    spy.mockRestore();
+  });
+
+  it('draws the nearest trees only, and keeps them when a cell fails to answer', async () => {
+    const { trees } = setup();
+    const space = (id: string, north: number) => ({
+      id, title: id, ownerName: id, anchor: { ...at(north, 0, 5), headingDeg: 0, createdAt: '' },
+      placements: [{ id: `${id}-p`, itemDefId: 'x', parentId: null, slotIndex: null, pos: { x: 0, y: 0, z: 0 }, rot: [0, 0, 0, 1], status: 'placed' }],
+    });
+    const many = Array.from({ length: 12 }, (_, i) => space(`s${i}`, 10 + i * 5));
+    let first = true;
+    const spy = vi.spyOn(RemoteRepo, 'cellTrees').mockImplementation(async () => {
+      if (first) {
+        first = false;
+        return many as never;
+      }
+      return [];
+    });
+    await trees.refresh(at(0), 't1');
+    expect(trees.count).toBe(8); // the 8 nearest
+    // Next look: one cell fails, the others are empty: nothing on screen is dropped.
+    trees.now = () => 1e9;
+    let n = 0;
+    spy.mockImplementation(async () => {
+      if (n++ === 0) throw new Error('offline');
+      return [];
+    });
+    await trees.refresh(at(0), 't1');
+    expect(trees.count).toBe(8);
+    spy.mockRestore();
+  });
+});

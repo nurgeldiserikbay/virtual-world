@@ -48,6 +48,11 @@ export interface RoomHost {
   toast(text: string, kind?: 'error' | 'reward'): void;
   /** The root was put somewhere on purpose: stop following the floor, re-attach to an AR anchor. */
   rootSettled(): void;
+  /**
+   * Moves the root to where it really belongs, gliding, once the player isn't
+   * in the middle of placing something; then settles it.
+   */
+  glideRoot(pos: Vector3, yaw: number): void;
   showRoot(show: boolean): void;
   /** The player gave up finding the room: line the tree up by GPS instead. */
   findSkipped(): void;
@@ -96,6 +101,8 @@ export class RoomFlow {
   private saveTimer = 0;
   /** Looks for the tree's spot in the saved room photos, quietly. */
   private finder: PhotoFinder | null = null;
+  /** Watching for the QR marker in the background (no screen shown). */
+  private quietTimer = 0;
   /** Pictures taken quietly while the player decorates. */
   private bg: { timer: number; covered: Set<number>; shots: Shot[]; saving: boolean } | null = null;
 
@@ -121,19 +128,40 @@ export class RoomFlow {
 
   // ---------- entry points ----------
 
-  /** On entering AR: find the saved room, or offer to set one up. Returns true when the flow took over. */
+  /**
+   * On entering AR the tree is looked for quietly, never with a screen in the
+   * way: the room photos and (if there is one) the printed QR marker are
+   * matched with the camera while the player already plays. GPS puts the tree
+   * roughly in place meanwhile; once found it glides onto its exact spot.
+   * Finding by two taps stays in the tree's place panel ({@link findManually}).
+   * Returns true when a flow took over the screen (never, now).
+   */
   onEnterAr(): boolean {
     const room = this.host.space()?.room;
     this.startPhotoFind();
-    // A guest doesn't know the owner's reference spots: only the printed
-    // marker can find the room for them, otherwise GPS puts the tree in place
-    // until the room photos (if any) find the spot.
-    const canFind = room && (room.marker || (room.refs && this.host.canEdit()));
-    if (canFind) {
-      this.startFind();
-      return true;
+    this.stopQuiet();
+    if (room?.marker && this.host.ar()?.canSeeCamera) {
+      this.sightings = [];
+      this.quietTimer = window.setInterval(() => void this.markerTick(), 700);
     }
     return false;
+  }
+
+  /** The player asked to find the tree by hand (the marker or two taps). */
+  findManually(): void {
+    this.stopQuiet();
+    this.startFind();
+  }
+
+  /** A room the tree can be found in by hand: a marker, or the owner's two reference spots. */
+  get canFindManually(): boolean {
+    const room = this.host.space()?.room;
+    return !!room && (!!room.marker || (!!room.refs && this.host.canEdit()));
+  }
+
+  private stopQuiet(): void {
+    window.clearInterval(this.quietTimer);
+    this.quietTimer = 0;
   }
 
   // ---------- finding the tree by the room photos ----------
@@ -410,6 +438,7 @@ export class RoomFlow {
 
   cancel(): void {
     this.stopPhotoFind();
+    this.stopQuiet();
     const finding = this.step?.startsWith('find');
     this.close();
     if (finding) this.host.showRoot(true);
@@ -546,7 +575,8 @@ export class RoomFlow {
   private async markerTick(): Promise<void> {
     const ar = this.host.ar();
     const space = this.host.space();
-    if (!ar || !space || this.grabbing || !(this.step === 'marker-scan' || this.step === 'find')) return;
+    const quiet = this.quietTimer !== 0 && this.step === null;
+    if (!ar || !space || this.grabbing || !(this.step === 'marker-scan' || this.step === 'find' || quiet)) return;
     this.grabbing = true;
     try {
       const frame = await ar.grabFrame(1280);
@@ -555,7 +585,7 @@ export class RoomFlow {
       if (!qr) return;
       const id = spaceFromMarker(qr.text);
       if (id !== space.id) {
-        if (id) this.host.toast(t('room.markerWrong'), 'error');
+        if (id && !quiet) this.host.toast(t('room.markerWrong'), 'error');
         return;
       }
       const m = await this.measureMarker(frame, qr.corners);
@@ -659,13 +689,19 @@ export class RoomFlow {
   }
 
   private place(r: RootPose, msg: Key = 'room.found'): void {
-    // Found some other way first: the photo search is no longer needed.
+    // Found: the other searches are no longer needed.
+    this.stopQuiet();
     if (msg === 'room.found') this.stopPhotoFind();
     const root = this.host.root;
-    root.position.copyFrom(r.pos);
-    root.rotation.y = r.yaw;
-    this.host.showRoot(true);
-    this.host.rootSettled();
+    if (root.isEnabled()) {
+      // Already on screen (the player may be decorating): no jump, it glides there.
+      this.host.glideRoot(r.pos, r.yaw);
+    } else {
+      root.position.copyFrom(r.pos);
+      root.rotation.y = r.yaw;
+      this.host.showRoot(true);
+      this.host.rootSettled();
+    }
     this.host.toast(t(msg), 'reward');
     if (this.step?.startsWith('find')) this.close();
   }

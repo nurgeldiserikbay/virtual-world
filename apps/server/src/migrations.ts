@@ -290,4 +290,9 @@ CREATE TABLE place_prints (
 
 CREATE INDEX place_prints_crowd_idx ON place_prints (space_id, created_by, created_at DESC)
 `,
+  `
+ALTER TABLE spaces ADD COLUMN cell text;
+
+CREATE INDEX spaces_cell_idx ON spaces (cell) WHERE deleted_at IS NULL AND cell IS NOT NULL
+`,
 ];

@@ -105,6 +105,8 @@ export class Game {
   private floorSeenAt: number | null = null;
   /** Something was placed since the camera started: the scene must not move any more. */
   private placedThisSession = false;
+  /** The scene root on its way to where the room search found it really is. */
+  private rootGlide: { pos: Vector3; yaw: number } | null = null;
   private busy = false;
   private toastTimer = 0;
   /** Guest draft (LocalRepo) or the server (RemoteRepo). */
@@ -212,6 +214,7 @@ export class Game {
         },
         toast: (text, kind) => this.toast(text, kind),
         rootSettled: () => this.rootSettled(),
+        glideRoot: (pos, yaw) => this.glideRoot(pos, yaw),
         showRoot: (show) => this.root.setEnabled(show),
         findSkipped: () => this.align(false),
         saveGpsSpot: () => {
@@ -259,6 +262,7 @@ export class Game {
 
     this.scene.onBeforeRenderObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
+      this.stepRootGlide(dt);
       this.nearby.update(dt);
       // In AR the floor height becomes known only after the first hit-tests.
       // It is followed while it settles, then locked: moving the floor later
@@ -1048,6 +1052,12 @@ export class Game {
   }
 
   private async exit(): Promise<void> {
+    // Leaving mid-glide: the root is where it was going.
+    if (this.rootGlide) {
+      this.root.position.copyFrom(this.rootGlide.pos);
+      this.root.rotation.y = this.rootGlide.yaw;
+      this.rootGlide = null;
+    }
     this.room.flushBackground();
     this.room.cancel();
     this.root.setEnabled(true);
@@ -1285,6 +1295,30 @@ export class Game {
    * moved by hand): the floor stops being re-measured and the root is pinned
    * to an AR anchor so it doesn't drift.
    */
+  private glideRoot(pos: Vector3, yaw: number): void {
+    // Not pinned while it moves, or the anchor would hold it back.
+    (this.mode as unknown as { unpin?: () => void } | null)?.unpin?.();
+    this.floorLocked = true;
+    this.rootGlide = { pos: pos.clone(), yaw };
+  }
+
+  /** Each frame: the root glides on, but waits while the player is placing or hanging something. */
+  private stepRootGlide(dt: number): void {
+    const g = this.rootGlide;
+    if (!g || this.controller.placing || this.ropes.state) return;
+    const root = this.root;
+    const k = 1 - Math.exp(-5 * Math.min(dt, 0.1));
+    Vector3.LerpToRef(root.position, g.pos, k, root.position);
+    const turn = Math.atan2(Math.sin(g.yaw - root.rotation.y), Math.cos(g.yaw - root.rotation.y));
+    root.rotation.y += turn * k;
+    if (Vector3.Distance(root.position, g.pos) < 0.003 && Math.abs(turn) < 0.002) {
+      root.position.copyFrom(g.pos);
+      root.rotation.y = g.yaw;
+      this.rootGlide = null;
+      this.rootSettled();
+    }
+  }
+
   private rootSettled(): void {
     this.floorLocked = true;
     this.placedThisSession = true;
@@ -1608,6 +1642,10 @@ export class Game {
       this.room.startMarkerOnly();
     };
     $('btn-room-marker-get').onclick = () => void this.room.downloadMarker();
+    $('btn-room-find').onclick = () => {
+      $('anchor-panel').hidden = true;
+      this.room.findManually();
+    };
     $('btn-room-view').onclick = () => {
       sfx.unlock();
       sfx.play('start');
@@ -1741,6 +1779,8 @@ export class Game {
     const arCam = this.mode?.kind === 'ar' && !!(this.mode as unknown as { canSeeCamera?: boolean }).canSeeCamera;
     $('room-tools').hidden = !(this.canSetAnchor && this.mode?.kind === 'ar');
     $('btn-room-marker-link').hidden = !arCam;
+    // The tree is looked for quietly on entering AR; by hand only if the player wants.
+    $('btn-room-find').hidden = !(this.mode?.kind === 'ar' && this.room.canFindManually && !this.room.active);
 
     $('mode-label').textContent = this.spaceTitle();
     this.renderCoins();

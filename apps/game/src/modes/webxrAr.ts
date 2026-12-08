@@ -301,8 +301,13 @@ export class WebXrArMode implements ViewMode {
           return;
         }
         old?.anchor?.remove();
-        // The node's pose relative to the anchor as it was created.
-        const anchorInv = Matrix.Compose(Vector3.One(), q, p).invert();
+        // The node's pose relative to the anchor AS THE PHONE REPORTS IT, not as
+        // it was asked for: ARCore may put it a little elsewhere (a frame later,
+        // another reference space). Measured this way the node doesn't move at
+        // the moment it is pinned, and later follows only the anchor's corrections.
+        // (Before, the first anchor update made the whole tree jump.)
+        const actual = a.transformationMatrix;
+        const anchorInv = (actual && !isZero(actual) ? actual : Matrix.Compose(Vector3.One(), q, p)).clone().invert();
         const nodeM = Matrix.Compose(Vector3.One(), Quaternion.FromEulerAngles(0, node.rotation.y, 0), node.position);
         this.pin = { anchor: a, node, rel: nodeM.multiply(anchorInv), token };
       })
@@ -515,4 +520,9 @@ function rememberTier(i: number): void {
   } catch {
     /* private mode */
   }
+}
+
+/** A matrix that was never filled in (all zeros). */
+function isZero(m: Matrix): boolean {
+  return m.m.every((v) => v === 0);
 }

@@ -1,7 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { distanceMeters, type Anchor, type DefLookup, type GeoSample, type Placement } from '@vw/shared';
+import { cellsAround, distanceMeters, type Anchor, type DefLookup, type GeoSample, type Placement, type Space } from '@vw/shared';
 import { ItemRenderer } from './render/itemRenderer';
 import { RemoteRepo } from './data/remoteRepo';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
@@ -10,10 +10,10 @@ import { darkHour, PhotoFinder } from './room/photoFinder';
 import { addCrowdPrint, loadPrints, worthSharing, type KindedPrint } from './room/printStore';
 import type { RootFix } from './room/relocMath';
 
-/** How far around the player other people's public trees are drawn. */
-const RADIUS_M = 250;
-/** Moved this far since the last look: look again. */
-const RELOAD_AFTER_M = 60;
+/** At most this many trees around are drawn, the nearest. */
+const MAX_TREES = 8;
+/** Trees around are asked for again this often even when the player stands still (others decorate too). */
+const REFRESH_MS = 60_000;
 /** A tree this close (by GPS) is looked for in the camera by its place prints. */
 const SEEK_WITHIN_M = 60;
 /** After a search that didn't find a tree, wait this long before trying it again… */
@@ -74,7 +74,9 @@ export class NearbyTrees {
   private readonly trees = new Map<string, Tree>();
   /** Renderers are kept for reuse: each holds its loaded models. */
   private readonly pool: { root: TransformNode; renderer: ItemRenderer }[] = [];
-  private lookedAt: GeoSample | null = null;
+  /** The cell the player was in at the last look, and when. */
+  private lookedCell: string | null = null;
+  private lookedAtMs = 0;
   private loading = false;
   private gen = 0;
   private realWorld = false;
@@ -105,24 +107,40 @@ export class NearbyTrees {
     return this.trees.size;
   }
 
-  /** Looks for trees around the fix (again only after the player has walked a bit). */
+  /**
+   * Looks for trees around the fix: the player's map cell and the eight
+   * around it (GPS may be tens of metres off). Asked again when the player
+   * walks into another cell, or every minute anyway. Each cell's answer is
+   * the same for everyone there, so the edge keeps it for the next player.
+   */
   async refresh(fix: GeoSample | null, excludeSpaceId: string | null): Promise<void> {
     if (!fix || this.loading) return;
-    if (this.lookedAt && distanceMeters(this.lookedAt, fix) < RELOAD_AFTER_M) {
-      // Nothing new from the server, but a tree not found yet may be worth another look.
+    const cells = cellsAround(fix.lat, fix.lng);
+    if (this.lookedCell === cells[0] && this.now() - this.lookedAtMs < REFRESH_MS) {
+      // Nothing new to ask, but a tree not found yet may be worth another look.
       this.seek(fix);
       return;
     }
     this.loading = true;
     const gen = this.gen;
     try {
-      const spaces = await RemoteRepo.nearbyTrees(fix.lat, fix.lng, RADIUS_M);
+      const answers = await Promise.allSettled(cells.map((c) => RemoteRepo.cellTrees(c)));
       if (gen !== this.gen) return;
-      this.lookedAt = fix;
-      const keep = spaces.filter((s) => s.id !== excludeSpaceId && s.anchor && s.placements.length);
+      const ok = answers.filter((a): a is PromiseFulfilledResult<(Space & { ownerName: string; placements: Placement[] })[]> => a.status === 'fulfilled');
+      if (!ok.length) return;
+      this.lookedCell = cells[0]!;
+      this.lookedAtMs = this.now();
+      const keep = ok
+        .flatMap((a) => a.value)
+        .filter((s) => s.id !== excludeSpaceId && s.anchor && s.placements.length)
+        .map((s) => ({ ...s, distanceM: distanceMeters(s.anchor!, fix) }))
+        .sort((a, b) => a.distanceM - b.distanceM)
+        .slice(0, MAX_TREES);
       const found: { title: string; ownerName: string; distanceM: number }[] = [];
+      // A cell that didn't answer may still hold trees on screen: drop trees only after a full answer.
+      const complete = ok.length === cells.length;
       for (const [id, tree] of this.trees) {
-        if (!keep.some((s) => s.id === id)) this.release(id, tree);
+        if (complete && !keep.some((s) => s.id === id)) this.release(id, tree);
       }
       for (const s of keep) {
         const tree = this.trees.get(s.id) ?? this.take(s.id, s.anchor!, s.title, s.ownerName);
@@ -309,7 +327,7 @@ export class NearbyTrees {
   /** Leaving the camera: nothing of other players' trees stays in the scene. */
   clear(): void {
     this.gen++;
-    this.lookedAt = null;
+    this.lookedCell = null;
     this.stopSeeking();
     this.tried.clear();
     for (const [id, tree] of this.trees) this.release(id, tree);
