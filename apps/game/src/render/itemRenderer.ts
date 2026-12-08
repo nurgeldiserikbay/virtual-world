@@ -12,6 +12,7 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   isWrapItem,
+  ornamentScale,
   resolveRopePoints,
   ropeProblem,
   ropeSpec,
@@ -240,7 +241,7 @@ export class ItemRenderer {
       const tree = host && def.placement === 'hang' ? treeShape(this.defs(host.itemDefId)) : null;
       if (tree) {
         if (isWrapItem(def)) node.scaling.set(tree.r / 0.8, tree.h / 2.2, tree.r / 0.8);
-        else node.scaling.setAll(p.scale * Math.min(1, 0.45 + (0.55 * tree.h) / 2.2));
+        else node.scaling.setAll(p.scale * ornamentScale(tree.h));
       }
     }
   }

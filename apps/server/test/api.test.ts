@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import newyear from '@vw/module-newyear';
-import { quatFromYaw, type Placement } from '@vw/shared';
+import newyear, { treeCone } from '@vw/module-newyear';
+import { coneRadius, HANG_OUT, quatFromYaw, type Placement } from '@vw/shared';
 import { buildApp, type App } from '../src/app.js';
 import { migrate, PgDb, PgliteDb, type Db } from '../src/db.js';
 
@@ -129,6 +129,28 @@ describe('placing', () => {
     const r = await call('POST', `/api/spaces/${s}/placements`, poor, floor('ny-snowman', 2, 5));
     expect(r.status).toBe(402);
     expect(r.body.error).toBe('not_enough_coins');
+  });
+});
+
+describe('hanging anywhere on the tree', () => {
+  it('takes an ornament where the player aimed, and refuses one on top of it', async () => {
+    const token = await register();
+    const spaceId = (await call('POST', '/api/me/space', token)).body.space.id;
+    const tree = (await call('POST', `/api/spaces/${spaceId}/placements`, token, floor('ny-tree', 0, 0))).body.placement;
+    const cone = treeCone();
+    const at = (y: number, a: number) => {
+      const r = coneRadius(cone, y) + HANG_OUT;
+      return { itemDefId: 'ny-ball-red', parentId: tree.id, slotIndex: null, pos: { x: Math.sin(a) * r, y, z: Math.cos(a) * r }, rot: rot0 };
+    };
+    const a = await call('POST', `/api/spaces/${spaceId}/placements`, token, at(1.13, 0.4));
+    expect(a.status).toBe(200);
+    expect(a.body.placement.slotIndex).toBe(null);
+    expect(a.body.placement.pos.y).toBeCloseTo(1.13, 3);
+    const b = await call('POST', `/api/spaces/${spaceId}/placements`, token, at(1.15, 0.42));
+    expect(b.body.reason).toBe('slot_taken');
+    // In the air next to the tree: no.
+    const air = await call('POST', `/api/spaces/${spaceId}/placements`, token, { ...at(1.2, 2), pos: { x: 1.4, y: 1.2, z: 0 } });
+    expect(air.body.reason).toBe('bad_slot');
   });
 });
 

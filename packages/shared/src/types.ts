@@ -101,6 +101,13 @@ export interface ItemDef {
   collider: ColliderDef;
   /** Hang slots (positions relative to the item origin). */
   hangSlots?: Vec3[];
+  /**
+   * The crown as a cone, in the item's own frame: ornaments may hang anywhere
+   * on it (a placement with `slotIndex: null` and its spot in `pos`), not only
+   * on `hangSlots`. Radius `radius` at height `baseY`, narrowing to a point at
+   * `apexY`; ornaments hang between `minY` and `maxY`.
+   */
+  hangCone?: HangCone;
   /** Top surface other items can stand on. */
   surface?: SurfaceDef;
   maxPerSpace?: number;
@@ -195,3 +202,12 @@ export interface Space {
 }
 
 export type Role = 'owner' | 'editor' | 'contributor' | 'viewer';
+
+/** See {@link ItemDef.hangCone}. */
+export interface HangCone {
+  baseY: number;
+  apexY: number;
+  radius: number;
+  minY: number;
+  maxY: number;
+}

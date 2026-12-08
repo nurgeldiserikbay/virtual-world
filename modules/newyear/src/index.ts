@@ -1,4 +1,4 @@
-import type { ItemDef, ModuleManifest, Vec3 } from '@vw/shared';
+import type { HangCone, ItemDef, ModuleManifest, Vec3 } from '@vw/shared';
 
 /** Tree geometry, shared by the slot generator and the procedural mesh. */
 export const TREE = {
@@ -40,6 +40,17 @@ export function treeSlots(height: number = TREE.height, radius: number = TREE.ba
 }
 
 export const WRAP_SLOTS = 3;
+
+/**
+ * The crown as a cone ornaments may hang anywhere on (same shape as the
+ * slots above): from the top of the trunk to the tip, leaving the very top
+ * for the star.
+ */
+export function treeCone(height: number = TREE.height, radius: number = TREE.baseRadius): HangCone {
+  const k = height / TREE.height;
+  const trunk = TREE.trunkHeight * k;
+  return { baseY: trunk, apexY: height, radius, minY: round(trunk + 0.08 * k), maxY: round(height - 0.3 * k) };
+}
 
 function round(n: number): number {
   return Math.round(n * 1000) / 1000;
@@ -140,6 +151,7 @@ function firs(): ItemDef[] {
         // Narrower than the branches: small gifts may stand under them.
         collider: { shape: 'cylinder', radius: Math.round(radius * 0.62 * 1000) / 1000, height },
         hangSlots: treeSlots(height, radius),
+        hangCone: treeCone(height, radius),
         maxPerSpace: 3,
         weight: 20,
         names: { ru: kind.name, ...FIR_NAMES[kind.key]! },
