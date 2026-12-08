@@ -196,6 +196,28 @@ describe('access', () => {
     expect((await call('GET', '/api/spaces/nearby?lat=43.3&lng=76.89&radiusM=500')).body.spaces).toHaveLength(0);
     expect((await call('GET', `/api/spaces/${spaceId}`)).body.role).toBe('viewer');
   });
+
+  it('in a crowded place the nearest trees are never cut off', async () => {
+    const owner = await register('Толпа');
+    const ownerId = (await call('GET', '/api/me', owner)).body.user.id;
+    const mine = (await call('POST', '/api/me/space', owner)).body.space.id;
+    // 250 public trees 300–400 m away (more than the server keeps), then one right here.
+    const lat0 = 51.1;
+    const lng0 = 71.4;
+    await db.query(
+      `INSERT INTO spaces (id, owner_id, module, title, anchor, anchor_lat, anchor_lng, radius_m, visibility, max_items)
+       SELECT 'crowd-' || g, $1, 'newyear', 'far ' || g, jsonb_build_object('lat', $2::float8 + 0.003 + g * 0.000004, 'lng', $3::float8, 'headingDeg', 0, 'accuracyM', 5, 'createdAt', now()),
+              $2::float8 + 0.003 + g * 0.000004, $3::float8, 10, 'public', 50
+       FROM generate_series(1, 250) AS g`,
+      [ownerId, lat0, lng0],
+    );
+    await call('PUT', `/api/spaces/${mine}/anchor`, owner, { lat: lat0 + 0.00005, lng: lng0, headingDeg: 0, accuracyM: 5, createdAt: new Date().toISOString() });
+    await call('PATCH', `/api/spaces/${mine}`, owner, { visibility: 'public' });
+    const near = await call('GET', `/api/spaces/nearby?lat=${lat0}&lng=${lng0}&radiusM=1000`);
+    expect(near.body.spaces[0].id).toBe(mine);
+    const d = near.body.spaces.map((s: Json) => s.distanceM as number);
+    expect([...d].sort((a, b) => a - b)).toEqual(d);
+  });
 });
 
 describe('real walls and tables', () => {

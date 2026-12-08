@@ -62,6 +62,7 @@ const fr: Dict = {
   'nearby.one': "Le sapin de {name} est tout près !",
   'nearby.many': "{n} sapins d'autres joueurs tout près !",
   'nearby.fixed': "📍 Le sapin de {name} a trouvé sa place exacte",
+  'nearby.lookAround': "🎄 Le sapin de {name} est juste ici — regardez lentement autour de vous et il apparaîtra",
   'anchor.acc': '🛰️ précision {m} m',
   'anchor.sats': '🛰️ recherche des satellites…',
   'anchor.compassOff': '🧭 boussole en veille',

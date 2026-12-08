@@ -7,7 +7,7 @@ import { RemoteRepo } from './data/remoteRepo';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
 import type { CameraFrame } from './modes/types';
 import { darkHour, PhotoFinder } from './room/photoFinder';
-import { addCrowdPrint, loadPrints } from './room/printStore';
+import { addCrowdPrint, loadPrints, worthSharing, type KindedPrint } from './room/printStore';
 import type { RootFix } from './room/relocMath';
 
 /** How far around the player other people's public trees are drawn. */
@@ -16,6 +16,24 @@ const RADIUS_M = 250;
 const RELOAD_AFTER_M = 60;
 /** A tree this close (by GPS) is looked for in the camera by its place prints. */
 const SEEK_WITHIN_M = 60;
+/** After a search that didn't find a tree, wait this long before trying it again… */
+const RETRY_AFTER_MS = 3 * 60_000;
+/** …or less, once the player has moved this far (a new view of the place). */
+const RETRY_MOVED_M = 8;
+const RETRY_MOVED_AFTER_MS = 30_000;
+
+/** A tree drawn by GPS is moved only when its spot changed by more than this (no jitter). */
+const STEADY_M = 1;
+const STEADY_RAD = (5 * Math.PI) / 180;
+/** How fast a tree glides to a new spot (1/s): about a second to arrive. */
+const GLIDE = 4;
+
+interface Spot {
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+}
 
 interface Tree {
   root: TransformNode;
@@ -25,6 +43,12 @@ interface Tree {
   ownerName: string;
   /** Found in the camera by its place prints: stands exactly there, GPS no longer moves it. */
   fix: RootFix | null;
+  /** Where the tree stands now (null: not drawn). */
+  at: Spot | null;
+  /** Where it is gliding to. */
+  to: Spot | null;
+  /** The player was told this tree is right here and needs a look around. */
+  hinted: boolean;
 }
 
 /** What the nearby trees need from the camera to find a tree by its prints. */
@@ -39,8 +63,6 @@ export interface CameraPose {
   headingDeg: number;
   /** Camera position in the session frame. */
   cam: { x: number; z: number };
-  /** A spot a couple of metres in front of the player (for a tree they stand on). */
-  ahead: { x: number; z: number };
   floorY: number;
 }
 
@@ -60,11 +82,18 @@ export class NearbyTrees {
   onLoaded: ((found: { title: string; ownerName: string; distanceM: number }[]) => void) | null = null;
   /** A tree was found by its place prints and now stands exactly. */
   onFixed: ((tree: { title: string; ownerName: string }) => void) | null = null;
+  /**
+   * A tree is right where the player stands (closer than GPS can tell apart):
+   * it is not drawn until the camera finds it, so the player is asked to look around.
+   */
+  onRightHere: ((tree: { title: string; ownerName: string }) => void) | null = null;
   /** Set by the game: lets nearby trees use the camera. */
   seeker: NearbySeeker | null = null;
   private finder: { id: string; finder: PhotoFinder } | null = null;
-  /** Trees already looked for this time in the camera (each is tried once). */
-  private readonly tried = new Set<string>();
+  /** When and where each tree was last looked for in the camera. */
+  private readonly tried = new Map<string, { atMs: number; where: GeoSample }>();
+  /** Clock, replaceable in tests. */
+  now: () => number = () => performance.now();
 
   constructor(
     private readonly scene: Scene,
@@ -79,7 +108,11 @@ export class NearbyTrees {
   /** Looks for trees around the fix (again only after the player has walked a bit). */
   async refresh(fix: GeoSample | null, excludeSpaceId: string | null): Promise<void> {
     if (!fix || this.loading) return;
-    if (this.lookedAt && distanceMeters(this.lookedAt, fix) < RELOAD_AFTER_M) return;
+    if (this.lookedAt && distanceMeters(this.lookedAt, fix) < RELOAD_AFTER_M) {
+      // Nothing new from the server, but a tree not found yet may be worth another look.
+      this.seek(fix);
+      return;
+    }
     this.loading = true;
     const gen = this.gen;
     try {
@@ -107,36 +140,100 @@ export class NearbyTrees {
     }
   }
 
-  /** Puts every tree on its GPS spot as seen from where the camera is now. */
+  /**
+   * Puts every tree where it belongs as seen from where the camera is now.
+   * A tree found by its prints stands exactly. Others stand on their GPS spot,
+   * which is only roughly right: they are not moved for small GPS changes and
+   * glide (never jump) for big ones. A tree closer than GPS can tell is not
+   * drawn at all: any spot would be a guess, and several such trees would pile
+   * up in one place. It appears once the camera finds it.
+   */
   place(pose: CameraPose, fix: GeoSample | null): void {
     for (const tree of this.trees.values()) {
       if (tree.fix) {
-        tree.root.position.set(tree.fix.pos[0], tree.fix.pos[1], tree.fix.pos[2]);
-        tree.root.rotation.set(0, tree.fix.yaw, 0);
-        tree.root.setEnabled(true);
+        this.moveTo(tree, { x: tree.fix.pos[0], y: tree.fix.pos[1], z: tree.fix.pos[2], rotY: tree.fix.yaw }, true);
         continue;
       }
       const off = playerOffset(tree.anchor, fix);
-      // Standing on the tree's spot (within GPS error): it goes a little ahead, not into the player.
-      const camPos = off.x === 0 && off.z === 0 ? pose.ahead : pose.cam;
+      if (off.x === 0 && off.z === 0) {
+        this.hide(tree);
+        if (!tree.hinted && off.distanceM !== null) {
+          tree.hinted = true;
+          this.onRightHere?.({ title: tree.title, ownerName: tree.ownerName });
+        }
+        continue;
+      }
       const tr = computeRootTransform({
         camYaw: pose.camYaw,
         headingDeg: pose.headingDeg,
-        camPos,
+        camPos: pose.cam,
         playerEnu: off,
         floorY: pose.floorY,
         manual: NO_MANUAL,
       });
-      tree.root.position.set(tr.x, tr.y, tr.z);
-      tree.root.rotation.set(0, tr.rotY, 0);
-      tree.root.setEnabled(true);
+      this.moveTo(tree, { x: tr.x, y: tr.y, z: tr.z, rotY: tr.rotY }, false);
     }
     this.seek(fix);
   }
 
+  /** Each frame: trees on their way to a new spot glide on. */
+  update(dt: number): void {
+    const k = 1 - Math.exp(-GLIDE * Math.min(dt, 0.1));
+    for (const tree of this.trees.values()) {
+      const { at, to } = tree;
+      if (!at || !to) continue;
+      at.x += (to.x - at.x) * k;
+      at.y += (to.y - at.y) * k;
+      at.z += (to.z - at.z) * k;
+      at.rotY += turn(at.rotY, to.rotY) * k;
+      if (Math.hypot(to.x - at.x, to.y - at.y, to.z - at.z) < 0.005 && Math.abs(turn(at.rotY, to.rotY)) < 0.002) {
+        Object.assign(at, to);
+        tree.to = null;
+      }
+      this.apply(tree);
+    }
+  }
+
+  private moveTo(tree: Tree, spot: Spot, exact: boolean): void {
+    if (!tree.at) {
+      // First time drawn: it appears right there.
+      tree.at = { ...spot };
+      tree.to = null;
+      tree.root.setEnabled(true);
+      this.apply(tree);
+      return;
+    }
+    const goal = tree.to ?? tree.at;
+    const same = Math.hypot(spot.x - goal.x, spot.z - goal.z) < (exact ? 0.002 : STEADY_M) && Math.abs(turn(goal.rotY, spot.rotY)) < (exact ? 0.001 : STEADY_RAD);
+    // A rough spot that barely changed: stay put. The floor height is always followed.
+    if (same) {
+      goal.y = spot.y;
+      if (!tree.to && tree.at.y !== spot.y) tree.to = { ...tree.at, y: spot.y };
+      return;
+    }
+    tree.to = { ...spot };
+  }
+
+  private hide(tree: Tree): void {
+    tree.at = null;
+    tree.to = null;
+    tree.root.setEnabled(false);
+  }
+
+  private apply(tree: Tree): void {
+    const a = tree.at!;
+    tree.root.position.set(a.x, a.y, a.z);
+    tree.root.rotation.set(0, a.rotY, 0);
+  }
+
   /** AR finds the floor only after a moment: the trees follow it until then. */
   setFloor(y: number): void {
-    for (const t of this.trees.values()) if (!t.fix) t.root.position.y = y;
+    for (const t of this.trees.values()) {
+      if (t.fix || !t.at) continue;
+      t.at.y = y;
+      if (t.to) t.to.y = y;
+      t.root.position.y = y;
+    }
   }
 
   /**
@@ -145,33 +242,38 @@ export class NearbyTrees {
    * owner put it, and what this phone saw is added to its prints.
    */
   private seek(here: GeoSample | null): void {
-    // A search that ended without an answer (gave up, or nothing to look for) frees the camera.
-    if (this.finder?.finder.over) this.finder = null;
+    // A search that ended without an answer (gave up, or nothing to look for)
+    // frees the camera; the wait before trying that tree again starts now.
+    if (this.finder?.finder.over) {
+      const last = this.tried.get(this.finder.id);
+      if (last) last.atMs = this.now();
+      this.finder = null;
+    }
     if (this.finder || !here || !this.seeker?.canSeek()) return;
     let best: { id: string; tree: Tree; d: number } | null = null;
     for (const [id, tree] of this.trees) {
-      if (tree.fix || this.tried.has(id)) continue;
+      if (tree.fix || !this.mayTry(id, here)) continue;
       const d = distanceMeters(tree.anchor, here);
       if (d <= SEEK_WITHIN_M && (!best || d < best.d)) best = { id, tree, d };
     }
     if (!best) return;
     const { id } = best;
-    this.tried.add(id);
+    this.tried.set(id, { atMs: this.now(), where: here });
     const gen = this.gen;
     const seeker = this.seeker;
+    let sources: KindedPrint[] = [];
     const finder = new PhotoFinder({
       grabFrame: (w, ms): Promise<CameraFrame | null> => seeker.grabFrame(w, ms),
-      sources: () => loadPrints(id, { dark: darkHour() }),
-      found: (fix, print) => {
+      sources: async () => (sources = await loadPrints(id, { dark: darkHour() })),
+      found: (fix, print, match) => {
         if (this.finder?.finder === finder) this.finder = null;
         const tree = this.trees.get(id);
         if (gen !== this.gen || !tree) return;
         tree.fix = fix;
-        tree.root.position.set(fix.pos[0], fix.pos[1], fix.pos[2]);
-        tree.root.rotation.set(0, fix.yaw, 0);
-        tree.root.setEnabled(true);
+        // From its rough GPS spot it glides onto the exact one (or appears there).
+        this.moveTo(tree, { x: fix.pos[0], y: fix.pos[1], z: fix.pos[2], rotY: fix.yaw }, true);
         this.onFixed?.({ title: tree.title, ownerName: tree.ownerName });
-        void addCrowdPrint(id, print);
+        if (worthSharing(match, sources[match.source]?.kind === 'owner')) void addCrowdPrint(id, print);
       },
     });
     this.finder = { id, finder };
@@ -179,6 +281,18 @@ export class NearbyTrees {
       // Nothing to look for (no prints): let the next tree have a turn.
       if (!finder.running) finder.stop();
     });
+  }
+
+  /**
+   * A tree not found last time is tried again after a while, sooner if the
+   * player has walked to see the place from elsewhere.
+   */
+  private mayTry(id: string, here: GeoSample): boolean {
+    const last = this.tried.get(id);
+    if (!last) return true;
+    const waited = this.now() - last.atMs;
+    if (waited >= RETRY_AFTER_MS) return true;
+    return waited >= RETRY_MOVED_AFTER_MS && distanceMeters(last.where, here) >= RETRY_MOVED_M;
   }
 
   /** Stops looking (own tree search starts, or the camera closes). */
@@ -216,7 +330,7 @@ export class NearbyTrees {
     slot.renderer.setRealWorld(this.realWorld);
     // Hidden until placed: before that it would stand on the player.
     slot.root.setEnabled(false);
-    const tree: Tree = { ...slot, anchor, title, ownerName, fix: null };
+    const tree: Tree = { ...slot, anchor, title, ownerName, fix: null, at: null, to: null, hinted: false };
     this.trees.set(id, tree);
     return tree;
   }
@@ -224,8 +338,13 @@ export class NearbyTrees {
   private release(id: string, tree: Tree): void {
     if (this.finder?.id === id) this.stopSeeking();
     tree.renderer.sync([]);
-    tree.root.setEnabled(false);
+    this.hide(tree);
     this.trees.delete(id);
     this.pool.push({ root: tree.root, renderer: tree.renderer });
   }
+}
+
+/** Shortest turn from angle a to angle b, radians. */
+function turn(a: number, b: number): number {
+  return Math.atan2(Math.sin(b - a), Math.cos(b - a));
 }

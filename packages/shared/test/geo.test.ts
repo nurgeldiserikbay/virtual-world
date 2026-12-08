@@ -25,14 +25,33 @@ describe('geo', () => {
   });
 
   it('weights samples by accuracy and drops bad ones', () => {
+    const a = localToGeo(almaty, { x: 0, z: 0 });
+    const b = localToGeo(almaty, { x: 0, z: 2 });
     const avg = averageSamples([
-      { lat: 43, lng: 76, accuracyM: 5 },
-      { lat: 43.001, lng: 76, accuracyM: 5 },
+      { ...a, accuracyM: 5 },
+      { ...b, accuracyM: 10 },
       { lat: 44, lng: 77, accuracyM: 500 },
     ])!;
-    expect(avg.lat).toBeCloseTo(43.0005, 6);
-    expect(avg.lng).toBeCloseTo(76, 6);
-    expect(avg.accuracyM).toBeCloseTo(5 / Math.SQRT2, 6);
+    // 1/25 vs 1/100: the 5 m fix weighs four times as much.
+    const p = geoToLocal(almaty, avg);
+    expect(p.z).toBeCloseTo(0.4, 2);
+    expect(p.x).toBeCloseTo(0, 2);
+  });
+
+  it('leaves out a fix that jumped away from the others', () => {
+    const fixes = [0, 0.5, -0.4, 0.2, 40].map((z) => ({ ...localToGeo(almaty, { x: 0, z }), accuracyM: 6 }));
+    const p = geoToLocal(almaty, averageSamples(fixes)!);
+    expect(Math.abs(p.z)).toBeLessThan(0.5);
+  });
+
+  it('does not claim more accuracy than a few seconds of GPS can give', () => {
+    const fixes = Array.from({ length: 30 }, () => ({ ...almaty, accuracyM: 5 }));
+    expect(averageSamples(fixes)!.accuracyM).toBeCloseTo(4, 6);
+  });
+
+  it('reports how far the fixes really scatter', () => {
+    const fixes = [-6, 6, -6, 6].map((x) => ({ ...localToGeo(almaty, { x, z: 0 }), accuracyM: 5 }));
+    expect(averageSamples(fixes)!.accuracyM).toBeCloseTo(6, 1);
   });
 
   it('averages headings across north', () => {

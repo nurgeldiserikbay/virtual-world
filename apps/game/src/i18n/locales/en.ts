@@ -61,6 +61,7 @@ const en = {
   'nearby.one': "{name}'s tree is nearby!",
   'nearby.many': "{n} trees from other players nearby!",
   'nearby.fixed': "📍 {name}'s tree found its exact spot",
+  'nearby.lookAround': "🎄 {name}'s tree is right here — look around slowly and it will appear",
   'anchor.acc': '🛰️ accuracy {m} m',
   'anchor.sats': '🛰️ finding satellites…',
   'anchor.compassOff': '🧭 compass asleep',

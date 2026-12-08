@@ -62,6 +62,7 @@ const ru: Dict = {
   'nearby.one': "Рядом ёлка игрока {name}!",
   'nearby.many': "Рядом ёлки других игроков: {n}!",
   'nearby.fixed': "📍 Ёлка игрока {name} встала точно на своё место",
+  'nearby.lookAround': "🎄 Ёлка игрока {name} совсем рядом — медленно осмотритесь, и она появится",
   'anchor.acc': '🛰️ точность {m} м',
   'anchor.sats': '🛰️ ищем спутники…',
   'anchor.compassOff': '🧭 компас спит',

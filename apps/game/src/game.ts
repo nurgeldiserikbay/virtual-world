@@ -250,6 +250,7 @@ export class Game {
       }
     };
     this.nearby.onFixed = (tree) => this.toast(t('nearby.fixed', { name: tree.ownerName }), 'reward');
+    this.nearby.onRightHere = (tree) => this.toast(t('nearby.lookAround', { name: tree.ownerName }));
     // Nearby trees use the camera only when the player's own tree isn't being looked for.
     this.nearby.seeker = {
       canSeek: () => this.mode?.kind === 'ar' && !!(this.mode as unknown as RoomArMode).canSeeCamera && !this.room.finding,
@@ -258,6 +259,7 @@ export class Game {
 
     this.scene.onBeforeRenderObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
+      this.nearby.update(dt);
       // In AR the floor height becomes known only after the first hit-tests.
       // It is followed while it settles, then locked: moving the floor later
       // would move everything the player has placed.
@@ -1153,13 +1155,10 @@ export class Game {
     const forward = mode.camera.getDirection(Vector3.Forward());
     const camYaw = Math.atan2(forward.x, forward.z);
     const cam = mode.camera.globalPosition;
-    const len = Math.hypot(forward.x, forward.z) || 1;
-    const ahead = this.originAhead ?? { x: cam.x + (forward.x / len) * AHEAD_M, z: cam.z + (forward.z / len) * AHEAD_M };
     return {
       camYaw,
       headingDeg: this.compass.heading() ?? camYaw * (180 / Math.PI),
       cam: { x: cam.x, z: cam.z },
-      ahead,
       floorY: mode.floorY(),
     };
   }

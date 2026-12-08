@@ -62,6 +62,7 @@ const ja: Dict = {
   'nearby.one': "{name} さんのツリーが近くにあるよ！",
   'nearby.many': "近くにほかのプレイヤーのツリーが {n} 本！",
   'nearby.fixed': "📍 {name}さんのツリーが正確な位置に立ちました",
+  'nearby.lookAround': "🎄 {name}さんのツリーはすぐここにあります — ゆっくり見回すと現れます",
   'anchor.acc': '🛰️ 精度 {m} m',
   'anchor.sats': '🛰️ 衛星を探しています…',
   'anchor.compassOff': '🧭 コンパス停止中',
