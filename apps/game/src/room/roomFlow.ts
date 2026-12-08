@@ -53,6 +53,8 @@ export interface RoomHost {
    * in the middle of placing something; then settles it.
    */
   glideRoot(pos: Vector3, yaw: number): void;
+  /** The tree was found exactly in the real place (photos or QR marker). */
+  rootFound(): void;
   showRoot(show: boolean): void;
   /** The player gave up finding the room: line the tree up by GPS instead. */
   findSkipped(): void;
@@ -702,6 +704,7 @@ export class RoomFlow {
       this.host.showRoot(true);
       this.host.rootSettled();
     }
+    this.host.rootFound();
     this.host.toast(t(msg), 'reward');
     if (this.step?.startsWith('find')) this.close();
   }

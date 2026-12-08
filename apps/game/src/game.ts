@@ -107,6 +107,12 @@ export class Game {
   private placedThisSession = false;
   /** The scene root on its way to where the room search found it really is. */
   private rootGlide: { pos: Vector3; yaw: number } | null = null;
+  /**
+   * The scene root stands exactly in the real place this session: found by
+   * the room photos or QR marker, or the tree was set up just now. Only then
+   * may this phone vouch for where other trees stand from it.
+   */
+  private rootExact = false;
   private busy = false;
   private toastTimer = 0;
   /** Guest draft (LocalRepo) or the server (RemoteRepo). */
@@ -215,6 +221,10 @@ export class Game {
         toast: (text, kind) => this.toast(text, kind),
         rootSettled: () => this.rootSettled(),
         glideRoot: (pos, yaw) => this.glideRoot(pos, yaw),
+        rootFound: () => {
+          this.rootExact = true;
+          this.nearby.ownExact();
+        },
         showRoot: (show) => this.root.setEnabled(show),
         findSkipped: () => this.align(false),
         saveGpsSpot: () => {
@@ -253,6 +263,18 @@ export class Game {
       }
     };
     this.nearby.onFixed = (tree) => this.toast(t('nearby.fixed', { name: tree.ownerName }), 'reward');
+    this.nearby.own = () => {
+      const space = this.snapshot?.space;
+      if (!space || this.viewingSnapshot || this.openSpaceId) return null;
+      const g = this.rootGlide;
+      const pose = this.rootExact
+        ? g
+          ? { x: g.pos.x, y: g.pos.y, z: g.pos.z, yaw: g.yaw }
+          : { x: this.root.position.x, y: this.root.position.y, z: this.root.position.z, yaw: this.root.rotation.y }
+        : null;
+      return { id: space.id, pose, anchor: space.anchor ?? null, storey: space.room?.storey ?? null };
+    };
+    this.nearby.linker = (a, b, pose) => void this.remote?.addLink(a, b, pose).catch(() => undefined);
     this.nearby.onRightHere = (tree) => this.toast(t('nearby.lookAround', { name: tree.ownerName }));
     // Nearby trees use the camera only when the player's own tree isn't being looked for.
     this.nearby.seeker = {
@@ -1019,6 +1041,7 @@ export class Game {
     this.floorLocked = false;
     this.floorSeenAt = null;
     this.placedThisSession = false;
+    this.rootExact = false;
     const mode0 = this.mode;
     this.manual = { ...NO_MANUAL };
     const back = this.mode instanceof SlamMode && this.mode.resumed ? this.slamPlacement : null;
@@ -1299,6 +1322,8 @@ export class Game {
     // Not pinned while it moves, or the anchor would hold it back.
     (this.mode as unknown as { unpin?: () => void } | null)?.unpin?.();
     this.floorLocked = true;
+    // From now on GPS must not line the scene up again: it is going to its exact spot.
+    this.placedThisSession = true;
     this.rootGlide = { pos: pos.clone(), yaw };
   }
 
@@ -1442,6 +1467,8 @@ export class Game {
     }
     this.busy = true;
     const c = st.candidate;
+    // The first tree of the space set up right here: its spot is exact by definition.
+    const firstTree = !st.moving && st.def.category === 'trees' && !this.treeLocal() && !!this.mode?.needsAnchor;
     try {
       if (st.moving) {
         await this.repo.move(this.snapshot.space.id, st.moving.id, { pos: c.pos, rot: c.rot, parentId: c.parentId, slotIndex: c.slotIndex }, st.moving.version);
@@ -1454,6 +1481,10 @@ export class Game {
         );
         track((st.def.hangSlots?.length ?? 0) > 0 ? 'tree_placed' : 'item_placed', { item: st.def.id, cat: st.def.category });
         if (!this.placedThisSession) this.rootSettled();
+        if (firstTree) {
+          this.rootExact = true;
+          this.nearby.ownExact();
+        }
         // Ornaments and small decor are usually placed in series.
         if (st.def.placement === 'floor') this.controller.cancel();
       }

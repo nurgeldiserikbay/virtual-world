@@ -314,6 +314,11 @@ export class RemoteRepo implements SpaceRepository {
     return (await requestNow<{ spaces: (Space & { ownerName: string; placements: Placement[] })[] }>('GET', `/cells/${cell}/trees`, null)).spaces;
   }
 
+  /** This phone saw trees `a` and `b` exactly at once: where `b` stands in `a`'s frame. */
+  async addLink(a: string, b: string, pose: { x: number; y: number; z: number; yaw: number }): Promise<boolean> {
+    return (await request<{ trusted: boolean }>('POST', '/links', this.token, { a, b, pose })).trusted;
+  }
+
   async visit(spaceId: string): Promise<void> {
     await request('POST', `/spaces/${spaceId}/visit`, this.token);
   }

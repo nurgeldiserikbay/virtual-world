@@ -272,6 +272,43 @@ describe('trees by map cell', () => {
   });
 });
 
+describe('trees seen together', () => {
+  it('trusts a link once two players saw it the same way, and gives it with the cell', async () => {
+    const lat = 43.2611;
+    const lng = 76.9301;
+    const tree = async (name: string) => {
+      const t = await register(name);
+      const id = (await call('POST', '/api/me/space', t)).body.space.id;
+      await call('PUT', `/api/spaces/${id}/anchor`, t, { lat, lng, headingDeg: 0, accuracyM: 5, createdAt: new Date().toISOString() });
+      await call('PATCH', `/api/spaces/${id}`, t, { visibility: 'public' });
+      await call('POST', `/api/spaces/${id}/placements`, t, floor('ny-tree', 0, 0));
+      return { t, id };
+    };
+    const A = await tree('Альфа');
+    const B = await tree('Бета');
+    const pose = { x: 3, y: 0, z: -1.5, yaw: 0.5 };
+    const seen1 = await call('POST', '/api/links', A.t, { a: A.id, b: B.id, pose });
+    expect(seen1.body).toEqual({ trusted: false });
+    // A guest can't add links; a wild pose is refused.
+    expect((await call('POST', '/api/links', undefined, { a: A.id, b: B.id, pose })).status).toBe(401);
+    expect((await call('POST', '/api/links', A.t, { a: A.id, b: B.id, pose: { ...pose, x: 500 } })).status).toBe(422);
+    // The second player saw it from B's side: B→A, a few centimetres off. Same link.
+    const c = Math.cos(-0.5);
+    const s = Math.sin(-0.5);
+    const back = { x: -(3 * c + -1.5 * s), y: 0, z: -(-3 * s + -1.5 * c), yaw: -0.5 };
+    const seen2 = await call('POST', '/api/links', B.t, { a: B.id, b: A.id, pose: { ...back, x: back.x + 0.04 } });
+    expect(seen2.body).toEqual({ trusted: true });
+    const cell = (await app.server.inject({ method: 'GET', url: `/api/cells/${cellOf(lat, lng)}/trees` })).json() as Json;
+    const la = cell.spaces.find((x: Json) => x.id === A.id).links;
+    const lb = cell.spaces.find((x: Json) => x.id === B.id).links;
+    expect(la).toHaveLength(1);
+    expect(la[0].to).toBe(B.id);
+    expect(la[0].pose.x).toBeCloseTo(3, 1);
+    expect(lb[0].to).toBe(A.id);
+    expect(lb[0].pose.yaw).toBeCloseTo(-0.5, 2);
+  });
+});
+
 describe('real walls and tables', () => {
   it('puts stickers on walls and lanterns on real tables, within reach', async () => {
     const t = await register();

@@ -295,4 +295,17 @@ ALTER TABLE spaces ADD COLUMN cell text;
 
 CREATE INDEX spaces_cell_idx ON spaces (cell) WHERE deleted_at IS NULL AND cell IS NOT NULL
 `,
+  `
+CREATE TABLE space_links (
+  a text NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  b text NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  observer text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pose jsonb NOT NULL,
+  at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (a, b, observer),
+  CHECK (a < b)
+);
+
+CREATE INDEX space_links_b_idx ON space_links (b)
+`,
 ];

@@ -1,7 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { cellsAround, distanceMeters, type Anchor, type DefLookup, type GeoSample, type Placement, type Space } from '@vw/shared';
+import { cellsAround, compose, distanceMeters, invert, relative, type Anchor, type DefLookup, type GeoSample, type Placement, type Pose, type Space } from '@vw/shared';
 import { ItemRenderer } from './render/itemRenderer';
 import { RemoteRepo } from './data/remoteRepo';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
@@ -9,6 +9,27 @@ import type { CameraFrame } from './modes/types';
 import { darkHour, PhotoFinder } from './room/photoFinder';
 import { addCrowdPrint, loadPrints, worthSharing, type KindedPrint } from './room/printStore';
 import type { RootFix } from './room/relocMath';
+
+/** A trusted link from a tree: where tree `to` stands in this tree's frame (see shared/links.ts). */
+export interface TreeLink {
+  to: string;
+  pose: Pose;
+}
+
+type CellTree = Space & { ownerName: string; placements: Placement[]; links?: TreeLink[] };
+
+/** The player's own tree, as the nearby trees need it. */
+export interface OwnTree {
+  id: string;
+  /** Where its frame stands in the scene, when that is known exactly (found or just set up); else null. */
+  pose: Pose | null;
+  anchor: Anchor | null;
+  /** Floor it was set up on, if the owner said. */
+  storey: number | null;
+}
+
+/** Within this distance of the player's own tree, its floor counts as the player's floor. */
+const SAME_BUILDING_M = 40;
 
 /** At most this many trees around are drawn, the nearest. */
 const MAX_TREES = 8;
@@ -43,6 +64,10 @@ interface Tree {
   ownerName: string;
   /** Found in the camera by its place prints: stands exactly there, GPS no longer moves it. */
   fix: RootFix | null;
+  /** How the exact spot was found: by this phone's camera, or through a trusted link to another tree. */
+  fixedBy: 'camera' | 'link' | null;
+  /** Trusted links of this tree. */
+  links: TreeLink[];
   /** Where the tree stands now (null: not drawn). */
   at: Spot | null;
   /** Where it is gliding to. */
@@ -89,6 +114,14 @@ export class NearbyTrees {
    * it is not drawn until the camera finds it, so the player is asked to look around.
    */
   onRightHere: ((tree: { title: string; ownerName: string }) => void) | null = null;
+  /** Set by the game: the player's own tree (for links and the floor). */
+  own: (() => OwnTree | null) | null = null;
+  /** Set by the game: sends what this phone saw of two trees at once (signed-in players only). */
+  linker: ((a: string, b: string, poseOfBInA: Pose) => void) | null = null;
+  /** Links of the player's own tree, from the cell answer. */
+  private ownLinks: TreeLink[] = [];
+  /** Pairs already sent this session. */
+  private readonly linked = new Set<string>();
   /** Set by the game: lets nearby trees use the camera. */
   seeker: NearbySeeker | null = null;
   private finder: { id: string; finder: PhotoFinder } | null = null;
@@ -126,13 +159,20 @@ export class NearbyTrees {
     try {
       const answers = await Promise.allSettled(cells.map((c) => RemoteRepo.cellTrees(c)));
       if (gen !== this.gen) return;
-      const ok = answers.filter((a): a is PromiseFulfilledResult<(Space & { ownerName: string; placements: Placement[] })[]> => a.status === 'fulfilled');
+      const ok = answers.filter((a): a is PromiseFulfilledResult<CellTree[]> => a.status === 'fulfilled');
       if (!ok.length) return;
       this.lookedCell = cells[0]!;
       this.lookedAtMs = this.now();
-      const keep = ok
-        .flatMap((a) => a.value)
+      // One tree once, even if two cells' answers (cached at different times) both hold it.
+      const all = [...new Map(ok.flatMap((a) => a.value).map((s) => [s.id, s] as const)).values()];
+      const own = this.own?.() ?? null;
+      const mine = own ? all.find((s) => s.id === own.id) : undefined;
+      if (mine) this.ownLinks = mine.links ?? [];
+      // In the same building as the player's own tree, trees set up on another floor are above or below: not here.
+      const floor = own?.storey != null && own.anchor && distanceMeters(own.anchor, fix) < SAME_BUILDING_M ? own.storey : null;
+      const keep = all
         .filter((s) => s.id !== excludeSpaceId && s.anchor && s.placements.length)
+        .filter((s) => floor === null || s.room?.storey == null || s.room.storey === floor)
         .map((s) => ({ ...s, distanceM: distanceMeters(s.anchor!, fix) }))
         .sort((a, b) => a.distanceM - b.distanceM)
         .slice(0, MAX_TREES);
@@ -145,12 +185,18 @@ export class NearbyTrees {
       for (const s of keep) {
         const tree = this.trees.get(s.id) ?? this.take(s.id, s.anchor!, s.title, s.ownerName);
         // The tree was moved to another spot: what was found no longer holds.
-        if (tree.fix && (tree.anchor.lat !== s.anchor!.lat || tree.anchor.lng !== s.anchor!.lng)) tree.fix = null;
+        if (tree.fix && (tree.anchor.lat !== s.anchor!.lat || tree.anchor.lng !== s.anchor!.lng)) {
+          tree.fix = null;
+          tree.fixedBy = null;
+        }
         tree.anchor = s.anchor!;
+        tree.links = s.links ?? [];
         tree.renderer.sync(s.placements as Placement[]);
         found.push({ title: s.title, ownerName: s.ownerName, distanceM: s.distanceM });
       }
       this.onLoaded?.(found);
+      // New trees or new links: some may now stand exactly through a tree already found.
+      this.spread();
     } catch {
       // No server or no network: the player's own space still works.
     } finally {
@@ -288,9 +334,11 @@ export class NearbyTrees {
         const tree = this.trees.get(id);
         if (gen !== this.gen || !tree) return;
         tree.fix = fix;
+        tree.fixedBy = 'camera';
         // From its rough GPS spot it glides onto the exact one (or appears there).
         this.moveTo(tree, { x: fix.pos[0], y: fix.pos[1], z: fix.pos[2], rotY: fix.yaw }, true);
         this.onFixed?.({ title: tree.title, ownerName: tree.ownerName });
+        this.exact(id);
         if (worthSharing(match, sources[match.source]?.kind === 'owner')) void addCrowdPrint(id, print);
       },
     });
@@ -313,6 +361,78 @@ export class NearbyTrees {
     return waited >= RETRY_MOVED_AFTER_MS && distanceMeters(last.where, here) >= RETRY_MOVED_M;
   }
 
+  /** The player's own tree now stands exactly (found by the camera or QR, or just set up). */
+  ownExact(): void {
+    const own = this.own?.();
+    if (own?.pose) this.exact(own.id);
+  }
+
+  // ---------- trees seen together ----------
+
+  /**
+   * Tree `id` was just put exactly by this phone itself (camera, QR, or the
+   * player's own fresh tree): tell the server where it stands from every other
+   * tree this phone has exactly right now, then let trusted links place the rest.
+   * Trees placed only through a link are never reported: a link must not vouch for itself.
+   */
+  private exact(id: string): void {
+    const seen = this.seenExactly();
+    const here = seen.get(id);
+    if (here && this.linker) {
+      for (const [other, pose] of seen) {
+        if (other === id) continue;
+        const key = id < other ? `${id}|${other}` : `${other}|${id}`;
+        if (this.linked.has(key)) continue;
+        this.linked.add(key);
+        this.linker(other, id, relative(pose, here));
+      }
+    }
+    this.spread();
+  }
+
+  /** Trees this phone has put exactly by itself, with where they stand in the scene. */
+  private seenExactly(): Map<string, Pose> {
+    const out = new Map<string, Pose>();
+    const own = this.own?.();
+    if (own?.pose) out.set(own.id, own.pose);
+    for (const [id, t] of this.trees) if (t.fix && t.fixedBy === 'camera') out.set(id, poseOf(t.fix));
+    return out;
+  }
+
+  /** Every tree with a trusted link to a tree that stands exactly goes exactly where the link says. */
+  private spread(): void {
+    const own = this.own?.();
+    const known = new Map<string, Pose>();
+    if (own?.pose) known.set(own.id, own.pose);
+    for (const [id, t] of this.trees) if (t.fix) known.set(id, poseOf(t.fix));
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [id, t] of this.trees) {
+        if (known.has(id)) continue;
+        let at: Pose | null = null;
+        // This tree's own links: `to` stands at link.pose in this tree's frame.
+        for (const l of t.links) {
+          const e = known.get(l.to);
+          if (e) at = compose(e, invert(l.pose));
+        }
+        // The player's own tree's links: this tree stands at link.pose in the own frame.
+        if (!at && own?.pose && known.has(own.id)) {
+          const l = this.ownLinks.find((x) => x.to === id);
+          if (l) at = compose(own.pose, l.pose);
+        }
+        if (!at) continue;
+        t.fix = { pos: [at.x, at.y, at.z], yaw: at.yaw };
+        t.fixedBy = 'link';
+        known.set(id, at);
+        changed = true;
+        this.moveTo(t, { x: at.x, y: at.y, z: at.z, rotY: at.yaw }, true);
+        t.root.setEnabled(true);
+        this.onFixed?.({ title: t.title, ownerName: t.ownerName });
+      }
+    }
+  }
+
   /** Stops looking (own tree search starts, or the camera closes). */
   stopSeeking(): void {
     this.finder?.finder.stop();
@@ -330,6 +450,8 @@ export class NearbyTrees {
     this.lookedCell = null;
     this.stopSeeking();
     this.tried.clear();
+    this.linked.clear();
+    this.ownLinks = [];
     for (const [id, tree] of this.trees) this.release(id, tree);
   }
 
@@ -348,7 +470,7 @@ export class NearbyTrees {
     slot.renderer.setRealWorld(this.realWorld);
     // Hidden until placed: before that it would stand on the player.
     slot.root.setEnabled(false);
-    const tree: Tree = { ...slot, anchor, title, ownerName, fix: null, at: null, to: null, hinted: false };
+    const tree: Tree = { ...slot, anchor, title, ownerName, fix: null, fixedBy: null, links: [], at: null, to: null, hinted: false };
     this.trees.set(id, tree);
     return tree;
   }
@@ -365,4 +487,8 @@ export class NearbyTrees {
 /** Shortest turn from angle a to angle b, radians. */
 function turn(a: number, b: number): number {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a));
+}
+
+function poseOf(f: RootFix): Pose {
+  return { x: f.pos[0], y: f.pos[1], z: f.pos[2], yaw: f.yaw };
 }
