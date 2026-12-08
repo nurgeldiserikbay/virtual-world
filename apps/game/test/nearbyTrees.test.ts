@@ -159,56 +159,63 @@ describe('asking for trees by map cell', async () => {
   });
 });
 
-describe('trees seen together', async () => {
+describe('islands: scenes stitched together', async () => {
   const { vi } = await import('vitest');
   const { RemoteRepo } = await import('../src/data/remoteRepo');
-  const { compose, relative } = await import('@vw/shared');
+  const { compose, invert, relative, cellOf } = await import('@vw/shared');
   type P = { x: number; y: number; z: number; yaw: number };
   const ownPose: P = { x: 1, y: 0, z: -2, yaw: 0.4 };
+  const place = (island: string, islandPose: P) => ({ cell: cellOf(at(0).lat, at(0).lng), pose: islandPose, island, islandPose, source: 'stitched' as const });
   const space = (id: string, north: number, extra: Record<string, unknown> = {}) => ({
     id, title: id, ownerName: id, anchor: { ...at(north, 0, 5), headingDeg: 0, createdAt: '' }, room: null,
     placements: [{ id: `${id}-p`, itemDefId: 'x', parentId: null, slotIndex: null, pos: { x: 0, y: 0, z: 0 }, rot: [0, 0, 0, 1], status: 'placed' }],
     ...extra,
   });
 
-  it('a tree linked to the player’s own tree stands exactly as soon as the own tree does, and is never reported back', async () => {
+  it('when the own scene stands exactly, every scene of its island does too, and none is reported as seen', async () => {
     const { trees } = setup();
     const sent: string[] = [];
     let exact = false;
-    trees.own = () => ({ id: 'mine', pose: exact ? ownPose : null, anchor: null, storey: null });
+    const ownIn: P = { x: 5, y: 0, z: 2, yaw: -0.2 };
+    const bIn: P = { x: 8, y: 0, z: 2.5, yaw: 0.9 };
+    trees.own = () => ({ id: 'mine', pose: exact ? ownPose : null, place: place('I', ownIn), anchor: null, storey: null });
     trees.linker = (a, b) => sent.push(`${a}>${b}`);
-    // B stands 3 m to the side of the own tree, turned: as two players agreed.
-    const bInOwn: P = { x: 3, y: 0, z: 0.5, yaw: 1.1 };
     const spy = vi.spyOn(RemoteRepo, 'cellTrees').mockImplementation(async (c: string) =>
-      c === (await import('@vw/shared')).cellOf(at(0).lat, at(0).lng) ? ([space('mine', 0, { links: [{ to: 'B', pose: bInOwn }] }), space('B', 3)] as never) : [],
+      c === cellOf(at(0).lat, at(0).lng) ? ([space('mine', 0, { place: place('I', ownIn) }), space('B', 3, { place: place('I', bIn) })] as never) : [],
     );
     await trees.refresh(at(0), 'mine');
-    const b = (trees as unknown as { trees: Map<string, { fix: unknown; root: { position: { x: number; z: number } } }> }).trees.get('B')!;
+    const b = (trees as unknown as { trees: Map<string, { fix: unknown }> }).trees.get('B')!;
     expect(b.fix).toBe(null);
     exact = true;
     trees.ownExact();
-    const want = compose(ownPose, bInOwn);
-    expect(b.fix).toEqual({ pos: [want.x, want.y, want.z], yaw: want.yaw });
-    // Placed through a link: no report of it as a sighting.
+    // The island's frame from the own scene, then B where the island has it.
+    const want = compose(compose(ownPose, invert(ownIn)), bIn);
+    const got = b.fix as { pos: number[]; yaw: number };
+    expect(got.pos[0]).toBeCloseTo(want.x, 9);
+    expect(got.pos[2]).toBeCloseTo(want.z, 9);
+    expect(got.yaw).toBeCloseTo(want.yaw, 9);
+    // B is where B is relative to the own scene, exactly as stitched.
+    const rel = relative(ownPose, { x: got.pos[0]!, y: got.pos[1]!, z: got.pos[2]!, yaw: got.yaw });
+    const stitched = relative(ownIn, bIn);
+    expect(rel.x).toBeCloseTo(stitched.x, 9);
+    expect(rel.yaw).toBeCloseTo(stitched.yaw, 9);
     expect(sent).toEqual([]);
     spy.mockRestore();
   });
 
-  it('a tree the camera found while the own tree stands exactly is reported once, from the own tree', async () => {
+  it('a scene of another island seen directly is reported once, from the own scene', () => {
     const { trees } = setup();
     const sent: { a: string; b: string; pose: P }[] = [];
-    trees.own = () => ({ id: 'mine', pose: ownPose, anchor: null, storey: null });
+    trees.own = () => ({ id: 'mine', pose: ownPose, place: null, anchor: null, storey: null });
     trees.linker = (a, b, pose) => sent.push({ a, b, pose });
-    const t = (trees as unknown as { trees: Map<string, { fix: unknown; fixedBy: string }> }).trees.get('t1')!;
+    trees.ownExact();
     const seen: P = { x: 4, y: 0, z: 1, yaw: -0.3 };
-    t.fix = { pos: [seen.x, seen.y, seen.z], yaw: seen.yaw };
-    t.fixedBy = 'camera';
-    const exactOf = (id: string) => (trees as unknown as { exact(id: string): void }).exact(id);
-    exactOf('t1');
-    exactOf('t1');
+    const priv = trees as unknown as { direct: Map<string, P>; report(id: string): void };
+    priv.direct.set('t1', seen);
+    priv.report('t1');
+    priv.report('t1');
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.a).toBe('mine');
-    expect(sent[0]!.b).toBe('t1');
+    expect(sent[0]).toMatchObject({ a: 'mine', b: 't1' });
     const r = relative(ownPose, seen);
     expect(sent[0]!.pose.x).toBeCloseTo(r.x, 9);
     expect(sent[0]!.pose.yaw).toBeCloseTo(r.yaw, 9);
@@ -216,7 +223,7 @@ describe('trees seen together', async () => {
 
   it('in the player’s own building, trees set up on another floor are not drawn', async () => {
     const { trees } = setup();
-    trees.own = () => ({ id: 'mine', pose: null, anchor: { ...at(0), headingDeg: 0, createdAt: '' }, storey: 5 });
+    trees.own = () => ({ id: 'mine', pose: null, place: null, anchor: { ...at(0), headingDeg: 0, createdAt: '' }, storey: 5 });
     const spy = vi.spyOn(RemoteRepo, 'cellTrees').mockImplementation(async () => [
       space('upstairs', 5, { room: { storey: 6 } }),
       space('samefloor', 6, { room: { storey: 5 } }),

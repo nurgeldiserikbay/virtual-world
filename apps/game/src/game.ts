@@ -22,8 +22,7 @@ import {
   type Role,
   type SpaceRepository,
   type SpaceSnapshot,
-  type SpaceVisibility,
-} from '@vw/shared';
+  type SpaceVisibility, gpsPlace } from '@vw/shared';
 import type { LocalRepo } from './data/localRepo';
 import { auth, RemoteRepo, setSlowRequestHandler } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
@@ -272,7 +271,8 @@ export class Game {
           ? { x: g.pos.x, y: g.pos.y, z: g.pos.z, yaw: g.yaw }
           : { x: this.root.position.x, y: this.root.position.y, z: this.root.position.z, yaw: this.root.rotation.y }
         : null;
-      return { id: space.id, pose, anchor: space.anchor ?? null, storey: space.room?.storey ?? null };
+      const place = space.place ?? (space.anchor ? gpsPlace(space.id, space.anchor) : null);
+      return { id: space.id, pose, place, anchor: space.anchor ?? null, storey: space.room?.storey ?? null };
     };
     this.nearby.linker = (a, b, pose) => void this.remote?.addLink(a, b, pose).catch(() => undefined);
     this.nearby.onRightHere = (tree) => this.toast(t('nearby.lookAround', { name: tree.ownerName }));

@@ -279,6 +279,12 @@ export function quatMul(a: Quat, b: Quat): Quat {
 }
 
 /** A camera pose in the world turned into the space's frame, once the space is found there. */
+/** Inverse of {@link worldPoseToLocal}: a pose in the root's frame, put into the frame the root stands in. */
+export function localPoseToWorld(fix: RootFix, pose: CamPose): CamPose {
+  const h = fix.yaw / 2;
+  return { pos: add(turnY(fix.yaw, pose.pos), fix.pos), rot: quatMul([0, Math.sin(h), 0, Math.cos(h)], pose.rot) };
+}
+
 export function worldPoseToLocal(fix: RootFix, pose: CamPose): CamPose {
   const h = -fix.yaw / 2;
   return { pos: turnY(-fix.yaw, sub(pose.pos, fix.pos)), rot: quatMul([0, Math.sin(h), 0, Math.cos(h)], pose.rot) };
