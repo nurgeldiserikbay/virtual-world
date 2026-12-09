@@ -223,7 +223,8 @@ export class WebXrArMode implements ViewMode {
     } as XRSessionInit);
     // Reading the camera image every frame costs time: only while a picture is wanted.
     mode.camAccess?.detach();
-    if (mode.camAccess) await mode.startHand(scene);
+    // The hand network loads a few seconds in: the camera and tracking come first.
+    if (mode.camAccess) window.setTimeout(() => void mode.startHand(scene), HAND_DELAY_MS);
     mode.startedAt = performance.now();
     const session = xr.baseExperience.sessionManager.session;
     session.addEventListener('select', () => mode.onTap?.());
@@ -282,6 +283,12 @@ export class WebXrArMode implements ViewMode {
   /** True when the phone gives a depth map (aiming at furniture works, items hide behind it). */
   get hasDepth(): boolean {
     return !!this.depth;
+  }
+
+  /** One line for the on-screen diagnostics (?debug=1). */
+  debugInfo(): string {
+    const tier = TIERS[rememberedTier()]!;
+    return `xr anchors:${!!this.anchors} cam:${!!this.camAccess} depth:${!!this.depth} occl:${this.occlusion} hand:${this.hand ? this.hand.state : 'off'} tier:${tier.anchors ? 'a' : ''}${tier.camera ? 'c' : ''}${tier.depth ? 'd' : ''} hit:${this.lastHit ? 'y' : 'n'} dAim:${this.depthAim.fresh(DEPTH_HOLD_MS) ? 'y' : 'n'}`;
   }
 
   private async startHand(scene: Scene): Promise<void> {
@@ -620,6 +627,8 @@ const FLOOR_WAIT_MS = 7000;
 const HIT_HOLD_MS = 250;
 /** How long a depth reading under the aim stays valid. */
 const DEPTH_HOLD_MS = 250;
+/** Seconds into the session before the hand network loads. */
+const HAND_DELAY_MS = 3000;
 
 type Tier = { anchors: boolean; camera: boolean; depth: boolean };
 

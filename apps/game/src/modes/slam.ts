@@ -104,6 +104,8 @@ export class SlamMode implements ViewMode {
   private tracking = false;
   /** What the engine reports, for the on-screen diagnostics (?debug). */
   private status = { camera: '-', tracking: '-', reason: '-', frames: 0, poses: 0 };
+  /** The camera frame the scene was last drawn on. */
+  private drawnFrame = -1;
   private exposure: number | null = null;
   private disposed = false;
   private paused = false;
@@ -207,6 +209,19 @@ export class SlamMode implements ViewMode {
         true,
       );
     });
+  }
+
+  /**
+   * True when the engine has a camera frame the scene hasn't been drawn on.
+   * The canvas isn't cleared in this mode (the camera picture is under the
+   * scene), so drawing twice on one picture leaves a copy of every item
+   * behind when the phone moves: on phones whose camera gives fewer frames
+   * than the game draws (Galaxy A51 indoors), trees were "smeared".
+   */
+  takeFrame(): boolean {
+    if (this.paused || this.status.frames === this.drawnFrame) return false;
+    this.drawnFrame = this.status.frames;
+    return true;
   }
 
   /** One line for the on-screen diagnostics. */

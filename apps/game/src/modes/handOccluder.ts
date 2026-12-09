@@ -237,6 +237,11 @@ export class HandOccluder {
     this.mesh.scaling.set(2 * d * tanX * 1.4, 2 * d * tanY * 1.4, 1);
   }
 
+  /** For diagnostics: loading, running, or stopped. */
+  get state(): string {
+    return this.stopped ? 'stopped' : this.ready ? (this.mesh.isEnabled() ? 'on' : 'idle') : 'loading';
+  }
+
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;

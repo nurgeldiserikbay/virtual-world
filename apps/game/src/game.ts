@@ -883,6 +883,8 @@ export class Game {
       const now = performance.now();
       // A frame budget a little under the cap absorbs the display's timing jitter.
       if (this.frameCap && now - this.lastFrame < this.frameCap - 4) return;
+      // Camera in the page: one drawing per camera picture, never two on the same one.
+      if (this.mode instanceof SlamMode && !this.mode.takeFrame()) return;
       this.lastFrame = now;
       this.scene.render();
     });
@@ -1913,6 +1915,8 @@ export class Game {
     const m = this.mode;
     const lines = [`mode:${m?.kind ?? 'menu'} ar:${this.arSupported} ua:${navigator.userAgent.slice(0, 60)}`];
     if (m instanceof SlamMode) lines.push(m.debugInfo());
+    const info = (m as { debugInfo?: () => string } | null)?.debugInfo;
+    if (m && !(m instanceof SlamMode) && info) lines.push(info.call(m));
     if (m) {
       const c = m.camera.globalPosition;
       lines.push(`root ${this.root.position.x.toFixed(2)} ${this.root.position.z.toFixed(2)} rot ${this.root.rotation.y.toFixed(2)}`);
