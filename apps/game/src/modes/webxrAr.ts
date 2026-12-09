@@ -9,6 +9,7 @@ import type { WebXRAnchorSystem, IWebXRAnchor } from '@babylonjs/core/XR/feature
 import '@babylonjs/core/XR/features/WebXRAnchorSystem';
 import type { WebXRRawCameraAccess } from '@babylonjs/core/XR/features/WebXRRawCameraAccess';
 import '@babylonjs/core/XR/features/WebXRRawCameraAccess';
+import type { WebXRDepthSensing } from '@babylonjs/core/XR/features/WebXRDepthSensing';
 import '@babylonjs/core/XR/features/WebXRDepthSensing';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
@@ -19,6 +20,8 @@ import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
 import { rayFloorIntersection, type CameraFrame, type LightReading, type ViewMode } from './types';
+import { DepthAim, pickSurface } from './arDepth';
+import type { HandOccluder } from './handOccluder';
 
 export { isArSupported } from './arSupport';
 
@@ -50,6 +53,11 @@ export class WebXrArMode implements ViewMode {
   private grabs = 0;
   /** True when real objects hide the items behind them (depth sensing works on this phone). */
   occlusion = false;
+  /** The phone's depth map, when it has one: aiming at sofas and plain walls, and occlusion. */
+  private depth: WebXRDepthSensing | null = null;
+  private readonly depthAim = new DepthAim();
+  /** The player's hand hides the decorations behind it (camera frames + a small network). */
+  private hand: HandOccluder | null = null;
 
   private constructor(
     private readonly scene: Scene,
@@ -155,18 +163,31 @@ export class WebXrArMode implements ViewMode {
     } catch {
       mode.camAccess = null;
     }
-    // Depth: real furniture hides the items behind it. Too heavy for weak phones.
-    if (tier.depth && occlusionWanted()) {
+    // Depth: what is under the aim (a sofa, a plain wall) and real furniture
+    // hiding the items behind it. Read on the CPU: a few lookups per frame for
+    // the aim, and a small (~160×90) texture for occlusion, light even on weak phones.
+    if (tier.depth) {
+      const occlude = occlusionWanted();
       try {
-        fm.enableFeature(
+        mode.depth = fm.enableFeature(
           WebXRFeatureName.DEPTH_SENSING,
           'latest',
-          { usagePreference: ['gpu', 'cpu'], dataFormatPreference: ['luminance-alpha', 'float', 'ushort'], useToleranceFactorForDepthSensing: true },
+          {
+            usagePreference: ['cpu', 'gpu'],
+            dataFormatPreference: ['luminance-alpha', 'float', 'ushort'],
+            useToleranceFactorForDepthSensing: true,
+            disableDepthSensingOnMaterials: !occlude,
+          },
           true,
           false,
-        );
-        mode.occlusion = true;
+        ) as WebXRDepthSensing;
+        mode.occlusion = occlude;
+        mode.depth.onGetDepthInMetersAvailable.add((depthAt) => {
+          mode.depthAim.sample(mode.camera, depthAt);
+          mode.hand?.depthSample(depthAt);
+        });
       } catch {
+        mode.depth = null;
         mode.occlusion = false;
       }
     }
@@ -197,15 +218,17 @@ export class WebXrArMode implements ViewMode {
     });
 
     await xr.baseExperience.enterXRAsync('immersive-ar', 'local-floor', xr.renderTarget, {
-      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation', ...(tier.anchors ? ['anchors'] : []), ...(tier.camera ? ['camera-access'] : []), ...(mode.occlusion ? ['depth-sensing'] : [])],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'local-floor', 'light-estimation', ...(tier.anchors ? ['anchors'] : []), ...(tier.camera ? ['camera-access'] : []), ...(mode.depth ? ['depth-sensing'] : [])],
       domOverlay: { root: overlay },
     } as XRSessionInit);
     // Reading the camera image every frame costs time: only while a picture is wanted.
     mode.camAccess?.detach();
+    if (mode.camAccess) await mode.startHand(scene);
     mode.startedAt = performance.now();
     const session = xr.baseExperience.sessionManager.session;
     session.addEventListener('select', () => mode.onTap?.());
     xr.baseExperience.sessionManager.onXRSessionEnded.add(() => {
+      mode.hand?.stop();
       if (!mode.ended) {
         mode.ended = true;
         mode.onEnded?.();
@@ -249,7 +272,27 @@ export class WebXrArMode implements ViewMode {
   }
 
   surfaceHit(): { point: Vector3; normal: Vector3 } | null {
-    return this.lastHit && this.lastNormal ? { point: this.lastHit.clone(), normal: this.lastNormal.clone() } : null;
+    const hit = this.lastHit && this.lastNormal ? { point: this.lastHit, normal: this.lastNormal } : null;
+    const hitDistance = hit ? Vector3.Distance(this.camera.globalPosition, hit.point) : Infinity;
+    // The hit test knows planes exactly; the depth map also sees sofas, armchairs and plain walls.
+    const s = pickSurface(hit, hitDistance, this.depthAim.fresh(DEPTH_HOLD_MS));
+    return s ? { point: s.point.clone(), normal: s.normal.clone() } : null;
+  }
+
+  /** True when the phone gives a depth map (aiming at furniture works, items hide behind it). */
+  get hasDepth(): boolean {
+    return !!this.depth;
+  }
+
+  private async startHand(scene: Scene): Promise<void> {
+    try {
+      const { HandOccluder, handOcclusionWanted } = await import('./handOccluder');
+      if (!handOcclusionWanted() || this.ended) return;
+      // Weak phones look for the hand less often: the network shares their few cores.
+      this.hand = new HandOccluder(scene, this, weakPhone() ? 160 : 100);
+    } catch {
+      this.hand = null;
+    }
   }
 
   /**
@@ -351,12 +394,27 @@ export class WebXrArMode implements ViewMode {
    * moment. The image is read during the XR frame (it is only valid then).
    */
   grabFrame(maxWidth = 1280, timeoutMs = 1500): Promise<CameraFrame | null> {
+    return this.grabWith((tex, intr) => this.readFrame(tex, intr, maxWidth), timeoutMs);
+  }
+
+  /**
+   * A small camera frame (RGBA, rows top-down), scaled down on the GPU so only
+   * a few hundred KB are read back: cheap enough to do several times a second.
+   */
+  grabSmall(maxWidth: number, timeoutMs = 500): Promise<ImageData | null> {
+    return this.grabWith((tex, intr) => this.readSmall(tex, intr, maxWidth), timeoutMs);
+  }
+
+  private grabWith<T>(
+    reader: (tex: BaseTexture | undefined, intr: { u0: number; v0: number; ax: number; ay: number; width: number; height: number } | undefined) => T | null,
+    timeoutMs: number,
+  ): Promise<T | null> {
     const feat = this.camAccess;
-    if (!feat) return Promise.resolve(null);
+    if (!feat || this.ended) return Promise.resolve(null);
     if (!feat.attached) feat.attach();
     this.grabs++;
     return new Promise((resolve) => {
-      const done = (frame: CameraFrame | null) => {
+      const done = (frame: T | null) => {
         window.clearTimeout(timer);
         feat.onTexturesUpdatedObservable.remove(obs);
         if (--this.grabs === 0 && !this.ended) feat.detach();
@@ -364,7 +422,7 @@ export class WebXrArMode implements ViewMode {
       };
       const timer = window.setTimeout(() => done(null), timeoutMs);
       const obs = feat.onTexturesUpdatedObservable.add((textures) => {
-        const frame = this.readFrame(textures[0], feat.cameraIntrinsics[0], maxWidth);
+        const frame = reader(textures[0], feat.cameraIntrinsics[0]);
         if (frame) done(frame);
       });
     });
@@ -430,6 +488,65 @@ export class WebXrArMode implements ViewMode {
     };
   }
 
+  private smallFb: { fb: WebGLFramebuffer; rb: WebGLRenderbuffer; w: number; h: number } | null = null;
+
+  private readSmall(
+    tex: BaseTexture | undefined,
+    intr: { width: number; height: number } | undefined,
+    maxWidth: number,
+  ): ImageData | null {
+    const internal = tex?.getInternalTexture();
+    const glTex = (internal as unknown as { _hardwareTexture?: { underlyingResource?: WebGLTexture } } | null)?._hardwareTexture?.underlyingResource;
+    if (!glTex || !intr || !intr.width || !intr.height) return null;
+    const gl = (this.scene.getEngine() as unknown as { _gl: WebGL2RenderingContext })._gl;
+    if (typeof gl.blitFramebuffer !== 'function') return null;
+    const w = intr.width;
+    const h = intr.height;
+    const sw = Math.min(maxWidth, w);
+    const sh = Math.max(1, Math.round((h * sw) / w));
+    if (!this.smallFb || this.smallFb.w !== sw || this.smallFb.h !== sh) {
+      if (this.smallFb) {
+        gl.deleteFramebuffer(this.smallFb.fb);
+        gl.deleteRenderbuffer(this.smallFb.rb);
+      }
+      const rb = gl.createRenderbuffer()!;
+      const prevRb = gl.getParameter(gl.RENDERBUFFER_BINDING) as WebGLRenderbuffer | null;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, sw, sh);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, prevRb);
+      this.smallFb = { fb: gl.createFramebuffer()!, rb, w: sw, h: sh };
+    }
+    const small = this.smallFb;
+    const prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const prevDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const scissor = gl.isEnabled(gl.SCISSOR_TEST);
+    const src = gl.createFramebuffer();
+    const px = new Uint8Array(sw * sh * 4);
+    try {
+      if (scissor) gl.disable(gl.SCISSOR_TEST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, glTex, 0);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, small.fb);
+      gl.framebufferRenderbuffer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, small.rb);
+      if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return null;
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, sw, sh, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, small.fb);
+      gl.readPixels(0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    } catch {
+      return null;
+    } finally {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevDraw);
+      if (scissor) gl.enable(gl.SCISSOR_TEST);
+      gl.deleteFramebuffer(src);
+    }
+    // WebGL rows go bottom-up; the picture is top-down.
+    const img = new ImageData(sw, sh);
+    const row = sw * 4;
+    for (let y = 0; y < sh; y++) img.data.set(px.subarray((sh - 1 - y) * row, (sh - y) * row), y * row);
+    return img;
+  }
+
   /**
    * Finds the real surface along a ray (world space). Used to put the QR
    * marker's corners on the wall or floor it is stuck to.
@@ -468,6 +585,8 @@ export class WebXrArMode implements ViewMode {
   }
 
   dispose(): void {
+    this.hand?.dispose();
+    this.hand = null;
     this.unpin();
     this.ended = true;
     void this.xr.baseExperience.exitXRAsync().catch(() => undefined);
@@ -481,31 +600,39 @@ function weakPhone(): boolean {
   return (n.deviceMemory ?? 8) <= 4 || (n.hardwareConcurrency ?? 8) <= 4;
 }
 
-/** Depth occlusion costs GPU time: only on strong phones, unless switched off. */
+/**
+ * Real furniture hides the items behind it, unless switched off. With the
+ * depth read on the CPU at ~160×90 this is a texture lookup per pixel, so weak
+ * phones get it too (switch: localStorage vw-occlusion = 0).
+ */
 function occlusionWanted(): boolean {
   try {
     if (localStorage.getItem('vw-occlusion') === '0') return false;
   } catch {
     /* private mode */
   }
-  return !weakPhone();
+  return true;
 }
 
 /** How long the player looks for the floor before the estimate is used. */
 const FLOOR_WAIT_MS = 7000;
 /** How long a surface stays under the aim after the hit test briefly loses it. */
 const HIT_HOLD_MS = 250;
+/** How long a depth reading under the aim stays valid. */
+const DEPTH_HOLD_MS = 250;
 
 type Tier = { anchors: boolean; camera: boolean; depth: boolean };
 
 /** Richest first. Camera frames come before anchors: room photos and finding the tree's spot need them. */
 const TIERS: Tier[] = [
   { anchors: true, camera: true, depth: true },
+  // Depth matters more than anchors now: aiming at furniture and hiding behind it.
+  { anchors: false, camera: true, depth: true },
   { anchors: false, camera: true, depth: false },
   { anchors: false, camera: false, depth: false },
 ];
 
-const TIER_KEY = 'vw-ar-tier-v3';
+const TIER_KEY = 'vw-ar-tier-v4';
 const TIER_DAYS = 3;
 
 function rememberedTier(): number {
