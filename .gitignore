@@ -10,3 +10,4 @@ coverage/
 apps/game/public/xr/
 apps/game/public/cv/
 .wrangler/
+apps/game/public/seg/

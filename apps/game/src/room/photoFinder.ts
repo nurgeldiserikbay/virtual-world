@@ -3,6 +3,7 @@ import type { CameraFrame } from '../modes/types';
 import type { Features, FromWorker, PhotoIn, SourceIn, ToWorker } from './relocWorker';
 import { worldPoseToLocal, type CamPose, type Intrinsics, type RootFix, type V3 } from './relocMath';
 import type { PlacePrint } from './prints';
+import { withoutMovers } from './movers';
 // Hashed file under /assets/: the service worker keeps it until it changes.
 import orbWasmUrl from './orb.wasm?url';
 
@@ -21,8 +22,11 @@ export interface PhotoFinderHost {
    * The space is found. `print` is what the camera saw at that moment, in the
    * space's frame: a fresh print of the place (another angle, another time of day).
    * `match` says which source (index into `sources()`) gave the fix and how well.
+   * The print is made only when asked for (`print()`), with people, vehicles and
+   * animals left out: that may download a small network, so only for a print
+   * that will be kept.
    */
-  found(fix: RootFix, print: PlacePrint, match: FixMatch): void;
+  found(fix: RootFix, print: () => Promise<PlacePrint>, match: FixMatch): void;
   /** Asked for with `exportSources`: the features of every source, in order. */
   sourceFeatures?(feats: Features[]): void;
 }
@@ -36,6 +40,8 @@ export interface FixMatch {
 }
 
 interface Sent {
+  /** The picture itself (a new canvas per frame), to find people and cars in later. */
+  canvas: HTMLCanvasElement;
   pose: CamPose;
   k: Intrinsics;
   w: number;
@@ -127,7 +133,7 @@ export class PhotoFinder {
     if (prev && sent && dist(prev.pos, fix.pos) < 0.06 && Math.abs(angle(prev.yaw - fix.yaw)) < 0.02) {
       this.stop();
       const root = { pos: fix.pos, yaw: fix.yaw };
-      this.host.found(root, {
+      const raw: PlacePrint = {
         pose: worldPoseToLocal(root, sent.pose),
         k: sent.k,
         w: sent.w,
@@ -136,7 +142,8 @@ export class PhotoFinder {
         desc: m.live.desc,
         at: new Date().toISOString(),
         ...(sent.light !== undefined ? { light: sent.light } : {}),
-      }, {
+      };
+      this.host.found(root, () => withoutMovers(sent.canvas, raw), {
         // The weaker of the two agreeing answers speaks for both.
         source: fix.photo,
         inliers: Math.min(prev.inliers, fix.inliers),
@@ -174,7 +181,7 @@ export class PhotoFinder {
       },
       k: { fx: frame.fx, fy: frame.fy, cx: frame.cx, cy: frame.cy },
     };
-    this.sent = { pose: msg.pose, k: msg.k, w, h, ...(frame.light !== undefined ? { light: frame.light } : {}) };
+    this.sent = { canvas: frame.canvas, pose: msg.pose, k: msg.k, w, h, ...(frame.light !== undefined ? { light: frame.light } : {}) };
     this.worker.postMessage(msg, [msg.gray.buffer]);
   }
 }
