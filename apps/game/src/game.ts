@@ -204,6 +204,8 @@ export class Game {
     this.renderer = new ItemRenderer(this.scene, this.root, this.defs);
     this.magic = new MagicFx(this.scene);
     this.renderer.magic = this.magic;
+    // The sky's snow runs on the GPU too: nothing for the processor to do.
+    this.environment.useSnow((node) => this.magic.attach(node, { kind: 'snowfall', radius: 13, height: 9, count: 1500, flake: 2.4 }, 'sky-snow'));
     this.controller = new PlacementController({
       scene: this.scene,
       root: this.root,
@@ -915,6 +917,10 @@ export class Game {
     this.engine.stopRenderLoop();
     this.engine.runRenderLoop(() => {
       if (!this.scene.activeCamera) return;
+      // The full-screen shop hides the 3D view: nothing to draw, the list
+      // scrolls smoothly and the battery rests. (Not over the camera: AR
+      // sessions expect a frame every time.)
+      if (this.drawerOpen && !document.body.classList.contains('real')) return;
       const now = performance.now();
       // A frame budget a little under the cap absorbs the display's timing jitter.
       if (this.frameCap && now - this.lastFrame < this.frameCap - 4) return;

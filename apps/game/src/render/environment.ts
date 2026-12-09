@@ -14,13 +14,14 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { ShadowOnlyMaterial } from '@babylonjs/materials/shadowOnly/shadowOnlyMaterial';
 import { Scene as SceneClass } from '@babylonjs/core/scene';
 import { Quality, type Tier } from './quality';
+import { TransformNode as TransformNodeClass } from '@babylonjs/core/Meshes/transformNode';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/instancedMesh';
 import { ToonPlugin } from './toon';
 import { PALETTE, type MatFactory } from './recipes';
@@ -57,7 +58,6 @@ export class Environment {
   private readonly hemi: HemisphericLight;
   private readonly defaults: { hemi: number; hemiColor: Color3; sun: number; sunColor: Color3; sunDir: Vector3 };
   private readonly sceneryMeshes: AbstractMesh[] = [];
-  private readonly snow: ParticleSystem;
   private realWorld = false;
   /** Warm light of the tree's garlands, in the 3D world only. */
   private readonly treeGlow: PointLight;
@@ -66,13 +66,14 @@ export class Environment {
   private lastSunDir = new Vector3();
   private readonly casters = new Set<AbstractMesh>();
   private readonly ground: Mesh;
+  private readonly pines: AbstractMesh[] = [];
   private snowBumpTex: Texture | null = null;
   /** Invisible floor that only shows shadows (AR / camera). */
   private readonly catcher: Mesh;
 
   constructor(
     private readonly scene: Scene,
-    root: TransformNode,
+    private readonly root: TransformNode,
     mat: MatFactory,
     radiusM: number,
   ) {
@@ -194,7 +195,7 @@ export class Environment {
 
     // Snowy ground: flat inside the play area, rolling hills around it.
     const size = (radiusM + 22) * 2;
-    const ground = CreateGround('ground', { width: size, height: size, subdivisions: 96, updatable: true }, scene);
+    const ground = CreateGround('ground', { width: size, height: size, subdivisions: 64, updatable: true }, scene);
     const pos = ground.getVerticesData(VertexBuffer.PositionKind)!;
     for (let i = 0; i < pos.length; i += 3) pos[i + 1] = groundHeight(pos[i]!, pos[i + 2]!, radiusM) - 0.003;
     ground.updateVerticesData(VertexBuffer.PositionKind, pos);
@@ -228,11 +229,13 @@ export class Environment {
     catcher.setEnabled(false);
     this.catcher = catcher;
 
-    const ring = CreateTorus('boundary', { diameter: radiusM * 2, thickness: 0.05, tessellation: 128 }, scene);
+    // A flat band on the snow: 256 triangles instead of a 33 000-triangle torus.
+    const ring = flatRing(scene, 'boundary', radiusM, 0.05, 128);
     const rm = new StandardMaterial('boundary-mat', scene);
     rm.emissiveColor = Color3.FromHexString('#7f9be0');
     rm.disableLighting = true;
     rm.alpha = 0.22;
+    rm.backFaceCulling = false;
     ring.material = rm;
     ring.isPickable = false;
     ring.parent = root;
@@ -247,6 +250,7 @@ export class Environment {
       const x = Math.cos(a) * d;
       const z = Math.sin(a) * d;
       const inst = pine.createInstance(`pine-${i}`);
+      this.pines.push(inst);
       inst.parent = root;
       inst.position.set(x, groundHeight(x, z, radiusM), z);
       inst.scaling.setAll(1.3 + rand() * 1.6);
@@ -256,45 +260,9 @@ export class Environment {
     }
     this.sceneryMeshes.push(pine);
 
-    // Falling snow around the active camera.
-    const flake = new DynamicTexture('flake', { width: 32, height: 32 }, scene, false);
-    const fctx = flake.getContext() as CanvasRenderingContext2D;
-    const fg = fctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-    fg.addColorStop(0, 'rgba(255,255,255,1)');
-    fg.addColorStop(0.5, 'rgba(255,255,255,0.7)');
-    fg.addColorStop(1, 'rgba(255,255,255,0)');
-    fctx.fillStyle = fg;
-    fctx.fillRect(0, 0, 32, 32);
-    flake.hasAlpha = true;
-    flake.update();
-    const snow = new ParticleSystem('snow', 1600, scene);
-    snow.particleTexture = flake as unknown as Texture;
-    snow.emitter = new Vector3(0, 6, 0);
-    snow.minEmitBox = new Vector3(-12, 0, -12);
-    snow.maxEmitBox = new Vector3(12, 2, 12);
-    snow.color1 = new Color4(1, 1, 1, 0.95);
-    snow.color2 = new Color4(0.9, 0.94, 1, 0.8);
-    snow.colorDead = new Color4(1, 1, 1, 0);
-    snow.minSize = 0.025;
-    snow.maxSize = 0.075;
-    snow.minLifeTime = 6;
-    snow.maxLifeTime = 9;
-    snow.emitRate = 160;
-    snow.direction1 = new Vector3(-0.25, -1, -0.15);
-    snow.direction2 = new Vector3(0.25, -1, 0.2);
-    snow.minEmitPower = 0.5;
-    snow.maxEmitPower = 0.9;
-    snow.updateSpeed = 0.016;
-    snow.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-    snow.start();
-    this.snow = snow;
 
     this.applyTier(Quality.tier);
     Quality.onChange((t) => this.applyTier(t));
-    scene.onBeforeRenderObservable.add(() => {
-      const cam = scene.activeCamera;
-      if (cam) (snow.emitter as Vector3).copyFromFloats(cam.globalPosition.x, cam.globalPosition.y + (this.realWorld ? 2.5 : 5), cam.globalPosition.z);
-    });
   }
 
   private buildPine(_mat: MatFactory): Mesh {
@@ -353,22 +321,31 @@ export class Environment {
     // Over a camera picture, punchy contrast looks fake.
     ip.contrast = real ? 1.0 : 1.12;
     ip.exposure = real ? 1.0 : 1.05;
-    for (const m of this.sceneryMeshes) m.setEnabled(!real);
+    for (const m of this.sceneryMeshes) m.setEnabled(!real && !m.metadata?.hiddenByTier);
+    this.skySnow?.setEnabled(!real);
     this.treeGlow.setEnabled(!real && this.treeGlowAllowed);
     this.shadowsDirty(300);
     this.catcher.setEnabled(real && !!this.shadows);
     this.scene.fogEnabled = !real;
     this.scene.imageProcessingConfiguration.vignetteEnabled = !real;
-    // No snow falling inside the player's room.
-    if (real) {
-      this.snow.stop();
-      this.snow.reset();
-    } else {
-      this.snow.start();
-    }
     this.scene.clearColor = real ? new Color4(0, 0, 0, 0) : NIGHT.clone();
   }
 
+
+  private skySnow: TransformNode | null = null;
+
+  /**
+   * Falling snow over the scene, drawn by the GPU snowfall (see MagicFx): no
+   * work for the phone's processor. Called once the effects exist; hidden
+   * over the camera (no snow inside the player's room).
+   */
+  useSnow(attach: (node: TransformNode) => void): void {
+    const node = new TransformNodeClass('sky-snow', this.scene);
+    node.parent = this.root;
+    this.skySnow = node;
+    attach(node);
+    node.setEnabled(!this.realWorld);
+  }
 
   /** Items and trees cast real shadows where the device can afford them. */
   castShadow(mesh: AbstractMesh): void {
@@ -428,10 +405,14 @@ export class Environment {
       this.shadows = sg;
     }
     this.catcher.setEnabled(this.realWorld && !!this.shadows);
-    this.snow.emitRate = Math.round(160 * Quality.particles);
     // The garlands' own light and the glittering snow cost a light and a
     // texture lookup on every pixel: only where the device has room for it.
     this.treeGlowAllowed = tier >= 2;
+    // Foliage with see-through needles is the most expensive thing to fill on a
+    // phone: fewer background pines on lighter tiers (every n-th one stays).
+    const keepEvery = tier === 0 ? 3 : tier === 1 ? 2 : 1;
+    this.pines.forEach((p, i) => (p.metadata = { ...(p.metadata ?? {}), hiddenByTier: i % keepEvery !== 0 }));
+    for (const p of this.pines) p.setEnabled(!this.realWorld && !p.metadata.hiddenByTier);
     this.treeGlow.setEnabled(this.treeGlowAllowed && !this.realWorld);
     (this.ground.material as StandardMaterial).bumpTexture = tier >= 2 ? this.snowBumpTex : null;
     this.shadowsDirty(300);
@@ -459,4 +440,29 @@ function snowBump(scene: Scene): Texture {
   t.vScale = 40;
   t.level = 0.35;
   return t as unknown as Texture;
+}
+
+/** A flat band lying on the floor: radius `r`, width `w`. */
+function flatRing(scene: Scene, name: string, r: number, w: number, segments: number): Mesh {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const nor: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    pos.push(c * (r - w / 2), 0.004, s * (r - w / 2), c * (r + w / 2), 0.004, s * (r + w / 2));
+    nor.push(0, 1, 0, 0, 1, 0);
+    if (i < segments) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+  }
+  const mesh = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = pos;
+  vd.indices = idx;
+  vd.normals = nor;
+  vd.applyToMesh(mesh);
+  return mesh;
 }

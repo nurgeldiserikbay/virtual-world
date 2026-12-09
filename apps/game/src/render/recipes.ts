@@ -19,7 +19,18 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
-import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import { CreateSphere as CreateSphereRaw } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+
+/**
+ * Spheres with a sensible number of segments. A 7 cm bauble is a few dozen
+ * pixels on a phone: 14 segments look as round as 32 with smooth normals,
+ * at a quarter of the triangles. Tiny parts (bulbs, buttons, eyes) get fewer.
+ */
+function CreateSphere(name: string, o: { diameter?: number; segments?: number }, scene: Scene): Mesh {
+  const d = o.diameter ?? 1;
+  const cap = d <= 0.05 ? 5 : d <= 0.15 ? 14 : 20;
+  return CreateSphereRaw(name, { ...o, segments: Math.min(o.segments ?? 32, cap) }, scene);
+}
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
