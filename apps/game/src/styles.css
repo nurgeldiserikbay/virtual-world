@@ -1341,3 +1341,20 @@ body.room-flow #guide { display: none !important; }
   pointer-events: none;
   white-space: pre;
 }
+
+/* ---------- Magic effect settings ---------- */
+.swatches { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 4px 0 2px; }
+.swatch {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: radial-gradient(circle at 50% 50%, #fff 0 12%, var(--c) 38%, color-mix(in srgb, var(--c) 30%, transparent) 72%, transparent 74%);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent);
+  transition: transform 0.15s, box-shadow 0.2s;
+}
+.swatch.on { transform: scale(1.12); outline: 2px solid var(--gold-2); outline-offset: 3px; }
+.swatch:active { transform: scale(0.92); }
+#magic-size-box { display: grid; gap: 10px; }
+.room-count { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.room-count .i { width: 18px; height: 18px; color: var(--gold-2); }

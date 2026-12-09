@@ -94,13 +94,15 @@ const ropeState = z.object({
   slack: z.array(z.number()).max(23),
   tail: z.boolean().optional(),
 });
+const magicState = z.object({ magic: z.object({ color: z.string().max(9).optional(), size: z.number().optional() }) });
+const itemState = z.union([ropeState, magicState]);
 const placeBody = z.object({
   itemDefId: z.string().max(100),
   parentId: z.string().max(100).nullable(),
   slotIndex: z.number().int().min(0).max(1000).nullable(),
   pos: vec3,
   rot: quat,
-  state: ropeState.optional(),
+  state: itemState.optional(),
 });
 const moveBody = placeBody.omit({ itemDefId: true }).extend({ version: z.number().int().min(1) });
 const spacePatch = z.object({ title: z.string().trim().min(1).max(60).optional(), visibility: z.enum(['private', 'link', 'public']).optional() });
@@ -122,7 +124,7 @@ const guestDraft = z.object({
         pos: vec3,
         rot: quat,
         status: z.enum(['placed', 'stored']),
-        state: ropeState.optional(),
+        state: itemState.optional(),
       }),
     )
     .max(1000),

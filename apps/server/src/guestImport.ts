@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isRopeItem, ropeSpec, type Anchor, type Placement } from '@vw/shared';
+import { isRopeItem, magicStateOf, ropeSpec, type Anchor, type Placement } from '@vw/shared';
 import type { Queryable } from './db.js';
 import { ApiError } from './errors.js';
 import { buyRope, takeOrBuy } from './economy.js';
@@ -62,7 +62,7 @@ export async function importGuest(q: Queryable, ctx: Ctx, userId: string, draft:
         const id = randomUUID();
         await q.query(
           `INSERT INTO placements (id, space_id, item_def_id, pos, rot, status, state, placed_by) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, 'stored', $6::jsonb, $7)`,
-          [id, space.id, def.id, JSON.stringify(p.pos), JSON.stringify(p.rot), rope ? JSON.stringify(p.state) : null, userId],
+          [id, space.id, def.id, JSON.stringify(p.pos), JSON.stringify(p.rot), rope ? JSON.stringify(p.state) : magicJson(def, p.state), userId],
         );
         newIds.set(p.id, id);
       } else {
@@ -88,4 +88,9 @@ export async function importGuest(q: Queryable, ctx: Ctx, userId: string, draft:
     }
   }
   return { spaceId: space.id, imported, skipped };
+}
+
+function magicJson(def: Parameters<typeof magicStateOf>[0], state: unknown): string | null {
+  const m = magicStateOf(def, state);
+  return m ? JSON.stringify(m) : null;
 }

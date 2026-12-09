@@ -23,7 +23,7 @@ import {
   type Role,
   type SpaceRepository,
   type SpaceSnapshot,
-  type SpaceVisibility, gpsPlace } from '@vw/shared';
+  type SpaceVisibility, gpsPlace, isMagicItem, magicStateOf, MAGIC_COLORS, MAGIC_SIZES } from '@vw/shared';
 import type { LocalRepo } from './data/localRepo';
 import { auth, RemoteRepo, setSlowRequestHandler } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
@@ -2167,8 +2167,72 @@ export class Game {
       const def = this.def(selected.itemDefId);
       add('✕', 'round x', () => this.controller.select(null), false, t('common.close'));
       add(def?.placement === 'hang' || ropeSpec(def) ? t('act.rehang') : t('act.move'), 'btn-blue', () => this.moveSelected());
+      if (isMagicItem(def)) add(t('act.magic'), 'btn-gold', () => this.openMagicPanel(selected.id));
       add(t('act.store'), 'btn-gold', () => void this.storeSelected());
     }
+  }
+
+  /** Colour and size of a magic effect: changed in place, seen by everyone. */
+  private openMagicPanel(id: string): void {
+    const p = this.snapshot?.placements.find((x) => x.id === id);
+    const def = p ? this.def(p.itemDefId) : undefined;
+    const spec = def ? magicSpecOf(def) : null;
+    if (!p || !def || !spec) return;
+    const own = magicStateOf(def, p.state)?.magic ?? {};
+    const color = (own.color ?? spec.color ?? '#ffffff').toLowerCase();
+    const size = own.size ?? 1;
+    const apply = async (patch: { color?: string; size?: number }): Promise<void> => {
+      const cur = this.snapshot?.placements.find((x) => x.id === id);
+      if (!cur || !this.snapshot || this.busy) return;
+      this.busy = true;
+      try {
+        const now = magicStateOf(def, cur.state)?.magic ?? {};
+        const state = { ...(cur.state ?? {}), magic: { ...now, ...patch } };
+        await this.repo.move(this.snapshot.space.id, cur.id, { pos: cur.pos, rot: cur.rot, parentId: cur.parentId, slotIndex: cur.slotIndex, state }, cur.version);
+        sfx.play('select');
+        haptic(8);
+        await this.reload();
+        const node = this.renderer.nodeOf(id);
+        if (node) {
+          const at = node.getAbsolutePosition().clone();
+          at.y += 0.4;
+          this.magic.burst(at, patch.color ?? color);
+        }
+        this.openMagicPanel(id);
+      } catch (e) {
+        await this.onWriteError(e);
+      } finally {
+        this.busy = false;
+      }
+    };
+    // The colour it was sold in comes first, then the shared palette.
+    const colors = [...new Set([(spec.color ?? '#ffffff').toLowerCase(), ...MAGIC_COLORS])];
+    $('magic-colors').replaceChildren(
+      ...colors
+        .filter((c) => c === (spec.color ?? '').toLowerCase() || (MAGIC_COLORS as readonly string[]).includes(c))
+        .map((c) => {
+          const b = document.createElement('button');
+          b.className = `swatch${c === color ? ' on' : ''}`;
+          b.style.setProperty('--c', c);
+          b.setAttribute('aria-label', c);
+          b.onclick = () => void apply({ color: c });
+          return b;
+        }),
+    );
+    // Glints follow the tree's own size: no size choice for them.
+    $('magic-size-box').hidden = spec.kind === 'glints';
+    const labels: Record<number, Key> = { 0.7: 'magic.small', 1: 'magic.medium', 1.4: 'magic.large' };
+    $('magic-sizes').replaceChildren(
+      ...MAGIC_SIZES.map((k) => {
+        const b = document.createElement('button');
+        b.className = `seg-btn${k === size ? ' active' : ''}`;
+        b.textContent = t(labels[k]!);
+        b.onclick = () => void apply({ size: k });
+        return b;
+      }),
+    );
+    $('btn-magic-close').onclick = () => ($('magic-panel').hidden = true);
+    $('magic-panel').hidden = false;
   }
 
   private renderCatalog(stored: Placement[]): void {

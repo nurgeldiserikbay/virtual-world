@@ -26,6 +26,7 @@ import { withoutMovers } from './movers';
 import { addCrowdPrint, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint, worthSharing } from './printStore';
 import { photoIntrinsics } from './relocMath';
 import type { SourceIn } from './relocEngine';
+import { icon } from '../ui/icons';
 
 /** What the room flow needs from the AR mode. */
 export interface RoomArMode {
@@ -776,7 +777,11 @@ export class RoomFlow {
         if (ar && !ar.canSeeCamera) text('room.scanNoPhotos');
         const done = Math.min(1, this.covered.size / SECTORS_NEEDED);
         parts.push(ring(this.covered, SECTORS), progress(done));
-        if (ar?.canSeeCamera) parts.push(h('div', 'room-count', `📷 ${this.shots.length}`));
+        if (ar?.canSeeCamera) {
+          const count = h('div', 'room-count', String(this.shots.length));
+          count.insertAdjacentHTML('afterbegin', icon('camera'));
+          parts.push(count);
+        }
         buttons(btn(t('room.next'), 'btn-green', () => this.go('spot'), done < 0.5), btn(t('room.cancel'), 'btn-white', () => this.close()));
         break;
       }
