@@ -277,6 +277,7 @@ const pt: Dict = {
   'cat.all': 'Tudo',
   'cat.trees': 'Árvores',
   'cat.ornaments': 'Enfeites',
+  'cat.magic': 'Magia',
   'cat.garlands': 'Pisca-piscas',
   'cat.tinsel': 'Festão e chuva',
   'cat.gifts': 'Presentes',

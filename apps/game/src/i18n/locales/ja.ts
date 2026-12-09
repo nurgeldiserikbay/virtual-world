@@ -277,6 +277,7 @@ const ja: Dict = {
   'cat.all': 'すべて',
   'cat.trees': 'ツリー',
   'cat.ornaments': 'オーナメント',
+  'cat.magic': '魔法',
   'cat.garlands': 'イルミネーション',
   'cat.tinsel': 'モールと雨',
   'cat.gifts': 'プレゼント',

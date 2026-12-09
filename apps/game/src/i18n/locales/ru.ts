@@ -277,6 +277,7 @@ const ru: Dict = {
   'cat.all': 'Все',
   'cat.trees': 'Ёлки',
   'cat.ornaments': 'Игрушки',
+  'cat.magic': 'Волшебство',
   'cat.garlands': 'Гирлянды',
   'cat.tinsel': 'Мишура и дождик',
   'cat.gifts': 'Подарки',

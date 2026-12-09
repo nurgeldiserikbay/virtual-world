@@ -1,6 +1,9 @@
-import '@fontsource/nunito/700.css';
-import '@fontsource/nunito/800.css';
-import '@fontsource/nunito/900.css';
+import '@fontsource/manrope/500.css';
+import '@fontsource/manrope/600.css';
+import '@fontsource/manrope/700.css';
+import '@fontsource/manrope/800.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/cormorant-garamond/600-italic.css';
 import './styles.css';
 import newyear from '@vw/module-newyear';
 import type { ModuleManifest } from '@vw/shared';
@@ -9,6 +12,7 @@ import { startTelemetry, track } from './telemetry';
 import { LocalRepo } from './data/localRepo';
 import { detectLang, setLang } from './i18n';
 import { API_BASE, wakeServer } from './data/remoteRepo';
+import { installIcons } from './ui/icons';
 
 const CATALOG_KEY = `vw-catalog-${newyear.id}`;
 
@@ -56,6 +60,7 @@ async function loadManifest(): Promise<ModuleManifest> {
 }
 
 async function start(): Promise<void> {
+  installIcons();
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   // Texts first, so the very first frame is already in the player's language.
   wakeServer();

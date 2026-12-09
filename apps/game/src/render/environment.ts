@@ -15,6 +15,12 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
+import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
+import { ShadowOnlyMaterial } from '@babylonjs/materials/shadowOnly/shadowOnlyMaterial';
+import { Scene as SceneClass } from '@babylonjs/core/scene';
+import { Quality, type Tier } from './quality';
 import '@babylonjs/core/Meshes/instancedMesh';
 import { ToonPlugin } from './toon';
 import { PALETTE, type MatFactory } from './recipes';
@@ -38,9 +44,13 @@ function groundHeight(x: number, z: number, flatRadius: number): number {
 }
 
 /**
- * Lights, sky, snowy ground, a ring of pines, falling snow and soft shadows.
- * In AR / camera modes only the lights and the snow stay: the real world
- * replaces the rest.
+ * A winter night: deep sky with stars, moonlit snow, a ring of pines, falling
+ * snow, and the warm light of the tree. Real shadows from the moon where the
+ * device can afford them (soft blobs under items everywhere else).
+ *
+ * In AR / camera modes only the lights stay: the real world replaces the
+ * rest, and an invisible "shadow catcher" lays the items' shadows onto the
+ * real floor.
  */
 export class Environment {
   readonly sun: DirectionalLight;
@@ -49,6 +59,13 @@ export class Environment {
   private readonly sceneryMeshes: AbstractMesh[] = [];
   private readonly snow: ParticleSystem;
   private realWorld = false;
+  /** Warm light of the tree's garlands, in the 3D world only. */
+  private readonly treeGlow: PointLight;
+  private shadows: ShadowGenerator | null = null;
+  private readonly casters = new Set<AbstractMesh>();
+  private readonly ground: Mesh;
+  /** Invisible floor that only shows shadows (AR / camera). */
+  private readonly catcher: Mesh;
 
   constructor(
     private readonly scene: Scene,
@@ -56,23 +73,29 @@ export class Environment {
     mat: MatFactory,
     radiusM: number,
   ) {
-    scene.clearColor = new Color4(0.1, 0.13, 0.27, 1);
-    scene.ambientColor = new Color3(0.32, 0.32, 0.4);
+    scene.clearColor = NIGHT.clone();
+    scene.ambientColor = new Color3(0.16, 0.18, 0.28);
     const ip = scene.imageProcessingConfiguration;
-    ip.contrast = 1.12;
-    ip.exposure = 1.05;
+    ip.contrast = 1.08;
+    ip.exposure = 1.0;
     ip.vignetteEnabled = true;
-    ip.vignetteWeight = 1.6;
-    ip.vignetteColor = new Color4(0.08, 0.06, 0.2, 0);
+    ip.vignetteWeight = 2.2;
+    ip.vignetteColor = new Color4(0.01, 0.02, 0.08, 0);
+    // Depth: far pines fade into the blue night.
+    scene.fogMode = SceneClass.FOGMODE_EXP2;
+    scene.fogDensity = 0.03;
+    scene.fogColor = Color3.FromHexString('#0d1534');
 
+    // Moonlight from the sky, a cool rim from the moon, a little bounce from the snow.
     const hemi = new HemisphericLight('hemi', new Vector3(0.2, 1, -0.1), scene);
-    hemi.intensity = 0.78;
-    hemi.diffuse = Color3.FromHexString('#e6eeff');
-    hemi.groundColor = Color3.FromHexString('#8f86ad');
-    this.sun = new DirectionalLight('sun', new Vector3(-0.55, -1, 0.4), scene);
-    this.sun.position = new Vector3(11, 20, -8);
-    this.sun.intensity = 0.95;
-    this.sun.diffuse = Color3.FromHexString('#fff0d8');
+    hemi.intensity = 0.32;
+    hemi.diffuse = Color3.FromHexString('#8ea6e6');
+    hemi.groundColor = Color3.FromHexString('#2a3258');
+    this.sun = new DirectionalLight('sun', new Vector3(-0.45, -1, 0.55), scene);
+    this.sun.position = new Vector3(9, 20, -11);
+    this.sun.intensity = 0.62;
+    this.sun.diffuse = Color3.FromHexString('#c4d4ff');
+    this.sun.specular = Color3.FromHexString('#dfe8ff');
     this.hemi = hemi;
     this.defaults = {
       hemi: hemi.intensity,
@@ -81,20 +104,52 @@ export class Environment {
       sunColor: this.sun.diffuse.clone(),
       sunDir: this.sun.direction.clone(),
     };
-    // No shadow map: soft blob shadows under items are cheaper on phones and
-    // look the same in every mode (see ItemRenderer).
 
-    // Sky: a vertical gradient from deep blue to a warm evening horizon.
-    const skyTex = new DynamicTexture('sky-tex', { width: 4, height: 256 }, scene, false);
+    // The garlands light the snow and the presents around the tree.
+    this.treeGlow = new PointLight('tree-glow', new Vector3(0, 1.0, 0), scene);
+    this.treeGlow.diffuse = Color3.FromHexString('#ffb86b');
+    this.treeGlow.specular = Color3.FromHexString('#ffcf96');
+    this.treeGlow.intensity = 1.1;
+    this.treeGlow.range = 4.5;
+    this.treeGlow.parent = root;
+    const t0 = performance.now();
+    scene.onBeforeRenderObservable.add(() => {
+      if (this.realWorld) return;
+      const t = (performance.now() - t0) / 1000;
+      this.treeGlow.intensity = 1.1 * (0.92 + 0.05 * Math.sin(t * 1.7) + 0.03 * Math.sin(t * 5.3));
+    });
+
+    // Night sky: deep blue to a soft glow at the horizon, with stars.
+    const skyTex = new DynamicTexture('sky-tex', { width: 1024, height: 512 }, scene, false);
     const ctx = skyTex.getContext() as CanvasRenderingContext2D;
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, '#1c2a63');
-    g.addColorStop(0.42, '#4b5fae');
-    g.addColorStop(0.5, '#e7b2c8');
-    g.addColorStop(0.56, '#f6d6c3');
-    g.addColorStop(1, '#2a3060');
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, '#03060f');
+    g.addColorStop(0.3, '#0a1230');
+    g.addColorStop(0.46, '#1b2a5e');
+    g.addColorStop(0.5, '#3a4a86');
+    g.addColorStop(0.53, '#1d2a55');
+    g.addColorStop(1, '#0b1128');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 4, 256);
+    ctx.fillRect(0, 0, 1024, 512);
+    const srand = rng(99);
+    for (let i = 0; i < 900; i++) {
+      const y = Math.pow(srand(), 1.6) * 240;
+      const x = srand() * 1024;
+      const b = srand();
+      const r = b > 0.97 ? 1.6 : b > 0.85 ? 1.1 : 0.7;
+      ctx.fillStyle = `rgba(${220 + Math.round(srand() * 35)},${225 + Math.round(srand() * 30)},255,${0.35 + 0.65 * b * (1 - y / 300)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // A faint band of the Milky Way.
+    for (let i = 0; i < 2200; i++) {
+      const u = srand();
+      const x = u * 1024;
+      const y = 60 + Math.sin(u * Math.PI * 2) * 50 + (srand() - 0.5) * 50;
+      ctx.fillStyle = `rgba(200,210,255,${0.05 + srand() * 0.12})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
     skyTex.update();
     const sky = CreateSphere('sky', { diameter: 300, segments: 24, sideOrientation: 1 }, scene);
     const skyMat = new StandardMaterial('sky-mat', scene);
@@ -107,6 +162,33 @@ export class Environment {
     sky.isPickable = false;
     this.sceneryMeshes.push(sky);
 
+    // The moon, with a soft halo.
+    const moonTex = new DynamicTexture('moon-tex', { width: 256, height: 256 }, scene, false);
+    const mctx = moonTex.getContext() as CanvasRenderingContext2D;
+    const halo = mctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    halo.addColorStop(0, 'rgba(255,252,240,1)');
+    halo.addColorStop(0.16, 'rgba(245,242,230,1)');
+    halo.addColorStop(0.19, 'rgba(190,205,255,0.35)');
+    halo.addColorStop(0.45, 'rgba(120,145,230,0.1)');
+    halo.addColorStop(1, 'rgba(60,80,180,0)');
+    mctx.fillStyle = halo;
+    mctx.fillRect(0, 0, 256, 256);
+    moonTex.hasAlpha = true;
+    moonTex.update();
+    const moon = CreateGround('moon', { width: 26, height: 26 }, scene);
+    const moonMat = new StandardMaterial('moon-mat', scene);
+    moonMat.emissiveTexture = moonTex;
+    moonMat.opacityTexture = moonTex;
+    moonMat.disableLighting = true;
+    moonMat.fogEnabled = false;
+    moon.material = moonMat;
+    moon.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    moon.rotation.x = -Math.PI / 2;
+    moon.position = this.sun.direction.scale(-120);
+    moon.isPickable = false;
+    moon.infiniteDistance = true;
+    this.sceneryMeshes.push(moon);
+
     // Snowy ground: flat inside the play area, rolling hills around it.
     const size = (radiusM + 22) * 2;
     const ground = CreateGround('ground', { width: size, height: size, subdivisions: 96, updatable: true }, scene);
@@ -115,19 +197,38 @@ export class Environment {
     ground.updateVerticesData(VertexBuffer.PositionKind, pos);
     ground.createNormals(true);
     const gm = new StandardMaterial('ground-mat', scene);
-    gm.diffuseColor = Color3.FromHexString('#cddbef');
-    gm.specularColor = new Color3(0.05, 0.05, 0.08);
+    gm.diffuseColor = Color3.FromHexString('#a7b5d6');
+    // Snow glitters a little in the moonlight.
+    gm.specularColor = new Color3(0.1, 0.11, 0.15);
+    gm.specularPower = 48;
+    gm.bumpTexture = snowBump(scene);
     new ToonPlugin(gm);
     ground.material = gm;
     ground.isPickable = false;
     ground.parent = root;
+    ground.receiveShadows = true;
+    this.ground = ground;
     this.sceneryMeshes.push(ground);
+
+    // Over the camera: an invisible floor that only takes the items' shadows.
+    const catcher = CreateGround('shadow-catcher', { width: 8, height: 8 }, scene);
+    const cm = new ShadowOnlyMaterial('shadow-catcher-mat', scene);
+    cm.activeLight = this.sun;
+    cm.shadowColor = Color3.FromHexString('#05060c');
+    cm.alpha = 0.55;
+    catcher.material = cm;
+    catcher.receiveShadows = true;
+    catcher.isPickable = false;
+    catcher.position.y = 0.002;
+    catcher.parent = root;
+    catcher.setEnabled(false);
+    this.catcher = catcher;
 
     const ring = CreateTorus('boundary', { diameter: radiusM * 2, thickness: 0.05, tessellation: 128 }, scene);
     const rm = new StandardMaterial('boundary-mat', scene);
-    rm.emissiveColor = Color3.FromHexString('#a9c4ee');
+    rm.emissiveColor = Color3.FromHexString('#7f9be0');
     rm.disableLighting = true;
-    rm.alpha = 0.45;
+    rm.alpha = 0.22;
     ring.material = rm;
     ring.isPickable = false;
     ring.parent = root;
@@ -170,8 +271,8 @@ export class Environment {
     snow.color1 = new Color4(1, 1, 1, 0.95);
     snow.color2 = new Color4(0.9, 0.94, 1, 0.8);
     snow.colorDead = new Color4(1, 1, 1, 0);
-    snow.minSize = 0.03;
-    snow.maxSize = 0.09;
+    snow.minSize = 0.025;
+    snow.maxSize = 0.075;
     snow.minLifeTime = 6;
     snow.maxLifeTime = 9;
     snow.emitRate = 160;
@@ -183,6 +284,9 @@ export class Environment {
     snow.blendMode = ParticleSystem.BLENDMODE_STANDARD;
     snow.start();
     this.snow = snow;
+
+    this.applyTier(Quality.tier);
+    Quality.onChange((t) => this.applyTier(t));
     scene.onBeforeRenderObservable.add(() => {
       const cam = scene.activeCamera;
       if (cam) (snow.emitter as Vector3).copyFromFloats(cam.globalPosition.x, cam.globalPosition.y + (this.realWorld ? 2.5 : 5), cam.globalPosition.z);
@@ -238,6 +342,8 @@ export class Environment {
     ip.contrast = real ? 1.0 : 1.12;
     ip.exposure = real ? 1.0 : 1.05;
     for (const m of this.sceneryMeshes) m.setEnabled(!real);
+    this.treeGlow.setEnabled(!real);
+    this.catcher.setEnabled(real && !!this.shadows);
     this.scene.fogEnabled = !real;
     this.scene.imageProcessingConfiguration.vignetteEnabled = !real;
     // No snow falling inside the player's room.
@@ -247,8 +353,75 @@ export class Environment {
     } else {
       this.snow.start();
     }
-    this.scene.clearColor = real ? new Color4(0, 0, 0, 0) : new Color4(0.1, 0.13, 0.27, 1);
+    this.scene.clearColor = real ? new Color4(0, 0, 0, 0) : NIGHT.clone();
   }
 
+
+  /** Items and trees cast real shadows where the device can afford them. */
+  castShadow(mesh: AbstractMesh): void {
+    // Invisible markers (magic effects) cast nothing.
+    if ((mesh.material?.alpha ?? 1) < 0.05) return;
+    this.casters.add(mesh);
+    mesh.onDisposeObservable.add(() => {
+      this.casters.delete(mesh);
+      this.shadows?.removeShadowCaster(mesh, false);
+    });
+    this.shadows?.addShadowCaster(mesh, false);
+  }
+
+  /** True when real shadows are drawn (blob shadows can then step back). */
+  get realShadows(): boolean {
+    return !!this.shadows;
+  }
+
+  private applyTier(tier: Tier): void {
+    this.shadows?.dispose();
+    this.shadows = null;
+    if (tier >= 1) {
+      const size = tier === 2 ? 2048 : 1024;
+      const sg = new ShadowGenerator(size, this.sun, true);
+      const webgl2 = this.scene.getEngine().version >= 2;
+      if (webgl2) {
+        sg.usePercentageCloserFiltering = true;
+        sg.filteringQuality = tier === 2 ? ShadowGenerator.QUALITY_MEDIUM : ShadowGenerator.QUALITY_LOW;
+      } else {
+        sg.useBlurExponentialShadowMap = true;
+        sg.blurKernel = 16;
+      }
+      sg.bias = 0.0012;
+      sg.normalBias = 0.012;
+      sg.darkness = 0.35;
+      sg.transparencyShadow = true;
+      sg.enableSoftTransparentShadow = true;
+      // Only what is near the scene: keeps the shadow map sharp.
+      this.sun.autoUpdateExtends = true;
+      this.sun.autoCalcShadowZBounds = true;
+      for (const m of this.casters) sg.addShadowCaster(m, false);
+      this.shadows = sg;
+    }
+    this.catcher.setEnabled(this.realWorld && !!this.shadows);
+    this.snow.emitRate = Math.round(160 * Quality.particles);
+  }
 }
 
+const NIGHT = new Color4(0.03, 0.05, 0.12, 1);
+
+/** Fine bumps that make snow catch the light in little sparkles. */
+function snowBump(scene: Scene): Texture {
+  const t = new DynamicTexture('snow-bump', { width: 256, height: 256 }, scene, true);
+  const ctx = t.getContext() as CanvasRenderingContext2D;
+  ctx.fillStyle = 'rgb(128,128,255)';
+  ctx.fillRect(0, 0, 256, 256);
+  const r = rng(31);
+  for (let i = 0; i < 5000; i++) {
+    const nx = Math.round(128 + (r() - 0.5) * 140);
+    const ny = Math.round(128 + (r() - 0.5) * 140);
+    ctx.fillStyle = `rgb(${nx},${ny},255)`;
+    ctx.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 1 + Math.floor(r() * 2), 1 + Math.floor(r() * 2));
+  }
+  t.update();
+  t.uScale = 40;
+  t.vScale = 40;
+  t.level = 0.35;
+  return t as unknown as Texture;
+}

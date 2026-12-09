@@ -902,6 +902,17 @@ function buildRecipeRaw(def: ItemDef, scene: Scene, mat: MatFactory): Mesh {
       return m.build(name);
     }
 
+    case 'magic': {
+      // Effects are drawn by MagicFx; this is only an invisible spot to tap
+      // and select them by (the placing ghost shows it while choosing a place).
+      const c = def.collider;
+      const r = c.shape === 'cylinder' ? c.radius : 0.1;
+      const marker = CreateCylinder(name, { height: 0.05, diameter: r * 2, tessellation: 16 }, scene);
+      marker.bakeTransformIntoVertices(Matrix.Translation(0, 0.025, 0));
+      marker.material = mat('#ffffff', { alpha: 0 });
+      return marker;
+    }
+
     default:
       return fallbackBox(def, scene, mat);
   }

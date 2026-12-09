@@ -277,6 +277,7 @@ const de: Dict = {
   'cat.all': 'Alle',
   'cat.trees': 'Bäume',
   'cat.ornaments': 'Schmuck',
+  'cat.magic': 'Magie',
   'cat.garlands': 'Lichterketten',
   'cat.tinsel': 'Girlanden & Lametta',
   'cat.gifts': 'Geschenke',

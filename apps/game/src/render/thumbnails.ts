@@ -11,6 +11,7 @@ import '@babylonjs/core/Shaders/postprocess.vertex';
 import '@babylonjs/core/Shaders/pass.fragment';
 import type { ItemDef } from '@vw/shared';
 import { buildRecipe, makeMaterialFactory } from './recipes';
+import { magicSpecOf, magicThumbnail } from './magic';
 
 /** Raise to throw away every cached picture (when the look of items changes). */
 const THUMB_VERSION = 4;
@@ -63,6 +64,8 @@ export async function renderThumbnails(
   }
   const out = new Map<string, string>();
   if (todo.length === 0) return out;
+  // Effects are drawn in 2D in a blink: they go first.
+  todo.sort((a, b) => Number(!!magicSpecOf(b)) - Number(!!magicSpecOf(a)));
   const scene = new Scene(engine, { virtual: true });
   scene.clearColor = new Color4(0, 0, 0, 0);
   scene.ambientColor = new Color3(0.35, 0.35, 0.42);
@@ -80,6 +83,18 @@ export async function renderThumbnails(
 
   for (const def of todo) {
     await breathe();
+    const spec = magicSpecOf(def);
+    if (spec) {
+      // Effects have no model: their picture is drawn in 2D.
+      const blob = await magicThumbnail(spec, size);
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        out.set(def.id, url);
+        onEach?.(def.id, url);
+        void cache?.put(thumbKey(def, size), new Response(blob, { headers: { 'content-type': blob.type } })).catch(() => undefined);
+      }
+      continue;
+    }
     let mesh;
     try {
       mesh = def.visual.kind === 'glb' ? await (await import('./glb')).loadGlbModel(def, scene) : buildRecipe(def, scene, mat);

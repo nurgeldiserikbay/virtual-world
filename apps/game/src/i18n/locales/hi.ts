@@ -277,6 +277,7 @@ const hi: Dict = {
   'cat.all': 'सभी',
   'cat.trees': 'पेड़',
   'cat.ornaments': 'खिलौने',
+  'cat.magic': 'जादू',
   'cat.garlands': 'रोशनी की लड़ियाँ',
   'cat.tinsel': 'टिनसेल और झालर',
   'cat.gifts': 'उपहार',

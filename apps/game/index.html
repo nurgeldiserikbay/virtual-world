@@ -4,7 +4,7 @@
     <!-- AR world tracking: 8th Wall Engine, Copyright © 2026 Niantic Spatial, Inc. All rights reserved. Licence: /xr/LICENSE -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#2a4a8a" />
+    <meta name="theme-color" content="#070b1a" />
     <title>virtual-world</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
   </head>
@@ -19,18 +19,18 @@
         <div class="menu-snow" aria-hidden="true"></div>
         <header class="menu-top">
           <button id="btn-login" class="profile">
-            <span class="avatar" id="avatar">👤</span>
+            <span class="avatar" id="avatar"></span>
             <span class="profile-text">
               <span id="profile-name" class="profile-name"></span>
               <span id="profile-sub" class="profile-sub"></span>
             </span>
           </button>
           <span class="spacer"></span>
-          <span id="menu-coins" class="coin-pill"><span class="coin">🪙</span><b>0</b></span>
+          <span id="menu-coins" class="coin-pill"><span class="coin"></span><b>0</b></span>
         </header>
 
         <div class="logo" data-i18n-aria="logo.aria">
-          <span class="logo-small">virtual-world</span>
+          <span class="logo-small"><i></i>virtual world<i></i></span>
           <span class="logo-line logo-1" data-i18n="logo.1"></span>
           <span class="logo-line logo-2" data-i18n="logo.2"></span>
         </div>
@@ -46,26 +46,26 @@
             </div>
           </div>
           <button id="btn-play" class="btn-play">
-            <span class="play-icon" id="play-icon">▶</span>
+            <span class="play-icon" id="play-icon"></span>
             <span id="play-label"></span>
           </button>
           <button id="btn-room-view" class="btn btn-white room-view-btn" hidden data-i18n="room.ownerView"></button>
           <p id="account-status" class="ribbon" data-i18n="menu.guestNote"></p>
           <div class="menu-buttons">
             <button id="btn-board" class="round-btn gold">
-              <span class="ico">🏆</span><span class="cap" data-i18n="menu.rating"></span>
+              <span class="ico"><svg class="i"><use href="#i-trophy"/></svg></span><span class="cap" data-i18n="menu.rating"></span>
             </button>
             <button id="btn-my-space" class="round-btn green" hidden>
-              <span class="ico">🎄</span><span class="cap" data-i18n="menu.myTree"></span>
+              <span class="ico"><svg class="i"><use href="#i-tree"/></svg></span><span class="cap" data-i18n="menu.myTree"></span>
             </button>
             <button id="btn-sound" class="round-btn blue">
-              <span class="ico" id="sound-ico">🔊</span><span class="cap" data-i18n="menu.sound"></span>
+              <span class="ico" id="sound-ico"></span><span class="cap" data-i18n="menu.sound"></span>
             </button>
             <button id="btn-lang" class="round-btn purple">
-              <span class="ico">🌐</span><span class="cap" data-i18n="menu.language"></span>
+              <span class="ico"><svg class="i"><use href="#i-globe"/></svg></span><span class="cap" data-i18n="menu.language"></span>
             </button>
             <button id="btn-reset" class="round-btn red" hidden>
-              <span class="ico">↺</span><span class="cap" data-i18n="menu.restart"></span>
+              <span class="ico"><svg class="i"><use href="#i-restart"/></svg></span><span class="cap" data-i18n="menu.restart"></span>
             </button>
           </div>
         </div>
@@ -76,10 +76,10 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="profile.title"></span>
-            <button id="btn-profile-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-profile-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <div class="profile-big">
-            <span class="avatar big" id="avatar-big">🎅</span>
+            <span class="avatar big" id="avatar-big"></span>
             <b id="profile-big-name"></b>
             <span class="muted small" data-i18n="profile.note"></span>
           </div>
@@ -92,7 +92,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="cam.title"></span>
-            <button id="btn-camera-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-camera-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <p id="camera-reason" class="bubble small"></p>
           <button id="btn-camera-copy" class="btn btn-blue" data-i18n="cam.copy" hidden></button>
@@ -106,7 +106,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="lang.title"></span>
-            <button id="btn-lang-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-lang-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <div id="lang-list" class="lang-list"></div>
         </div>
@@ -117,7 +117,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span id="rope-title" class="sheet-title" data-i18n="rope.lengthTitle"></span>
-            <button id="btn-rope-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-rope-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <div id="rope-item" class="rope-item"></div>
           <p id="rope-hint" class="sheet-note" data-i18n="rope.lengthHint"></p>
@@ -130,7 +130,7 @@
         <form id="auth-form" class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" id="auth-title"></span>
-            <button type="button" id="btn-auth-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button type="button" id="btn-auth-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <p id="auth-note" class="bubble small" hidden></p>
           <div class="seg">
@@ -148,21 +148,21 @@
 
       <!-- ============ In-game HUD ============ -->
       <header id="topbar" class="hud-top" hidden data-ui-block>
-        <button id="btn-exit" class="icon-btn" data-i18n-aria="common.menu">🏠</button>
+        <button id="btn-exit" class="icon-btn" data-i18n-aria="common.menu"><svg class="i"><use href="#i-home"/></svg></button>
         <span id="mode-label" class="title-pill"></span>
         <span class="spacer"></span>
         <span id="presence" class="title-pill small" hidden></span>
-        <button id="coins" class="coin-pill"><span class="coin">🪙</span><b>0</b><span id="coins-plus" class="plus" hidden>+</span></button>
+        <button id="coins" class="coin-pill"><span class="coin"></span><b>0</b><span id="coins-plus" class="plus" hidden>+</span></button>
       </header>
       <div id="coin-fx" class="coin-fx" aria-hidden="true"></div>
 
       <nav id="side" class="hud-side" hidden data-ui-block>
-        <button id="btn-anchor" class="side-btn" hidden><span class="ico">📍</span><span class="cap" data-i18n="side.place"></span></button>
-        <button id="btn-photo" class="side-btn" hidden><span class="ico">📸</span><span class="cap" data-i18n="side.photo"></span></button>
-        <button id="btn-share" class="side-btn" hidden><span class="ico">💌</span><span class="cap" data-i18n="side.friends"></span></button>
-        <button id="btn-rate" class="side-btn" hidden><span class="ico">⭐</span><span class="cap" data-i18n="side.rate"></span></button>
-        <button id="btn-quests" class="side-btn"><span class="ico">📋</span><span id="quests-badge" class="side-badge" hidden></span><span class="cap" data-i18n="side.quests"></span></button>
-        <button id="btn-tip" class="side-btn" hidden><span class="ico">🪙</span><span class="cap" data-i18n="side.tip"></span></button>
+        <button id="btn-anchor" class="side-btn" hidden><span class="ico"><svg class="i"><use href="#i-pin"/></svg></span><span class="cap" data-i18n="side.place"></span></button>
+        <button id="btn-photo" class="side-btn" hidden><span class="ico"><svg class="i"><use href="#i-camera"/></svg></span><span class="cap" data-i18n="side.photo"></span></button>
+        <button id="btn-share" class="side-btn" hidden><span class="ico"><svg class="i"><use href="#i-friends"/></svg></span><span class="cap" data-i18n="side.friends"></span></button>
+        <button id="btn-rate" class="side-btn" hidden><span class="ico"><svg class="i"><use href="#i-star"/></svg></span><span class="cap" data-i18n="side.rate"></span></button>
+        <button id="btn-quests" class="side-btn"><span class="ico"><svg class="i"><use href="#i-quests"/></svg></span><span id="quests-badge" class="side-badge" hidden></span><span class="cap" data-i18n="side.quests"></span></button>
+        <button id="btn-tip" class="side-btn" hidden><span class="ico"><svg class="i"><use href="#i-coins"/></svg></span><span class="cap" data-i18n="side.tip"></span></button>
       </nav>
 
       <div id="crosshair" class="crosshair" hidden><span></span></div>
@@ -183,7 +183,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="anchor.title"></span>
-            <button id="btn-anchor-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-anchor-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <p id="anchor-status" class="bubble small"></p>
           <div class="chips" id="anchor-chips"></div>
@@ -216,7 +216,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="share.title"></span>
-            <button id="btn-share-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-share-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <p class="label" data-i18n="share.who"></p>
           <div class="seg" id="visibility">
@@ -226,9 +226,9 @@
           </div>
           <p class="label" data-i18n="share.invite"></p>
           <div class="invite-grid">
-            <button data-invite="editor" class="invite"><span class="ico">🎨</span><b data-i18n="share.editor"></b><span data-i18n="share.editorSub"></span></button>
-            <button data-invite="contributor" class="invite"><span class="ico">🎁</span><b data-i18n="share.contributor"></b><span data-i18n="share.contributorSub"></span></button>
-            <button data-invite="viewer" class="invite"><span class="ico">👀</span><b data-i18n="share.viewer"></b><span data-i18n="share.viewerSub"></span></button>
+            <button data-invite="editor" class="invite"><span class="ico"><svg class="i"><use href="#i-palette"/></svg></span><b data-i18n="share.editor"></b><span data-i18n="share.editorSub"></span></button>
+            <button data-invite="contributor" class="invite"><span class="ico"><svg class="i"><use href="#i-gift"/></svg></span><b data-i18n="share.contributor"></b><span data-i18n="share.contributorSub"></span></button>
+            <button data-invite="viewer" class="invite"><span class="ico"><svg class="i"><use href="#i-eye"/></svg></span><b data-i18n="share.viewer"></b><span data-i18n="share.viewerSub"></span></button>
           </div>
           <p class="muted small" id="share-roles" hidden></p>
           <input id="share-link" class="share-link" readonly hidden />
@@ -240,12 +240,12 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="photo.title"></span>
-            <button id="btn-photo-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-photo-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <div class="invite-grid three">
-            <button data-photo="video" class="invite"><span class="ico">🎬</span><b data-i18n="photo.video"></b><span data-i18n="photo.videoSub"></span></button>
-            <button data-photo="save" class="invite"><span class="ico">📷</span><b data-i18n="photo.save"></b><span data-i18n="photo.saveSub"></span></button>
-            <button data-photo="snapshot" class="invite"><span class="ico">🧊</span><b data-i18n="photo.snapshot"></b><span data-i18n="photo.snapshotSub"></span></button>
+            <button data-photo="video" class="invite"><span class="ico"><svg class="i"><use href="#i-film"/></svg></span><b data-i18n="photo.video"></b><span data-i18n="photo.videoSub"></span></button>
+            <button data-photo="save" class="invite"><span class="ico"><svg class="i"><use href="#i-image"/></svg></span><b data-i18n="photo.save"></b><span data-i18n="photo.saveSub"></span></button>
+            <button data-photo="snapshot" class="invite"><span class="ico"><svg class="i"><use href="#i-cube"/></svg></span><b data-i18n="photo.snapshot"></b><span data-i18n="photo.snapshotSub"></span></button>
           </div>
           <input id="snapshot-link" class="share-link" readonly hidden />
         </div>
@@ -257,7 +257,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="video.ready"></span>
-            <button id="btn-video-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-video-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <video id="video-preview" class="video-preview" playsinline muted loop autoplay></video>
           <div class="row-btns">
@@ -272,7 +272,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="rate.title"></span>
-            <button id="btn-rate-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-rate-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <p id="rate-summary" class="muted small center"></p>
           <div class="stars" id="stars">
@@ -287,7 +287,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="quests.title"></span>
-            <button id="btn-quests-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-quests-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <div id="quests-list" class="quests"></div>
           <p id="quests-reset" class="muted small center"></p>
@@ -299,7 +299,7 @@
         <div class="sheet">
           <div class="sheet-head">
             <span class="sheet-title" data-i18n="tip.title"></span>
-            <button id="btn-tip-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-tip-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <p class="small center" data-i18n="tip.hint"></p>
           <div id="tip-amounts" class="tip-amounts"></div>
@@ -314,7 +314,7 @@
         <div class="sheet board-card">
           <div class="sheet-head">
             <span class="sheet-title" id="board-title"></span>
-            <button id="btn-board-close" class="close-btn" data-i18n-aria="common.close">✕</button>
+            <button id="btn-board-close" class="close-btn" data-i18n-aria="common.close"><svg class="i"><use href="#i-close"/></svg></button>
           </div>
           <div class="seg scroll">
             <button data-board="global" class="seg-btn active" data-i18n="board.top"></button>
@@ -332,11 +332,11 @@
         <div id="actions" class="actions"></div>
         <div class="drawer-box">
           <div class="drawer-tabs">
-            <button data-tab="shop" class="drawer-tab active" data-i18n="shop.tab"></button>
-            <button data-tab="storage" class="drawer-tab"><span data-i18n="shop.storage"></span> <span id="storage-count" class="badge"></span></button>
+            <button data-tab="shop" class="drawer-tab active"><svg class="i"><use href="#i-bag"/></svg><span data-i18n="shop.tab"></span></button>
+            <button data-tab="storage" class="drawer-tab"><svg class="i"><use href="#i-box"/></svg><span data-i18n="shop.storage"></span> <span id="storage-count" class="badge"></span></button>
             <span class="spacer"></span>
             <span id="shop-coins" class="shop-coins"></span>
-            <button id="drawer-fold" class="drawer-fold" data-i18n-aria="common.close">▾</button>
+            <button id="drawer-fold" class="drawer-fold" data-i18n-aria="common.close"></button>
           </div>
           <div id="shop-tools" class="shop-tools">
             <input id="shop-search" class="shop-search" type="search" autocomplete="off" data-i18n-ph="shop.search" />
