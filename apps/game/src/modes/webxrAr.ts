@@ -34,6 +34,7 @@ export class WebXrArMode implements ViewMode {
   /** Fired when the AR session ends (the user pressed back, etc.). */
   onEnded: (() => void) | null = null;
   private lastHit: Vector3 | null = null;
+  private lastHitAt = 0;
   private lastNormal: Vector3 | null = null;
   private floor: number | null = null;
   private startedAt = performance.now();
@@ -122,7 +123,9 @@ export class WebXrArMode implements ViewMode {
   private static async setUp(scene: Scene, overlay: HTMLElement, xr: WebXRDefaultExperience, tier: Tier): Promise<WebXrArMode> {
     const mode = new WebXrArMode(scene, xr);
     const fm = xr.baseExperience.featuresManager;
-    const hitTest = fm.enableFeature(WebXRFeatureName.HIT_TEST, 'latest', {}, true, false) as WebXRHitTest;
+    // Planes alone miss plain walls and small ledges; feature points catch
+    // textured spots (wallpaper, frames, curtains) before a plane is built.
+    const hitTest = fm.enableFeature(WebXRFeatureName.HIT_TEST, 'latest', { entityTypes: ['plane', 'point'] }, true, false) as WebXRHitTest;
     // Our own filter below decides which taps reach the scene.
     fm.enableFeature(WebXRFeatureName.DOM_OVERLAY, 'latest', { element: overlay, supressXRSelectEvents: false }, true, false);
     // The phone estimates the room's light; items are lit the same way.
@@ -174,9 +177,11 @@ export class WebXrArMode implements ViewMode {
     hitTest.onHitTestResultObservable.add((results) => {
       const first = results[0];
       if (!first) {
-        mode.lastHit = null;
+        // A missed frame or two is noise: keep the last surface briefly so the aim doesn't flicker.
+        if (performance.now() - mode.lastHitAt > HIT_HOLD_MS) mode.lastHit = null;
         return;
       }
+      mode.lastHitAt = performance.now();
       first.transformationMatrix.decompose(scale, rot, pos);
       mode.lastHit = pos.clone();
       // The hit's y axis is the surface normal: up on floors and tables, sideways on walls.
@@ -488,6 +493,8 @@ function occlusionWanted(): boolean {
 
 /** How long the player looks for the floor before the estimate is used. */
 const FLOOR_WAIT_MS = 7000;
+/** How long a surface stays under the aim after the hit test briefly loses it. */
+const HIT_HOLD_MS = 250;
 
 type Tier = { anchors: boolean; camera: boolean; depth: boolean };
 
