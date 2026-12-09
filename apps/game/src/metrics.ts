@@ -1,0 +1,213 @@
+/**
+ * How an AR session actually went on this phone: smoothness, how long things
+ * took, how well places were found. One summary per session goes out as the
+ * telemetry event `ar_metrics` (no pictures, no positions - only numbers), so
+ * every change can be compared on real phones before and after.
+ *
+ * With `?metrics=1` in the address (remembered on this phone; `?metrics=0`
+ * turns it off) the numbers are also shown live in a corner of the screen.
+ */
+import { track } from './telemetry';
+
+/** A frame longer than this is a visible stutter. */
+export const JANK_MS = 50;
+/** Frame times kept for percentiles: the last ~minute at 30 fps. */
+const WINDOW = 2000;
+
+/** Percentile `p` (0..1) of the numbers, or 0 for none. */
+export function percentile(xs: readonly number[], p: number): number {
+  if (!xs.length) return 0;
+  const a = xs.slice().sort((x, y) => x - y);
+  return a[Math.min(a.length - 1, Math.max(0, Math.ceil(p * a.length) - 1))]!;
+}
+
+const avg = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const r1 = (n: number): number => Math.round(n * 10) / 10;
+
+export class SessionMetrics {
+  readonly kind: string;
+  private readonly t0: number;
+  private frames: number[] = [];
+  private frameCount = 0;
+  private frameMsTotal = 0;
+  private jank = 0;
+  private memMax = 0;
+  /** From asking for AR to the first frame. */
+  startMs: number | null = null;
+  /** From the first frame to a measured floor; and whether one was ever measured. */
+  floorMs: number | null = null;
+  /** The own scene found by its photos or QR marker: how long after the first frame, and how. */
+  findMs: number | null = null;
+  findVia: string | null = null;
+  /** Glides of the whole scene to a found spot: how many, and how far in all. */
+  glides = 0;
+  glideM = 0;
+  /** Other islands looked for in the camera, found, and how long a find took. */
+  searches = 0;
+  found = 0;
+  private searchMs: number[] = [];
+  /** Scenes placed exactly through their island (no search of their own). */
+  viaIsland = 0;
+  /** Prints shared, spots left out of them as people or cars, and how long that took. */
+  printsShared = 0;
+  moversRemoved = 0;
+  private segMs: number[] = [];
+  segUnavailable = 0;
+  /** Cell answers: how long they took, and how many failed. */
+  private cellMs: number[] = [];
+  cellFails = 0;
+  /** Links between scenes sent. */
+  links = 0;
+  private firstFrameAt: number | null = null;
+
+  constructor(kind: string, now = performance.now()) {
+    this.kind = kind;
+    this.t0 = now;
+  }
+
+  frame(ms: number, now = performance.now()): void {
+    if (this.firstFrameAt === null) {
+      this.firstFrameAt = now;
+      this.startMs ??= now - this.t0;
+    }
+    if (!(ms > 0 && ms < 5000)) return;
+    this.frameCount++;
+    this.frameMsTotal += ms;
+    if (ms > JANK_MS) this.jank++;
+    this.frames.push(ms);
+    if (this.frames.length > WINDOW) this.frames.splice(0, this.frames.length - WINDOW);
+    const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+    if (mem && mem > this.memMax) this.memMax = mem;
+  }
+
+  /** Time since the first frame (or since the start, before it). */
+  sinceStart(now = performance.now()): number {
+    return now - (this.firstFrameAt ?? this.t0);
+  }
+
+  floorMeasured(now = performance.now()): void {
+    this.floorMs ??= this.sinceStart(now);
+  }
+
+  ownFound(via: string, now = performance.now()): void {
+    if (this.findMs !== null) return;
+    this.findMs = this.sinceStart(now);
+    this.findVia = via;
+  }
+
+  glide(distanceM: number): void {
+    this.glides++;
+    this.glideM += distanceM;
+  }
+
+  searchEnded(foundIt: boolean, ms: number): void {
+    this.searches++;
+    if (foundIt) {
+      this.found++;
+      this.searchMs.push(ms);
+    }
+  }
+
+  segmented(removed: number, ms: number): void {
+    this.moversRemoved += removed;
+    this.segMs.push(ms);
+  }
+
+  cell(ms: number, ok: boolean): void {
+    if (ok) this.cellMs.push(ms);
+    else this.cellFails++;
+  }
+
+  /** The session in flat numbers, as telemetry carries them. */
+  summary(now = performance.now()): Record<string, string | number | boolean | null> {
+    const durS = (now - this.t0) / 1000;
+    return {
+      kind: this.kind,
+      dur_s: Math.round(durS),
+      fps: this.frameMsTotal ? r1((1000 * this.frameCount) / this.frameMsTotal) : 0,
+      ft_p50: r1(percentile(this.frames, 0.5)),
+      ft_p95: r1(percentile(this.frames, 0.95)),
+      jank: this.jank,
+      jank_per_min: durS > 0 ? r1((this.jank * 60) / durS) : 0,
+      mem_mb: this.memMax ? Math.round(this.memMax / 1048576) : null,
+      start_ms: this.startMs === null ? null : Math.round(this.startMs),
+      floor_ms: this.floorMs === null ? null : Math.round(this.floorMs),
+      find_ms: this.findMs === null ? null : Math.round(this.findMs),
+      find_via: this.findVia,
+      glides: this.glides,
+      glide_m: r1(this.glideM),
+      searches: this.searches,
+      found: this.found,
+      search_ms: Math.round(avg(this.searchMs)),
+      via_island: this.viaIsland,
+      prints: this.printsShared,
+      movers: this.moversRemoved,
+      seg_ms: Math.round(avg(this.segMs)),
+      seg_off: this.segUnavailable,
+      cell_ms: Math.round(avg(this.cellMs)),
+      cell_fail: this.cellFails,
+      links: this.links,
+    };
+  }
+}
+
+/** The session being measured now, or null outside AR. */
+export let metrics: SessionMetrics | null = null;
+
+export function startMetrics(kind: string): SessionMetrics {
+  metrics = new SessionMetrics(kind);
+  overlay.start();
+  return metrics;
+}
+
+/** Stops measuring without sending (the session never started). */
+export function dropMetrics(): void {
+  metrics = null;
+  overlay.stop();
+}
+
+/** Sends the summary and stops measuring. Sessions under 5 s say nothing useful. */
+export function endMetrics(): void {
+  const m = metrics;
+  metrics = null;
+  overlay.stop();
+  if (!m) return;
+  const s = m.summary();
+  if ((s.dur_s as number) >= 5) track('ar_metrics', s);
+}
+
+/** Live numbers in a corner, for testing on a phone (`?metrics=1`). */
+const overlay = {
+  el: null as HTMLElement | null,
+  timer: 0,
+  on(): boolean {
+    try {
+      const q = new URLSearchParams(location.search).get('metrics');
+      if (q === '1') localStorage.setItem('vw-metrics', '1');
+      if (q === '0') localStorage.removeItem('vw-metrics');
+      return localStorage.getItem('vw-metrics') === '1';
+    } catch {
+      return false;
+    }
+  },
+  start(): void {
+    if (!this.on()) return;
+    this.el ??= Object.assign(document.createElement('pre'), { className: 'metrics-overlay' });
+    document.body.appendChild(this.el);
+    window.clearInterval(this.timer);
+    this.timer = window.setInterval(() => {
+      if (!metrics || !this.el) return;
+      const s = metrics.summary();
+      this.el.textContent =
+        `${s.fps} fps · p95 ${s.ft_p95} ms · рывков ${s.jank}\n` +
+        `старт ${s.start_ms ?? '…'} · пол ${s.floor_ms ?? '…'} · своё ${s.find_ms ?? '…'}${s.find_via ? ` (${s.find_via})` : ''}\n` +
+        `поиск ${s.found}/${s.searches} за ${s.search_ms} мс · островом ${s.via_island}\n` +
+        `сдвиги ${s.glides} (${s.glide_m} м) · отпеч. ${s.prints} · люди −${s.movers}` +
+        (s.mem_mb ? ` · ${s.mem_mb} МБ` : '');
+    }, 500);
+  },
+  stop(): void {
+    window.clearInterval(this.timer);
+    this.el?.remove();
+  },
+};

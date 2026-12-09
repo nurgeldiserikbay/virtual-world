@@ -14,6 +14,8 @@
  * fails, prints are kept as they are (as before this existed).
  */
 
+import { metrics } from '../metrics';
+
 /** Classes of the model (PASCAL VOC) that move about. Furniture stays: it is part of a room. */
 export const MOVER_LABELS = new Set(['person', 'car', 'bus', 'bicycle', 'motorbike', 'cat', 'dog', 'horse', 'cow', 'sheep', 'bird', 'train', 'boat', 'aeroplane']);
 
@@ -144,9 +146,13 @@ export async function moverMask(image: HTMLCanvasElement | ImageBitmap): Promise
 
 /** A print about to be kept, without people, vehicles and animals (as it is when that can't be checked). */
 export async function withoutMovers<T extends Spots>(image: HTMLCanvasElement | ImageBitmap, p: T): Promise<T> {
+  const t0 = performance.now();
   const mask = await moverMask(image);
-  if (!mask) return p;
+  if (!mask) {
+    if (metrics) metrics.segUnavailable++;
+    return p;
+  }
   const { removed, ...clean } = stripMovers(p, mask);
-  void removed;
+  metrics?.segmented(removed, performance.now() - t0);
   return clean as unknown as T;
 }

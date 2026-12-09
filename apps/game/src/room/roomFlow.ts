@@ -1,3 +1,4 @@
+import { metrics } from '../metrics';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -56,8 +57,8 @@ export interface RoomHost {
    * in the middle of placing something; then settles it.
    */
   glideRoot(pos: Vector3, yaw: number): void;
-  /** The tree was found exactly in the real place (photos or QR marker). */
-  rootFound(): void;
+  /** The tree was found exactly in the real place, by its photos or the QR marker. */
+  rootFound(via: 'photo' | 'marker' | 'taps'): void;
   showRoot(show: boolean): void;
   /** The player gave up finding the room: line the tree up by GPS instead. */
   findSkipped(): void;
@@ -238,8 +239,13 @@ export class RoomFlow {
         found: (fix, print, match) => {
           if (this.finder !== finder || this.host.space()?.id !== space.id) return;
           this.finder = null;
-          this.place({ pos: new Vector3(fix.pos[0], fix.pos[1], fix.pos[2]), yaw: fix.yaw }, 'room.photoFound');
-          if (remote && worthSharing(match, match.source < ownerSources)) void print().then((p) => addCrowdPrint(space.id, p));
+          this.place({ pos: new Vector3(fix.pos[0], fix.pos[1], fix.pos[2]), yaw: fix.yaw }, 'room.photoFound', 'photo');
+          if (remote && worthSharing(match, match.source < ownerSources)) {
+            void print().then((p) => {
+              if (metrics) metrics.printsShared++;
+              return addCrowdPrint(space.id, p);
+            });
+          }
         },
       },
       // Exporting copies the photos' pixels once more: only when prints are worth making.
@@ -708,10 +714,10 @@ export class RoomFlow {
       this.go('find-a');
       return;
     }
-    this.place(r);
+    this.place(r, 'room.found', 'taps');
   }
 
-  private place(r: RootPose, msg: Key = 'room.found'): void {
+  private place(r: RootPose, msg: Key = 'room.found', via: 'photo' | 'marker' | 'taps' = 'marker'): void {
     // Found: the other searches are no longer needed.
     this.stopQuiet();
     if (msg === 'room.found') this.stopPhotoFind();
@@ -725,7 +731,7 @@ export class RoomFlow {
       this.host.showRoot(true);
       this.host.rootSettled();
     }
-    this.host.rootFound();
+    this.host.rootFound(via);
     this.host.toast(t(msg), 'reward');
     if (this.step?.startsWith('find')) this.close();
   }

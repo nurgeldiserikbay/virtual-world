@@ -28,6 +28,9 @@ export const EVENT_NAMES = [
   'ad_reward',
   'login',
   'quest_claim',
+  /** One per AR session: smoothness, timings, how well places were found (apps/game/src/metrics.ts). */
+  'ar_metrics',
+  'ar_extras_fail',
 ] as const;
 
 /** Steps of the main path, in order: how many players get how far. */
