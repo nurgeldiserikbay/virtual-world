@@ -1,3 +1,4 @@
+import { dropMetrics, endMetrics, metrics, startMetrics } from './metrics';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
@@ -221,7 +222,8 @@ export class Game {
         toast: (text, kind) => this.toast(text, kind),
         rootSettled: () => this.rootSettled(),
         glideRoot: (pos, yaw) => this.glideRoot(pos, yaw),
-        rootFound: () => {
+        rootFound: (via) => {
+          metrics?.ownFound(via);
           this.rootExact = true;
           this.nearby.ownExact();
         },
@@ -285,6 +287,7 @@ export class Game {
 
     this.scene.onBeforeRenderObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
+      metrics?.frame(this.engine.getDeltaTime());
       this.stepRootGlide(dt);
       this.nearby.update(dt);
       // In AR the floor height becomes known only after the first hit-tests.
@@ -297,6 +300,7 @@ export class Game {
         const m = this.mode as unknown as { floorMeasured?(): boolean; floorFound(): boolean };
         const found = m.floorMeasured ? m.floorMeasured() : m.floorFound();
         if (found) {
+          metrics?.floorMeasured();
           this.floorSeenAt ??= performance.now();
           if (performance.now() - this.floorSeenAt > 2500) this.floorLocked = true;
         }
@@ -976,6 +980,8 @@ export class Game {
 
   /** Switches to a view; returns the error if it couldn't start, otherwise null. */
   private async enter(kind: ModeKind): Promise<unknown> {
+    // Sessions in the real world are measured (see metrics.ts).
+    if (kind === 'ar' || kind === 'slam' || kind === 'camera') startMetrics(kind);
     try {
       if (kind !== '3d' && kind !== 'room') {
         // Must run inside the tap handler on iOS: both requests start together.
@@ -1022,6 +1028,7 @@ export class Game {
       console.error(e);
       if (kind === '3d') reportError(e, 'start-3d');
       track('mode_fail', { kind, reason: errText(e) });
+      dropMetrics();
       if (kind === 'ar') reportError(e, 'start-ar');
       this.mode = null;
       this.scene.activeCamera = this.menuCam;
@@ -1076,6 +1083,7 @@ export class Game {
   }
 
   private async exit(): Promise<void> {
+    endMetrics();
     // Leaving mid-glide: the root is where it was going.
     if (this.rootGlide) {
       this.root.position.copyFrom(this.rootGlide.pos);
@@ -1323,6 +1331,7 @@ export class Game {
     // Not pinned while it moves, or the anchor would hold it back.
     (this.mode as unknown as { unpin?: () => void } | null)?.unpin?.();
     this.floorLocked = true;
+    metrics?.glide(Vector3.Distance(this.root.position, pos));
     // From now on GPS must not line the scene up again: it is going to its exact spot.
     this.placedThisSession = true;
     this.rootGlide = { pos: pos.clone(), yaw };

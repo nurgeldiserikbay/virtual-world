@@ -1,3 +1,4 @@
+import { metrics } from './metrics';
 import type { Scene } from '@babylonjs/core/scene';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -135,7 +136,7 @@ export class NearbyTrees {
   private readonly linked = new Set<string>();
   /** Set by the game: lets nearby trees use the camera. */
   seeker: NearbySeeker | null = null;
-  private finder: { id: string; finder: PhotoFinder } | null = null;
+  private finder: { id: string; finder: PhotoFinder; since: number } | null = null;
   /** When and where each tree was last looked for in the camera. */
   private readonly tried = new Map<string, { atMs: number; where: GeoSample }>();
   /** Clock, replaceable in tests. */
@@ -168,7 +169,19 @@ export class NearbyTrees {
     this.loading = true;
     const gen = this.gen;
     try {
-      const answers = await Promise.allSettled(cells.map((c) => RemoteRepo.cellTrees(c)));
+      const answers = await Promise.allSettled(
+        cells.map(async (c) => {
+          const t0 = performance.now();
+          try {
+            const r = await RemoteRepo.cellTrees(c);
+            metrics?.cell(performance.now() - t0, true);
+            return r;
+          } catch (e) {
+            metrics?.cell(0, false);
+            throw e;
+          }
+        }),
+      );
       if (gen !== this.gen) return;
       const ok = answers.filter((a): a is PromiseFulfilledResult<CellTree[]> => a.status === 'fulfilled');
       if (!ok.length) return;
@@ -328,6 +341,7 @@ export class NearbyTrees {
     if (this.finder?.finder.over) {
       const last = this.tried.get(this.finder.id);
       if (last) last.atMs = this.now();
+      metrics?.searchEnded(false, this.now() - this.finder.since);
       this.finder = null;
     }
     if (this.finder || !here || !this.seeker?.canSeek()) return;
@@ -369,7 +383,10 @@ export class NearbyTrees {
         return out;
       },
       found: (fix, print, match) => {
-        if (this.finder?.finder === finder) this.finder = null;
+        if (this.finder?.finder === finder) {
+          metrics?.searchEnded(true, this.now() - this.finder.since);
+          this.finder = null;
+        }
         if (gen !== this.gen) return;
         // The fix is where the island's frame stands in the scene.
         this.islands.set(island, poseOf(fix));
@@ -380,14 +397,17 @@ export class NearbyTrees {
           // What the camera saw becomes a print of that scene, in that scene's frame.
           const ip = src.islandPose;
           if (worthSharing(match, src.kind === 'owner')) {
-            void print().then((p) => addCrowdPrint(src.scene, { ...p, pose: worldPoseToLocal({ pos: [ip.x, ip.y, ip.z], yaw: ip.yaw }, p.pose) }));
+            void print().then((p) => {
+              if (metrics) metrics.printsShared++;
+              return addCrowdPrint(src.scene, { ...p, pose: worldPoseToLocal({ pos: [ip.x, ip.y, ip.z], yaw: ip.yaw }, p.pose) });
+            });
           }
         }
         this.spread();
         if (src) this.report(src.scene);
       },
     });
-    this.finder = { id: island, finder };
+    this.finder = { id: island, finder, since: this.now() };
     void finder.start().then(() => {
       // Nothing to look for (no prints): let the next island have a turn.
       if (!finder.running) finder.stop();
@@ -440,6 +460,7 @@ export class NearbyTrees {
       if (this.linked.has(key)) continue;
       this.linked.add(key);
       this.linker(other, id, relative(pose, here));
+      if (metrics) metrics.links++;
     }
   }
 
@@ -453,6 +474,7 @@ export class NearbyTrees {
       const at = compose(frame, place.islandPose);
       t.fix = { pos: [at.x, at.y, at.z], yaw: at.yaw };
       t.fixedBy = 'island';
+      if (metrics) metrics.viaIsland++;
       this.moveTo(t, { x: at.x, y: at.y, z: at.z, rotY: at.yaw }, true);
       this.onFixed?.({ title: t.title, ownerName: t.ownerName });
     }
