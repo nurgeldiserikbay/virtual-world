@@ -62,8 +62,11 @@ export class Environment {
   /** Warm light of the tree's garlands, in the 3D world only. */
   private readonly treeGlow: PointLight;
   private shadows: ShadowGenerator | null = null;
+  private shadowFreshUntil = 0;
+  private lastSunDir = new Vector3();
   private readonly casters = new Set<AbstractMesh>();
   private readonly ground: Mesh;
+  private snowBumpTex: Texture | null = null;
   /** Invisible floor that only shows shadows (AR / camera). */
   private readonly catcher: Mesh;
 
@@ -201,7 +204,8 @@ export class Environment {
     // Snow glitters a little in the moonlight.
     gm.specularColor = new Color3(0.1, 0.11, 0.15);
     gm.specularPower = 48;
-    gm.bumpTexture = snowBump(scene);
+    this.snowBumpTex = snowBump(scene);
+    gm.bumpTexture = this.snowBumpTex;
     new ToonPlugin(gm);
     ground.material = gm;
     ground.isPickable = false;
@@ -332,6 +336,14 @@ export class Environment {
     this.hemi.diffuse = Color3.Lerp(this.hemi.diffuse, hemiColor, k);
     this.sun.diffuse = Color3.Lerp(this.sun.diffuse, sunColor, k);
     this.sun.direction = Vector3.Lerp(this.sun.direction, dir, k).normalize();
+    // Redraw the shadow map while the window is open, or when the light has turned noticeably.
+    if (this.shadows) {
+      const turned = Vector3.Dot(this.sun.direction, this.lastSunDir) < 0.9995;
+      if (turned || performance.now() < this.shadowFreshUntil) {
+        this.lastSunDir.copyFrom(this.sun.direction);
+        this.shadows.getShadowMap()?.resetRefreshCounter();
+      }
+    }
   }
 
   /** Real-world modes hide the scenery; the snow stays, lighter. */
@@ -342,7 +354,8 @@ export class Environment {
     ip.contrast = real ? 1.0 : 1.12;
     ip.exposure = real ? 1.0 : 1.05;
     for (const m of this.sceneryMeshes) m.setEnabled(!real);
-    this.treeGlow.setEnabled(!real);
+    this.treeGlow.setEnabled(!real && this.treeGlowAllowed);
+    this.shadowsDirty(300);
     this.catcher.setEnabled(real && !!this.shadows);
     this.scene.fogEnabled = !real;
     this.scene.imageProcessingConfiguration.vignetteEnabled = !real;
@@ -365,8 +378,21 @@ export class Environment {
     mesh.onDisposeObservable.add(() => {
       this.casters.delete(mesh);
       this.shadows?.removeShadowCaster(mesh, false);
+      this.shadowsDirty(600);
     });
     this.shadows?.addShadowCaster(mesh, false);
+    // New items pop in for a moment: keep the shadow map fresh meanwhile.
+    this.shadowsDirty(600);
+  }
+
+  /**
+   * The shadow map is drawn only when something changed (items added, moved,
+   * the light turned), not every frame: the scene is still most of the time,
+   * and drawing every tree twice per frame is what slows phones down.
+   */
+  shadowsDirty(forMs = 0): void {
+    this.shadowFreshUntil = Math.max(this.shadowFreshUntil, performance.now() + forMs);
+    this.shadows?.getShadowMap()?.resetRefreshCounter();
   }
 
   /** True when real shadows are drawn (blob shadows can then step back). */
@@ -388,6 +414,8 @@ export class Environment {
         sg.useBlurExponentialShadowMap = true;
         sg.blurKernel = 16;
       }
+      // Drawn once, then again only when shadowsDirty() asks for it.
+      sg.getShadowMap()!.refreshRate = 0;
       sg.bias = 0.0012;
       sg.normalBias = 0.012;
       sg.darkness = 0.35;
@@ -401,7 +429,14 @@ export class Environment {
     }
     this.catcher.setEnabled(this.realWorld && !!this.shadows);
     this.snow.emitRate = Math.round(160 * Quality.particles);
+    // The garlands' own light and the glittering snow cost a light and a
+    // texture lookup on every pixel: only where the device has room for it.
+    this.treeGlowAllowed = tier >= 2;
+    this.treeGlow.setEnabled(this.treeGlowAllowed && !this.realWorld);
+    (this.ground.material as StandardMaterial).bumpTexture = tier >= 2 ? this.snowBumpTex : null;
+    this.shadowsDirty(300);
   }
+  private treeGlowAllowed = true;
 }
 
 const NIGHT = new Color4(0.03, 0.05, 0.12, 1);

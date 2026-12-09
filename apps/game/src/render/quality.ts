@@ -19,10 +19,7 @@ function guessTier(): Tier {
   } catch {
     /* private mode */
   }
-  const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  if (!phone) return 2;
-  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
-  const cores = navigator.hardwareConcurrency ?? 4;
+  if (!PHONE) return 2;
   let gpu = '';
   try {
     const gl = document.createElement('canvas').getContext('webgl');
@@ -31,18 +28,37 @@ function guessTier(): Tier {
   } catch {
     /* no WebGL info */
   }
-  // Older and entry Mali / Adreno 5xx / PowerVR: the budget tier.
-  if (/Mali-G(5\d|7[0-2])\b|Mali-T|Adreno \(TM\) [1-5]\d\d|PowerVR/i.test(gpu) || mem <= 3 || cores <= 4) return 0;
-  if (/Adreno \(TM\) 6[0-4]\d|Mali-G7[6-8]/i.test(gpu) || mem <= 4) return 1;
-  return 2;
+  return phoneTier(gpu);
 }
+
+/**
+ * Phones start low and earn the rich look only with a GPU known to carry it:
+ * a phone that stutters on the menu is worse than one that looks a bit
+ * plainer. Mid-range chips (Adreno 6xx/710, Mali-G57/G68/G72…, the Redmi
+ * Note and Galaxy A lines) get the middle tier.
+ */
+export function phoneTier(gpu: string): Tier {
+  const adreno = /Adreno[^0-9]*(\d{3})/i.exec(gpu);
+  if (adreno) {
+    const n = Number(adreno[1]);
+    if (n >= 730) return 2;
+    // Adreno 618–699, 710, 720: mid-range Snapdragon 7xx and older flagships.
+    if (n >= 618) return 1;
+    return 0;
+  }
+  if (/Immortalis|Mali-G7[1-9]0|Mali-G9\d\d|Xclipse 9[2-9]\d|Apple/i.test(gpu)) return 2;
+  if (/Mali-G(6[5-9]|7[6-8])\b|Mali-G6[1-9]0|Xclipse/i.test(gpu)) return 1;
+  // Mali-G5x/G7x MP and older, PowerVR, unknown: the light tier.
+  return 0;
+}
+
+const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 class QualityState {
   tier: Tier = guessTier();
   private readonly listeners = new Set<(t: Tier) => void>();
-  private slow = 0;
-  private fast = 0;
   private sampled = 0;
+  private frames = 0;
 
   /** Particle budget multiplier for the current tier. */
   get particles(): number {
@@ -67,21 +83,29 @@ class QualityState {
     for (const fn of this.listeners) fn(t);
   }
 
+  /** Pixels per CSS pixel the scene is drawn at (the screen's own density is the limit). */
+  get renderScale(): number {
+    if (!PHONE) return 2;
+    return this.tier === 0 ? 1 : this.tier === 1 ? 1.25 : 1.5;
+  }
+
   /**
-   * Fed with every frame time. Two seconds of frames slower than ~22 fps
-   * steps the tier down (and remembers it for next time); it never steps up
-   * by itself, so the picture does not flicker between looks.
+   * Fed with every frame time. If two seconds in a row average well over the
+   * frame budget (e.g. under ~22 fps when aiming for 30), the tier steps down
+   * and is remembered for next time. It never steps up by itself, so the
+   * picture does not flicker between looks.
    */
   frame(ms: number, capMs: number): void {
-    if (ms <= 0 || ms > 500) return;
+    if (ms <= 0 || ms > 1000 || document.hidden) return;
     this.sampled += ms;
-    const budget = Math.max(45, capMs * 1.35);
-    if (ms > budget) this.slow += ms;
-    else this.fast += ms;
+    this.frames++;
     if (this.sampled < 2000) return;
-    const share = this.slow / this.sampled;
-    this.sampled = this.slow = this.fast = 0;
-    if (share > 0.5 && this.tier > 0) this.set((this.tier - 1) as Tier, true);
+    const avg = this.sampled / this.frames;
+    this.sampled = this.frames = 0;
+    // The first seconds include loading: skip them.
+    if (performance.now() < 8000) return;
+    const budget = Math.max(capMs || 1000 / 45, 1000 / 60) * 1.35;
+    if (avg > budget && this.tier > 0) this.set((this.tier - 1) as Tier, true);
   }
 }
 

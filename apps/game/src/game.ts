@@ -333,8 +333,13 @@ export class Game {
       }
     });
     this.startRenderLoop();
-    this.engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, PHONE ? 1.5 : 2));
+    this.applyScale(false);
     this.frameCap = PHONE ? 1000 / 30 : 0;
+    this.applyGlowTier();
+    Quality.onChange(() => {
+      this.applyGlowTier();
+      this.applyScale(document.body.classList.contains('real'));
+    });
     // Nothing reacts to the pointer just moving: don't pick meshes on every move.
     this.scene.skipPointerMovePicking = true;
     window.addEventListener('resize', () => this.engine.resize());
@@ -414,20 +419,29 @@ export class Game {
       const v = variantOf(def);
       return v && !owned.has(def.id) ? groupCover(this.manifest.catalog, v.group) : def;
     });
-    void renderThumbnails(this.engine, [...new Map(wanted.map((d) => [d.id, d])).values()], 160, (id, url) => {
-      this.thumbs.set(id, url);
-      const img = document.querySelector<HTMLElement>(`#catalog .card[data-def="${id}"] .icon`);
-      if (img) {
-        const pic = document.createElement('img');
-        pic.src = url;
-        pic.alt = '';
-        img.style.color = '';
-        img.classList.remove('pending');
-        img.replaceChildren(pic);
-      }
-    })
-      .then(() => this.renderUi())
-      .catch((e) => console.warn(e));
+    // Drawing the pictures is heavy: on a phone it waits until the shop is
+    // opened or the menu has been idle for a while, so the start stays smooth.
+    let started = false;
+    this.startThumbs = () => {
+      if (started) return;
+      started = true;
+      void renderThumbnails(this.engine, [...new Map(wanted.map((d) => [d.id, d])).values()], 160, (id, url) => {
+        this.thumbs.set(id, url);
+        const img = document.querySelector<HTMLElement>(`#catalog .card[data-def="${id}"] .icon`);
+        if (img) {
+          const pic = document.createElement('img');
+          pic.src = url;
+          pic.alt = '';
+          img.style.color = '';
+          img.classList.remove('pending');
+          img.replaceChildren(pic);
+        }
+      })
+        .then(() => this.renderUi())
+        .catch((e) => console.warn(e));
+    };
+    if (!PHONE) this.startThumbs();
+    else window.setTimeout(() => this.startThumbs?.(), 7000);
   }
 
   // ---------- data ----------
@@ -468,6 +482,8 @@ export class Game {
     const empty = !real.some((p) => p.status === 'placed');
     const showDemo = !this.mode && empty && !this.viewingSnapshot && !this.openSpaceId;
     this.renderer.sync(showDemo ? this.demoPlacements() : real);
+    // Items may have moved: the shadows are redrawn once.
+    this.environment.shadowsDirty(400);
   }
 
   private demoCache: Placement[] | null = null;
@@ -862,9 +878,9 @@ export class Game {
     // Over the camera the phone also runs tracking: fewer pixels and no glow
     // keep it smooth. A phone screen at ~1.3 pixels per point still looks sharp
     // over a camera picture; the 3D world gets up to 2.
-    this.glow.isEnabled = !real || Quality.tier >= 2;
-    const dpr = window.devicePixelRatio || 1;
-    this.engine.setHardwareScalingLevel(1 / Math.min(dpr, real ? 1.3 : PHONE ? 1.5 : 2));
+    this.glowReal = real;
+    this.applyGlowTier();
+    this.applyScale(real);
     // Tracking in the page and the gyro camera run at a steady 30 fps; on a
     // phone the menu scene does too (it only turns slowly) to spare the battery.
     this.frameCap = (real && this.mode?.kind !== 'ar') || (!real && PHONE) ? 1000 / 30 : 0;
@@ -875,6 +891,25 @@ export class Game {
   }
 
   private lastFrame = 0;
+  private glowReal = false;
+  private startThumbs: (() => void) | null = null;
+
+  /**
+   * How sharp the 3D picture is drawn. Over the camera a little softer (the
+   * phone also runs tracking); the menu and the 3D world as the quality tier allows.
+   */
+  private applyScale(real: boolean): void {
+    const dpr = window.devicePixelRatio || 1;
+    const k = real ? Math.min(1.3, Quality.renderScale) : Quality.renderScale;
+    this.engine.setHardwareScalingLevel(1 / Math.max(1, Math.min(dpr, k)));
+  }
+
+  /** Bloom around lights: softer and cheaper on lighter tiers, over the camera only on the best. */
+  private applyGlowTier(): void {
+    const tier = Quality.tier;
+    this.glow.blurKernelSize = tier === 2 ? 48 : tier === 1 ? 32 : 16;
+    this.glow.isEnabled = this.glowReal ? tier >= 2 : true;
+  }
 
   private startRenderLoop(): void {
     this.engine.stopRenderLoop();
@@ -1855,6 +1890,7 @@ export class Game {
     document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
     $('bottom').classList.toggle('collapsed', !this.drawerOpen);
     $('bottom').classList.toggle('full', this.drawerOpen);
+    if (this.drawerOpen) this.startThumbs?.();
     $('drawer-fold').innerHTML = icon(this.drawerOpen ? 'close' : 'up');
     $('shop-tools').hidden = !(this.drawerOpen && this.tab === 'shop' && this.canPlace);
     const stored = (this.snapshot?.placements ?? []).filter((p) => p.status === 'stored');

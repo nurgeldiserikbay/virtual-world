@@ -319,13 +319,16 @@ button:focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
   top: 0;
   bottom: 0;
   width: 40%;
-  left: -60%;
+  left: 0;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-150%);
+  will-change: transform;
   animation: shimmer 3.6s ease-in-out infinite;
 }
+/* Moved with transform only: runs on the compositor, no repaint per frame. */
 @keyframes shimmer {
-  0%, 55% { left: -60%; }
-  100% { left: 130%; }
+  0%, 55% { transform: translateX(-150%); }
+  100% { transform: translateX(330%); }
 }
 .btn-play:active { transform: scale(0.97); }
 .play-icon {
@@ -1358,3 +1361,21 @@ body.room-flow #guide { display: none !important; }
 #magic-size-box { display: grid; gap: 10px; }
 .room-count { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .room-count .i { width: 18px; height: 18px; color: var(--gold-2); }
+
+/* ---------- Phones: no live blur ----------
+   Frosted glass over a 3D scene that is redrawn 30 times a second means
+   re-blurring every glass element every frame — the main cause of a stuttering
+   menu on mid-range phones. On touch devices the glass is a denser tint instead. */
+@media (pointer: coarse) {
+  :root {
+    --glass: rgba(13, 19, 42, 0.8);
+    --glass-strong: rgba(11, 16, 36, 0.95);
+  }
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .modal { background: rgba(3, 6, 16, 0.72); }
+  .modal.top { background: rgba(3, 6, 16, 0.4); }
+  .menu-snow { display: none; }
+}
