@@ -104,8 +104,10 @@ export class SlamMode implements ViewMode {
   private tracking = false;
   /** What the engine reports, for the on-screen diagnostics (?debug). */
   private status = { camera: '-', tracking: '-', reason: '-', frames: 0, poses: 0 };
-  /** The camera frame the scene was last drawn on. */
+  /** The camera frame the scene was last drawn on, and when the engine last gave one. */
   private drawnFrame = -1;
+  private frameSeenAt = 0;
+  private lastFrames = 0;
   private exposure: number | null = null;
   private disposed = false;
   private paused = false;
@@ -219,7 +221,21 @@ export class SlamMode implements ViewMode {
    * than the game draws (Galaxy A51 indoors), trees were "smeared".
    */
   takeFrame(): boolean {
-    if (this.paused || this.status.frames === this.drawnFrame) return false;
+    if (this.paused) return false;
+    const now = performance.now();
+    if (this.status.frames !== this.lastFrames) {
+      this.lastFrames = this.status.frames;
+      this.frameSeenAt = now;
+    }
+    // The engine isn't drawing the camera (it gives no frames: seen on Galaxy
+    // A51, "frames:0"): nothing paints under the scene, so the canvas must be
+    // cleared, or every movement leaves a copy of the trees.
+    if (now - this.frameSeenAt > 400) {
+      this.scene.autoClear = true;
+      return true;
+    }
+    this.scene.autoClear = false;
+    if (this.status.frames === this.drawnFrame) return false;
     this.drawnFrame = this.status.frames;
     return true;
   }

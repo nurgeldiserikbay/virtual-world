@@ -938,6 +938,7 @@ export class Game {
     if (real === 'ar') {
       const arErr = await this.enter('ar');
       if (!arErr) return;
+      this.arFail = `${(arErr as { name?: string })?.name ?? '?'}: ${errText(arErr)}`.slice(0, 120);
       // Chrome waited too long after the tap: a second tap starts AR at once
       // (its code is downloaded by now), better than the slow camera fallback.
       if (/user activation/i.test(String((arErr as Error)?.message ?? ''))) {
@@ -975,6 +976,8 @@ export class Game {
     if (err) this.showCameraHelp(err);
   }
   private arcoreHint = false;
+  /** Why native AR didn't start on this phone, for ?debug=1. */
+  private arFail = '';
 
   /** Why the camera didn't open, and what the player can do about it. */
   private showCameraHelp(err: unknown): void {
@@ -1915,6 +1918,7 @@ export class Game {
     const m = this.mode;
     const lines = [`mode:${m?.kind ?? 'menu'} ar:${this.arSupported} ua:${navigator.userAgent.slice(0, 60)}`];
     if (m instanceof SlamMode) lines.push(m.debugInfo());
+    if (this.arFail) lines.push(`arFail ${this.arFail}`);
     const info = (m as { debugInfo?: () => string } | null)?.debugInfo;
     if (m && !(m instanceof SlamMode) && info) lines.push(info.call(m));
     if (m) {
