@@ -277,6 +277,7 @@ const fr: Dict = {
   'cat.all': 'Tout',
   'cat.trees': 'Sapins',
   'cat.ornaments': 'Boules et sujets',
+  'cat.magic': 'Magie',
   'cat.garlands': 'Guirlandes lumineuses',
   'cat.tinsel': 'Guirlandes et pluie',
   'cat.gifts': 'Cadeaux',

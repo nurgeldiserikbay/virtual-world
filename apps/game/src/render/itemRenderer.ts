@@ -26,6 +26,7 @@ import {
 } from '@vw/shared';
 import { buildRecipe, makeMaterialFactory } from './recipes';
 import { RopeView, type RopeCollider } from './rope';
+import { magicSpecOf, type MagicFx } from './magic';
 
 export interface PickInfo {
   placementId: string;
@@ -56,6 +57,8 @@ export class ItemRenderer {
   /** A garland being re-hung is hidden while its new points are chosen. */
   private hiddenRope: string | null = null;
   private colliderKey = '';
+  /** Draws magic effects (snowfall, fairies…) for items that have them. */
+  magic: MagicFx | null = null;
   /** Called for every new item instance (used to add shadow casters). */
   onInstance: ((mesh: AbstractMesh) => void) | null = null;
 
@@ -216,7 +219,9 @@ export class ItemRenderer {
         inst.isPickable = true;
         inst.metadata = { placementId: p.id } satisfies PickInfo;
         this.onInstance?.(inst);
-        if (def.placement === 'floor') {
+        const spec = magicSpecOf(def);
+        if (spec) this.magic?.attach(node, spec, p.id);
+        if (def.placement === 'floor' && !spec) {
           const sh = this.shadow(def).createInstance(`shadow-${p.id}`);
           sh.parent = node;
           sh.position.y = 0.003;
@@ -287,6 +292,9 @@ export class ItemRenderer {
     ghost.isPickable = false;
     ghost.material = this.ghostValid;
     ghost.renderingGroupId = 1;
+    // Magic shows itself while its spot is chosen: the player sees what they buy.
+    const spec = magicSpecOf(def);
+    if (spec) this.magic?.attach(ghost, spec, `ghost-${def.id}`);
     return ghost;
   }
 

@@ -277,6 +277,7 @@ const ar: Dict = {
   'cat.all': 'الكل',
   'cat.trees': 'أشجار',
   'cat.ornaments': 'ألعاب',
+  'cat.magic': 'سحر',
   'cat.garlands': 'أضواء',
   'cat.tinsel': 'شرائط ومطر',
   'cat.gifts': 'هدايا',

@@ -3,6 +3,7 @@ import { RepoError } from '@vw/shared';
 import { track } from '../telemetry';
 import { API_BASE, type BoardEntry, type RatingInfo, type RemoteRepo, type TipsInfo } from '../data/remoteRepo';
 import type { Gps } from '../geo/sensors';
+import { COIN_SVG, coinAmount, icon } from './icons';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -90,7 +91,7 @@ export class CommunityUi {
       ...amounts.map((a) => {
         const b = document.createElement('button');
         b.className = 'tip-btn';
-        b.innerHTML = '<span class="coin">🪙</span><b></b>';
+        b.innerHTML = `${COIN_SVG}<b></b>`;
         b.querySelector('b')!.textContent = String(a);
         b.onclick = () => void this.throwCoins(a, b);
         return b;
@@ -100,7 +101,8 @@ export class CommunityUi {
     $('tip-recent').replaceChildren(
       ...(i?.recent ?? []).map((r) => {
         const row = document.createElement('div');
-        row.textContent = `${r.name} · 🪙 ${r.amount}`;
+        row.innerHTML = `<span></span> · ${coinAmount(r.amount)}`;
+        row.querySelector('span')!.textContent = r.name;
         return row;
       }),
     );
@@ -250,7 +252,7 @@ export class CommunityUi {
       ...entries.map((e) => {
         const row = document.createElement('button');
         row.className = 'board-row';
-        const rank = span('rank', e.rank <= 3 ? ['🥇', '🥈', '🥉'][e.rank - 1]! : String(e.rank));
+        const rank = span('rank', String(e.rank));
         let pic: HTMLElement;
         if (e.snapshotId) {
           const img = document.createElement('img');
@@ -259,7 +261,8 @@ export class CommunityUi {
           img.loading = 'lazy';
           pic = img;
         } else {
-          pic = span('noimg', '🎄');
+          pic = span('noimg', '');
+          pic.innerHTML = icon('tree');
         }
         const text = document.createElement('div');
         text.append(span('', e.title), document.createElement('br'), span('who', hall ? `${e.ownerName} · ${e.seasonTitle ?? ''}` : e.ownerName));
@@ -319,7 +322,7 @@ function flyCoins(from: HTMLElement, n: number): void {
   for (let i = 0; i < n; i++) {
     const c = document.createElement('div');
     c.className = 'flying-coin';
-    c.textContent = '🪙';
+    c.innerHTML = COIN_SVG;
     c.style.left = `${box.left + box.width / 2}px`;
     c.style.top = `${box.top + box.height / 2}px`;
     c.style.setProperty('--dx', `${(Math.random() - 0.5) * 160}px`);

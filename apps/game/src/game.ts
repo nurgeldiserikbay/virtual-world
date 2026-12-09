@@ -45,11 +45,14 @@ import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } f
 import { Compass, Gps, requestOrientationPermission } from './geo/sensors';
 import type { ModeKind, ViewMode } from './modes/types';
 import { View3D } from './modes/view3d';
+import { MagicFx, magicSpecOf } from './render/magic';
+import { Quality } from './render/quality';
+import { coinAmount, icon, withCoins } from './ui/icons';
 import { CameraGyroMode } from './modes/cameraGyro';
 import { isArSupported } from './modes/arSupport';
 import type { WebXrArMode } from './modes/webxrAr';
 import { requestMotionPermission, SlamMode } from './modes/slam';
-import { hintText, iconOf } from './ui/texts';
+import { hintText } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
 import { RoomFlow, type RoomArMode } from './room/roomFlow';
 import { NearbyTrees, type CameraPose } from './nearbyTrees';
@@ -146,6 +149,7 @@ export class Game {
   private slamPlacement: { x: number; y: number; z: number; rotY: number; originAhead: { x: number; z: number } | null; pinned: boolean } | null =
     null;
   private glow!: GlowLayer;
+  private magic!: MagicFx;
   private shownCoins: number | null = null;
   /** Items that just appeared and are still "popping" in. */
   private pops: { mesh: AbstractMesh; t: number }[] = [];
@@ -188,14 +192,18 @@ export class Game {
     });
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, alpha: true, xrCompatible: true }, true);
     this.scene = new Scene(this.engine);
-    const glow = new GlowLayer('glow', this.scene, { blurKernelSize: 32 });
-    glow.intensity = 0.6;
+    // Light bulbs, stars and lanterns bloom softly. A smaller glow texture is
+    // cheaper and, blurred, looks the same.
+    const glow = new GlowLayer('glow', this.scene, { blurKernelSize: 48, mainTextureRatio: 0.35 });
+    glow.intensity = 0.85;
     this.glow = glow;
 
     this.root = new TransformNode('space-root', this.scene);
     this.environment = new Environment(this.scene, this.root, makeMaterialFactory(this.scene), manifest.limits.radiusM);
     this.defs = catalogLookup([manifest]);
     this.renderer = new ItemRenderer(this.scene, this.root, this.defs);
+    this.magic = new MagicFx(this.scene);
+    this.renderer.magic = this.magic;
     this.controller = new PlacementController({
       scene: this.scene,
       root: this.root,
@@ -250,10 +258,12 @@ export class Game {
     this.menuCam.minZ = 0.05;
     this.scene.activeCamera = this.menuCam;
     this.renderer.onInstance = (mesh) => {
+      this.environment.castShadow(mesh);
       mesh.scaling.setAll(0.01);
       this.pops.push({ mesh, t: 0 });
     };
     this.nearby = new NearbyTrees(this.scene, this.defs, (mesh) => {
+      this.environment.castShadow(mesh);
       mesh.scaling.setAll(0.01);
       this.pops.push({ mesh, t: 0 });
     });
@@ -288,6 +298,7 @@ export class Game {
     this.scene.onBeforeRenderObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
       metrics?.frame(this.engine.getDeltaTime());
+      Quality.frame(this.engine.getDeltaTime(), this.frameCap);
       this.stepRootGlide(dt);
       this.nearby.update(dt);
       // In AR the floor height becomes known only after the first hit-tests.
@@ -411,6 +422,7 @@ export class Game {
         pic.src = url;
         pic.alt = '';
         img.style.color = '';
+        img.classList.remove('pending');
         img.replaceChildren(pic);
       }
     })
@@ -846,10 +858,11 @@ export class Game {
     ToonPlugin.realism = real ? 1 : 0.4;
     setOutlineStyle(this.scene, real);
     this.renderer.setRealWorld(real);
+    this.magic.setRealWorld(real);
     // Over the camera the phone also runs tracking: fewer pixels and no glow
     // keep it smooth. A phone screen at ~1.3 pixels per point still looks sharp
     // over a camera picture; the 3D world gets up to 2.
-    this.glow.isEnabled = !real;
+    this.glow.isEnabled = !real || Quality.tier >= 2;
     const dpr = window.devicePixelRatio || 1;
     this.engine.setHardwareScalingLevel(1 / Math.min(dpr, real ? 1.3 : PHONE ? 1.5 : 2));
     // Tracking in the page and the gyro camera run at a steady 30 fps; on a
@@ -1434,6 +1447,12 @@ export class Game {
     if (next) {
       sfx.play('select');
       haptic(8);
+      const node = this.renderer.nodeOf(next);
+      if (node) {
+        const at = node.getAbsolutePosition().clone();
+        at.y += 0.15;
+        this.magic.burst(at, '#cfe8ff');
+      }
     }
     this.controller.select(next);
   }
@@ -1477,6 +1496,10 @@ export class Game {
     }
     this.busy = true;
     const c = st.candidate;
+    // Where the item lands: a puff of golden stars greets it there.
+    st.ghost.computeWorldMatrix(true);
+    const landed = st.ghost.getAbsolutePosition().clone();
+    landed.y += Math.min(0.6, st.ghost.getBoundingInfo().boundingBox.extendSizeWorld.y);
     // The first thing of the scene put down right here - a tree or anything else -
     // sets the scene's point: its spot is exact by definition.
     const firstItem = !st.moving && !(this.snapshot.placements ?? []).some((p) => p.status === 'placed') && !!this.mode?.needsAnchor;
@@ -1501,6 +1524,7 @@ export class Game {
       }
       sfx.play('pop');
       haptic(18);
+      this.magic.burst(landed, magicSpecOf(st.def)?.color ?? '#ffd27a');
       await this.reload();
       // The first item put down in the real world also pins the space to the map.
       if (this.mode?.needsAnchor && this.snapshot && !this.snapshot.space.anchor && this.canSetAnchor && this.gps.supported) {
@@ -1740,12 +1764,14 @@ export class Game {
     const me = this.remote?.me;
     $('profile-name').textContent = me ? me.user.displayName : t('menu.guest');
     $('profile-sub').textContent = me ? t('menu.profile') : t('menu.signIn');
-    $('avatar').textContent = me ? (me.user.displayName.trim()[0] ?? '🎅').toUpperCase() : '👤';
+    if (me) $('avatar').textContent = (me.user.displayName.trim()[0] ?? '★').toUpperCase();
+    else $('avatar').innerHTML = icon('user');
+    $('avatar-big').textContent = me ? (me.user.displayName.trim()[0] ?? '★').toUpperCase() : '';
     $('profile-big-name').textContent = me?.user.displayName ?? '';
     $('account-status').hidden = !!me || !!this.viewingSnapshot || !!this.openSpaceId;
     $('btn-reset').hidden = this.repo !== this.guest || !this.guest.hasDraft();
     $('btn-my-space').hidden = !this.openSpaceId && !this.viewingSnapshot;
-    $('sound-ico').textContent = sfx.muted ? '🔇' : '🔊';
+    $('sound-ico').innerHTML = icon(sfx.muted ? 'mute' : 'volume');
     const info = $('space-info');
     if (this.viewingSnapshot) {
       info.hidden = false;
@@ -1763,7 +1789,7 @@ export class Game {
     // The game is played with the phone's camera; computers get the QR code only.
     $('btn-play').hidden = desktop && !this.viewingSnapshot;
     $('btn-room-view').hidden = !this.snapshot?.space.room?.photos.length || !!this.viewingSnapshot;
-    $('play-icon').textContent = watching || desktop ? '▶' : '📷';
+    $('play-icon').innerHTML = icon(watching || desktop ? 'play' : 'camera');
     $('desktop-ar').hidden = !desktop;
     if (desktop) void this.renderQr();
     document.querySelectorAll<HTMLButtonElement>('[data-visibility]').forEach((b) =>
@@ -1829,7 +1855,7 @@ export class Game {
     document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
     $('bottom').classList.toggle('collapsed', !this.drawerOpen);
     $('bottom').classList.toggle('full', this.drawerOpen);
-    $('drawer-fold').textContent = this.drawerOpen ? '✕' : '▴';
+    $('drawer-fold').innerHTML = icon(this.drawerOpen ? 'close' : 'up');
     $('shop-tools').hidden = !(this.drawerOpen && this.tab === 'shop' && this.canPlace);
     const stored = (this.snapshot?.placements ?? []).filter((p) => p.status === 'stored');
     $('storage-count').textContent = stored.length ? String(stored.length) : '';
@@ -1839,14 +1865,14 @@ export class Game {
   }
 
   private spaceTitle(): string {
-    if (this.viewingSnapshot) return `🧊 ${this.viewingSnapshot.title}`;
-    if (this.openSpaceId && this.snapshot) return `🎄 ${this.snapshot.space.title}`;
+    if (this.viewingSnapshot) return this.viewingSnapshot.title;
+    if (this.openSpaceId && this.snapshot) return this.snapshot.space.title;
     return '';
   }
 
   /** Coin counters in the menu and the HUD, with a bump and a floating "+/-". */
   private renderCoins(): void {
-    $('shop-coins').textContent = `🪙 ${this.coins}`;
+    $('shop-coins').innerHTML = coinAmount(this.coins);
     for (const id of ['menu-coins', 'coins']) {
       const b = $(id).querySelector('b');
       if (b) b.textContent = String(this.coins);
@@ -1973,12 +1999,12 @@ export class Game {
     let step = 0;
     const rs = this.ropes.state;
     if (scanning) {
-      ico = '📱';
+      ico = 'phone';
       text = t('scan.floor');
       if (this.wasTip) sub = t('scan.floorTip');
       step = 1;
     } else if (rs) {
-      ico = rs.spec.kind === 'lights' ? '💡' : '✨';
+      ico = rs.spec.kind === 'lights' ? 'bulb' : 'sparkles';
       const left = Math.max(0, rs.left).toFixed(1);
       if (rs.aim && !rs.valid && rs.left < 0) {
         text = t('rope.tooFar');
@@ -1992,10 +2018,10 @@ export class Game {
       const hang = st.def.placement === 'hang';
       if (st.valid) {
         tone = 'good';
-        ico = '👍';
+        ico = 'check';
         text = hang ? t('guide.tapToHang') : t('guide.tapToPlace');
       } else {
-        ico = hang ? '🎄' : '🎯';
+        ico = hang ? 'tree' : 'target';
         const aimFloor = st.hint === 'aim_floor' || (real && st.hint === 'out_of_radius');
         text = hang ? t('guide.aimTree') : aimFloor ? t('guide.aimFloor') : hintText(st.hint) || t('hint.aimFree');
         tone = st.hint && !aimFloor && st.hint !== 'aim_tree' ? 'bad' : '';
@@ -2003,17 +2029,17 @@ export class Game {
       if (hang) sub = t('guide.freeSlots', { n: this.controller.freeSlots() });
       step = hasTree || hang ? steps : steps - 1;
     } else if (selected) {
-      ico = '✋';
+      ico = 'hand';
       text = t('guide.selected');
     } else if (own && !hasTree) {
-      ico = '🎄';
+      ico = 'tree';
       text = t('guide.pickTree');
       step = steps - 1;
       const tree = this.manifest.catalog.find((d) => (d.hangSlots?.length ?? 0) > 0 && !d.retired);
       const v = tree && variantOf(tree);
       target = (v ? groupCover(this.manifest.catalog, v.group).id : tree?.id) ?? null;
     } else if (own && decor < DECOR_GOAL) {
-      ico = '🔴';
+      ico = 'sparkles';
       text = t('guide.pickOrnament');
       step = steps;
       target = this.manifest.catalog.find((d) => d.placement === 'hang')?.id ?? null;
@@ -2039,7 +2065,7 @@ export class Game {
     el.className = `guide${tone ? ' ' + tone : ''}`;
     $('guide-steps').innerHTML = stepsHtml;
     const icoEl = $('guide-ico');
-    icoEl.textContent = ico;
+    icoEl.innerHTML = icon(ico);
     icoEl.classList.toggle('sweep', scanning);
     $('guide-text').textContent = text;
     $('guide-sub').textContent = sub;
@@ -2065,7 +2091,10 @@ export class Game {
     const add = (label: string, cls: string, fn: () => void, disabled = false, title = ''): void => {
       const b = document.createElement('button');
       b.className = `btn ${cls}`;
-      b.textContent = label;
+      // Symbol-only buttons get the matching line icon.
+      const sym: Record<string, string> = { '✕': 'close', '↩︎': 'rotateLeft', '⟲': 'rotateLeft', '⟳': 'rotateRight' };
+      if (sym[label]) b.innerHTML = icon(sym[label]!);
+      else b.innerHTML = withCoins(label);
       b.disabled = disabled;
       if (title) b.setAttribute('aria-label', title);
       b.onclick = fn;
@@ -2120,7 +2149,7 @@ export class Game {
       const main = box.lastElementChild as HTMLButtonElement;
       if (thumb) {
         // The picture already says "this item": the tick mark only takes room.
-        main.textContent = label.replace(/^✔\s*/, '');
+        main.innerHTML = withCoins(label.replace(/^✔\s*/, ''));
         const img = document.createElement('img');
         img.src = thumb;
         img.alt = '';
@@ -2159,15 +2188,15 @@ export class Game {
         img.alt = '';
         icon.append(img);
       } else {
-        icon.textContent = iconOf(def);
-        if (def.visual.kind === 'procedural' && def.visual.recipe === 'ball') icon.style.color = def.visual.color ?? '';
+        // The picture is still being drawn: a soft shimmer holds its place.
+        icon.classList.add('pending');
       }
       const name = document.createElement('div');
       name.className = 'name';
       name.textContent = withSize ? displayName(def) : itemName(def, lang());
       const tag = document.createElement('div');
       tag.className = `price ${priceCls}`;
-      tag.textContent = price;
+      tag.innerHTML = withCoins(price);
       b.append(icon, name, tag);
       b.onclick = onClick;
       return b;
@@ -2192,11 +2221,11 @@ export class Game {
       if (this.config?.ads.enabled && this.remote) {
         const ad = document.createElement('button');
         ad.className = 'card ad-card';
-        ad.innerHTML = '<div class="icon">🎬</div><div class="name"></div>';
+        ad.innerHTML = `<div class="icon">${icon('film')}</div><div class="name"></div>`;
         ad.querySelector('.name')!.textContent = t('shop.freeCoins');
         const price = document.createElement('div');
         price.className = 'price owned';
-        price.textContent = `+${this.config.ads.reward} 🪙`;
+        price.innerHTML = coinAmount(this.config.ads.reward, '+');
         ad.append(price);
         ad.onclick = () => void this.watchAd();
         box.append(ad);
@@ -2277,7 +2306,7 @@ export class Game {
         b.disabled = this.coins < price && (this.inventory[def.id] ?? 0) === 0;
         b.innerHTML = '<b></b><span></span>';
         b.querySelector('b')!.textContent = t('rope.metres', { n: len });
-        b.querySelector('span')!.textContent = `🪙 ${price}`;
+        b.querySelector('span')!.innerHTML = coinAmount(price);
         b.onclick = () => {
           $('rope-panel').hidden = true;
           this.startRope(def, len, null);
@@ -2315,7 +2344,8 @@ export class Game {
         b.disabled = !owned && this.coins < def.price;
         b.innerHTML = '<b></b><span></span>';
         b.querySelector('b')!.textContent = t('rope.metres', { n: formatSize(variantOf(def)!.value) });
-        b.querySelector('span')!.textContent = owned ? t('shop.owned', { n: this.inventory[def.id]! }) : `🪙 ${def.price}`;
+        if (owned) b.querySelector('span')!.textContent = t('shop.owned', { n: this.inventory[def.id]! });
+        else b.querySelector('span')!.innerHTML = coinAmount(def.price);
         b.onclick = () => {
           $('rope-panel').hidden = true;
           void this.startPlacing(def);
@@ -2449,7 +2479,7 @@ function flash(): void {
 }
 
 /** Shop categories, in the order the chips show them. */
-const SHOP_GROUPS = ['trees', 'ornaments', 'garlands', 'tinsel', 'gifts', 'decor', 'furniture', 'other'] as const;
+const SHOP_GROUPS = ['trees', 'ornaments', 'garlands', 'magic', 'tinsel', 'gifts', 'decor', 'furniture', 'other'] as const;
 
 /** The shop category of an item: garlands and tinsel get their own, whatever is stored. */
 function shopGroup(def: ItemDef): string {

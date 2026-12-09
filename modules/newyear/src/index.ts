@@ -199,9 +199,45 @@ function spiral(id: string, name: string, color: string, price: number, light?: 
   return { ...base, weight: 6, components: { ...(base.components ?? {}), wrap: true } };
 }
 
+/**
+ * Magic: effects rather than things — snowfall over a spot, star dust,
+ * fairies, glints on a tree. Drawn by the game's MagicFx from
+ * `components.magic`; the model is only a small marker to pick it by.
+ */
+function magic(
+  id: string,
+  name: string,
+  price: number,
+  spec: { kind: 'snowfall' | 'stardust' | 'glints' | 'fairy'; color?: string; radius?: number; height?: number },
+): ItemDef {
+  const onTree = spec.kind === 'glints';
+  return {
+    id,
+    slug: id.replace(/^ny-/, ''),
+    module: M,
+    category: 'magic',
+    name,
+    price,
+    currency: 'coins',
+    placement: onTree ? 'hang' : 'floor',
+    visual: { kind: 'procedural', recipe: 'magic', color: spec.color ?? '#ffffff' },
+    collider: { shape: 'cylinder', radius: onTree ? 0.05 : 0.12, height: 0.05 },
+    weight: spec.kind === 'snowfall' ? 4 : 3,
+    maxPerSpace: spec.kind === 'snowfall' ? 3 : 6,
+    components: { magic: spec, ...(onTree ? { wrap: true } : {}) },
+  };
+}
+
 export const catalog: ItemDef[] = [
   // Real trees: six kinds, each sold in six heights (the 2.2 m spruce is the original "ny-tree").
   ...firs(),
+  // Magic: effects, not things.
+  magic('ny-magic-snow', 'Волшебный снегопад', 70, { kind: 'snowfall', radius: 1.1, height: 2.6 }),
+  magic('ny-magic-stardust', 'Звёздная пыль', 50, { kind: 'stardust', color: '#ffd88a', radius: 0.45, height: 1.8 }),
+  magic('ny-magic-glints', 'Искры на ёлке', 60, { kind: 'glints', color: '#fff3d0' }),
+  magic('ny-magic-fairy', 'Снежная фея', 90, { kind: 'fairy', color: '#9fe8ff', radius: 0.75, height: 1.15 }),
+  magic('ny-magic-fairy-rose', 'Розовая фея', 90, { kind: 'fairy', color: '#ffb3d9', radius: 0.6, height: 1.35 }),
+  magic('ny-magic-fairy-gold', 'Золотая фея', 120, { kind: 'fairy', color: '#ffd27a', radius: 0.9, height: 0.95 }),
   ball('ny-ball-red', 'Красный шар', '#c8102e', 10),
   ball('ny-ball-gold', 'Золотой шар', '#d4a017', 10),
   ball('ny-ball-blue', 'Синий шар', '#1e5bc6', 10),
@@ -477,6 +513,12 @@ const NAMES: Record<string, Record<string, string>> = {
   'ny-gingerhouse': { en: 'Gingerbread house', kk: 'Пряник үй', zh: '姜饼屋', es: 'Casita de jengibre', hi: 'जिंजरब्रेड घर', ar: 'بيت الزنجبيل', pt: 'Casinha de gengibre', fr: 'Maison en pain d’épices', de: 'Lebkuchenhaus', ja: 'お菓子の家' },
   'ny-gingerman': { en: 'Gingerbread man', kk: 'Пряник адам', zh: '姜饼人', es: 'Galleta de jengibre', hi: 'जिंजरब्रेड मैन', ar: 'رجل الزنجبيل', pt: 'Homem de gengibre', fr: 'Bonhomme en pain d’épices', de: 'Lebkuchenmann', ja: 'ジンジャーブレッドマン' },
   'ny-mini-gift': { en: 'Tiny present', kk: 'Кішкентай сыйлық', zh: '小礼物', es: 'Regalito', hi: 'छोटा उपहार', ar: 'هدية صغيرة', pt: 'Presentinho', fr: 'Petit cadeau', de: 'Kleines Geschenk', ja: '小さなプレゼント' },
+  'ny-magic-snow': { en: 'Magic snowfall', kk: 'Сиқырлы қар', zh: '魔法飘雪', es: 'Nevada mágica', hi: 'जादुई बर्फ़बारी', ar: 'تساقط ثلج سحري', pt: 'Neve mágica', fr: 'Neige magique', de: 'Zauberschnee', ja: '魔法の雪' },
+  'ny-magic-stardust': { en: 'Stardust', kk: 'Жұлдыз шаңы', zh: '星尘', es: 'Polvo de estrellas', hi: 'तारों की धूल', ar: 'غبار النجوم', pt: 'Poeira estelar', fr: "Poussière d'étoiles", de: 'Sternenstaub', ja: '星くず' },
+  'ny-magic-glints': { en: 'Tree sparkles', kk: 'Шыршадағы ұшқындар', zh: '树上的闪光', es: 'Destellos en el árbol', hi: 'पेड़ पर चमक', ar: 'بريق على الشجرة', pt: 'Brilhos na árvore', fr: 'Éclats sur le sapin', de: 'Glitzern am Baum', ja: 'ツリーのきらめき' },
+  'ny-magic-fairy': { en: 'Snow fairy', kk: 'Қар перісі', zh: '雪仙子', es: 'Hada de la nieve', hi: 'बर्फ़ की परी', ar: 'جنية الثلج', pt: 'Fada da neve', fr: 'Fée des neiges', de: 'Schneefee', ja: '雪の妖精' },
+  'ny-magic-fairy-rose': { en: 'Rose fairy', kk: 'Қызғылт пері', zh: '粉色仙子', es: 'Hada rosa', hi: 'गुलाबी परी', ar: 'الجنية الوردية', pt: 'Fada rosa', fr: 'Fée rose', de: 'Rosa Fee', ja: 'ピンクの妖精' },
+  'ny-magic-fairy-gold': { en: 'Golden fairy', kk: 'Алтын пері', zh: '金色仙子', es: 'Hada dorada', hi: 'सुनहरी परी', ar: 'الجنية الذهبية', pt: 'Fada dourada', fr: 'Fée dorée', de: 'Goldene Fee', ja: '金の妖精' },
   'ny-ball-silver': { en: 'Silver bauble', kk: 'Күміс шар', zh: '银色彩球', es: 'Bola plateada', hi: 'चाँदी की गेंद', ar: 'كرة فضية', pt: 'Bola prateada', fr: 'Boule argentée', de: 'Silberne Kugel', ja: '銀のボール' },
   'ny-ball-glitter-red': { en: 'Red glitter bauble', kk: 'Жылтыр қызыл шар', zh: '红色闪粉彩球', es: 'Bola roja con purpurina', hi: 'लाल चमकीली गेंद', ar: 'كرة حمراء لامعة', pt: 'Bola vermelha com glitter', fr: 'Boule rouge pailletée', de: 'Rote Glitzerkugel', ja: '赤いラメのボール' },
   'ny-ball-glitter-gold': { en: 'Gold glitter bauble', kk: 'Жылтыр алтын шар', zh: '金色闪粉彩球', es: 'Bola dorada con purpurina', hi: 'सुनहरी चमकीली गेंद', ar: 'كرة ذهبية لامعة', pt: 'Bola dourada com glitter', fr: 'Boule dorée pailletée', de: 'Goldene Glitzerkugel', ja: '金のラメのボール' },
@@ -575,7 +617,7 @@ export const manifest: ModuleManifest = {
   centrepieceItemId: 'ny-tree',
   limits: { maxItems: 300, radiusM: 20 },
   // Raise when item sizes or shapes change, so stored catalogues pick them up.
-  catalogRevision: 7,
+  catalogRevision: 8,
   catalog,
 };
 

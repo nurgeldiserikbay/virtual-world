@@ -277,6 +277,7 @@ const kk: Dict = {
   'cat.all': 'Барлығы',
   'cat.trees': 'Шыршалар',
   'cat.ornaments': 'Ойыншықтар',
+  'cat.magic': 'Сиқыр',
   'cat.garlands': 'Гирляндалар',
   'cat.tinsel': 'Мишура мен жаңбыр',
   'cat.gifts': 'Сыйлықтар',

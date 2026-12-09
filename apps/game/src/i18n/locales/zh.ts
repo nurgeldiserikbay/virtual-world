@@ -277,6 +277,7 @@ const zh: Dict = {
   'cat.all': '全部',
   'cat.trees': '圣诞树',
   'cat.ornaments': '挂饰',
+  'cat.magic': '魔法',
   'cat.garlands': '灯串',
   'cat.tinsel': '彩带与雨丝',
   'cat.gifts': '礼物',

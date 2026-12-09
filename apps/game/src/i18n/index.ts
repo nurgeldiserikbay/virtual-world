@@ -49,8 +49,19 @@ export function lang(): string {
 /** Translated text; `{name}` placeholders are filled from `vars`. Missing keys fall back to English. */
 export function t(key: Key, vars?: Record<string, string | number>): string {
   let s = dict[key] ?? en[key] ?? key;
+  s = plain(s);
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
+}
+
+/**
+ * Decorative emoji are left out of the interface: they look different on
+ * every phone and fight with the game's own icons. The coin stays (it marks
+ * prices), and so do plain symbols such as ★ and ✓.
+ */
+const DECOR = /(?!\u{1FA99})\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*\uFE0F?/gu;
+export function plain(text: string): string {
+  return text.replace(DECOR, '').replace(/[ \t]{2,}/g, ' ').replace(/^\s+|\s+$/g, '').replace(/\s+([!?.,:;])/g, '$1');
 }
 
 /** Saved choice, else the first of the device's languages we support, else English. */

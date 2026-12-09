@@ -7,6 +7,7 @@ import { t, type Key } from '../i18n';
 import { RepoError } from '@vw/shared';
 import type { QuestsInfo, RemoteRepo } from '../data/remoteRepo';
 import { track } from '../telemetry';
+import { icon } from './icons';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -18,7 +19,7 @@ export interface QuestsContext {
   toast: (msg: string, sound?: 'reward' | 'error') => void;
 }
 
-const ICONS: Record<string, string> = { hang3: '🔴', rope1: '💡', gift2: '🎁', decor2: '⛄', tip1: '🪙', rate1: '⭐' };
+const ICONS: Record<string, string> = { hang3: 'sparkles', rope1: 'bulb', gift2: 'gift', decor2: 'snowman', tip1: 'coins', rate1: 'star' };
 
 export class QuestsUi {
   private info: QuestsInfo | null = null;
@@ -96,7 +97,7 @@ export class QuestsUi {
         row.className = `quest${q.claimed ? ' claimed' : q.progress >= q.goal ? ' done' : ''}`;
         const ico = document.createElement('span');
         ico.className = 'quest-ico';
-        ico.textContent = ICONS[q.id] ?? '📋';
+        ico.innerHTML = icon(ICONS[q.id] ?? 'quests');
         const body = document.createElement('div');
         body.className = 'quest-body';
         const title = document.createElement('b');

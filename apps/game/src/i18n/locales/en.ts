@@ -276,6 +276,7 @@ const en = {
   'cat.all': 'All',
   'cat.trees': 'Trees',
   'cat.ornaments': 'Toys',
+  'cat.magic': 'Magic',
   'cat.garlands': 'Fairy lights',
   'cat.tinsel': 'Tinsel & rain',
   'cat.gifts': 'Presents',
