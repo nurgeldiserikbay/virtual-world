@@ -49,6 +49,10 @@ let loading: Promise<XR8Like> | null = null;
  * was when the player comes back (and restarting the engine is unreliable).
  */
 let shared: SlamMode | null = null;
+/** The engine had video but processed no frames this visit (Galaxy A51): skip it. */
+let slamBroken = false;
+/** How long after the video starts the engine must have processed a frame. */
+const NO_FRAMES_MS = 3500;
 
 /** Loads the engine script once; it announces itself with the `xrloaded` event. */
 async function loadEngine(): Promise<XR8Like> {
@@ -132,6 +136,8 @@ export class SlamMode implements ViewMode {
 
   /** Starts the camera and tracking; rejects (e.g. camera blocked) if they don't start. */
   static async create(scene: Scene): Promise<SlamMode> {
+    // It already failed on this phone in this visit: don't make the player wait again.
+    if (slamBroken) throw Object.assign(new Error('tracker gives no frames'), { name: 'NoFramesError' });
     if (shared && !shared.disposed) {
       shared.resume();
       return shared;
@@ -167,7 +173,20 @@ export class SlamMode implements ViewMode {
           this.status.camera = status;
           if (status === 'hasVideo') {
             window.clearTimeout(timer);
-            resolve();
+            // Video alone isn't enough: on some phones (Galaxy A51) the engine
+            // gets the video but never processes a frame, so there is no
+            // camera picture and no tracking. Give up so the plain camera
+            // mode takes over.
+            const started = performance.now();
+            const wait = () => {
+              if (this.status.frames > 0) return resolve();
+              if (performance.now() - started > NO_FRAMES_MS) {
+                slamBroken = true;
+                return reject(Object.assign(new Error('tracker gives no frames'), { name: 'NoFramesError' }));
+              }
+              window.setTimeout(wait, 100);
+            };
+            wait();
           } else if (status === 'failed') {
             window.clearTimeout(timer);
             // The engine reports a denied camera and a busy one alike: only the
