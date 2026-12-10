@@ -249,6 +249,7 @@ const en = {
   'scan.floor': "Slowly move your phone around — finding the floor",
   'scan.floorTip': "Point at a floor with a pattern or a rug, turn on the light. A few more seconds and you can place things anyway",
   'ar.updateArcore': "Install or update “Google Play Services for AR” — the full AR will start faster and the floor will be found at once",
+  'ar.headset': 'On glasses the game runs in 3D for now. To decorate in your room, use a phone',
   'ar.arcoreBtn': "Update Google Play Services for AR",
   'scan.camera': "Hold the phone in front of you and look at the floor",
   'anchor.autoSaved': "📍 Tree spot saved — friends will see it right here",

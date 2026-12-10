@@ -227,6 +227,18 @@ export class WebXrArMode implements ViewMode {
     if (mode.camAccess) window.setTimeout(() => void mode.startHand(scene), HAND_DELAY_MS);
     mode.startedAt = performance.now();
     const session = xr.baseExperience.sessionManager.session;
+    // AR glasses (Quest's browser) start AR but can't show the page's buttons
+    // over it: without the shop and menu the game can't be played there.
+    if (!(session as XRSession & { domOverlayState?: unknown }).domOverlayState) {
+      mode.ended = true;
+      try {
+        await xr.baseExperience.exitXRAsync();
+      } catch {
+        /* already ended */
+      }
+      mode.dispose();
+      throw Object.assign(new Error('AR without the page overlay (headset browser)'), { name: 'NoOverlayError' });
+    }
     session.addEventListener('select', () => mode.onTap?.());
     xr.baseExperience.sessionManager.onXRSessionEnded.add(() => {
       mode.hand?.stop();

@@ -250,6 +250,7 @@ const zh: Dict = {
   'scan.floor': "慢慢移动手机——正在寻找地面",
   'scan.floorTip': "对准有花纹的地面或地毯，打开灯。几秒后也可以直接放置",
   'ar.updateArcore': "安装或更新“Google Play 服务 (AR)”——完整 AR 启动更快，能立刻找到地面",
+  'ar.headset': '眼镜上目前只能以 3D 模式游玩。要在房间里装饰，请用手机',
   'ar.arcoreBtn': "更新 Google Play 服务 (AR)",
   'scan.camera': "把手机举在面前，看向地面",
   'anchor.autoSaved': "📍 已记住圣诞树的位置——朋友们会在这里看到它",

@@ -250,6 +250,7 @@ const ja: Dict = {
   'scan.floor': "スマホをゆっくり動かしてね — 床を探しています",
   'scan.floorTip': "模様のある床やラグに向けて、明かりをつけてね。数秒後にはそのまま置けるよ",
   'ar.updateArcore': "「Google Play 開発者サービス(AR)」をインストール・更新すると、フルAR がすぐ起動し床もすぐ見つかります",
+  'ar.headset': 'グラスでは今のところ3Dで遊べます。部屋で飾るにはスマホを使ってね',
   'ar.arcoreBtn': "Google Play 開発者サービス(AR) を更新",
   'scan.camera': "スマホを前に持って床を見てね",
   'anchor.autoSaved': "📍 ツリーの場所を保存しました — 友だちもここで見られます",

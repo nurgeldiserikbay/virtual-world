@@ -250,6 +250,7 @@ const de: Dict = {
   'scan.floor': "Beweg das Handy langsam — wir suchen den Boden",
   'scan.floorTip': "Richte die Kamera auf einen gemusterten Boden oder Teppich, mach Licht an. In ein paar Sekunden kannst du trotzdem platzieren",
   'ar.updateArcore': "Installiere oder aktualisiere „Google Play-Dienste für AR“ — volles AR startet schneller und findet den Boden sofort",
+  'ar.headset': 'Auf Brillen läuft das Spiel vorerst in 3D. Zum Schmücken im Zimmer nimm ein Handy',
   'ar.arcoreBtn': "Google Play-Dienste für AR aktualisieren",
   'scan.camera': "Halte das Handy vor dich und schau auf den Boden",
   'anchor.autoSaved': "📍 Platz des Baums gespeichert — Freunde sehen ihn genau hier",

@@ -939,6 +939,12 @@ export class Game {
       const arErr = await this.enter('ar');
       if (!arErr) return;
       this.arFail = `${(arErr as { name?: string })?.name ?? '?'}: ${errText(arErr)}`.slice(0, 120);
+      // AR glasses: the 3D view works with their pointer; AR stays on phones for now.
+      if ((arErr as { name?: string })?.name === 'NoOverlayError') {
+        this.toast(t('ar.headset'), undefined, 6000);
+        await this.enter('3d');
+        return;
+      }
       // Chrome waited too long after the tap: a second tap starts AR at once
       // (its code is downloaded by now), better than the slow camera fallback.
       if (/user activation/i.test(String((arErr as Error)?.message ?? ''))) {

@@ -28,6 +28,8 @@ interface XR8Like {
   loadChunk?: (name: string) => Promise<unknown>;
   version?: () => string;
   addCameraPipelineModule: (m: object) => void;
+  /** Small copies of the camera picture, read on the GPU each frame. */
+  CameraPixelArray?: { pipelineModule: (o: { maxDimension?: number }) => object };
   removeCameraPipelineModule: (name: string) => void;
   stop: () => void;
   pause: () => void;
@@ -117,6 +119,10 @@ export class SlamMode implements ViewMode {
   private paused = false;
   /** True when create() returned a paused session rather than a new one. */
   resumed = false;
+  /** The latest small camera picture (RGBA, rows top-down), for the hand network. */
+  private pixels: { rows: number; cols: number; rowBytes: number; pixels: Uint8Array } | null = null;
+  private pixelModule = false;
+  private hand: import('./handOccluder').HandOccluder | null = null;
 
   private constructor(
     private readonly scene: Scene,
@@ -151,6 +157,7 @@ export class SlamMode implements ViewMode {
       throw e;
     }
     shared = mode;
+    window.setTimeout(() => void mode.startHand(), 1500);
     return mode;
   }
 
@@ -161,6 +168,7 @@ export class SlamMode implements ViewMode {
     this.xr.resume();
     this.scene.autoClear = false;
     this.scene.activeCamera = this.camera;
+    window.setTimeout(() => void this.startHand(), 1500);
   }
 
   private start(): Promise<void> {
@@ -204,10 +212,14 @@ export class SlamMode implements ViewMode {
         },
         onUpdate: ({
           processCpuResult,
+          processGpuResult,
         }: {
           processCpuResult?: { reality?: { position?: unknown; lighting?: { exposure?: number } } };
+          processGpuResult?: { camerapixelarray?: { rows: number; cols: number; rowBytes: number; pixels?: Uint8Array } };
         }) => {
           this.status.frames++;
+          const px = processGpuResult?.camerapixelarray;
+          if (px?.pixels && px.rows && px.cols) this.pixels = { rows: px.rows, cols: px.cols, rowBytes: px.rowBytes, pixels: px.pixels };
           if (processCpuResult?.reality?.position) this.status.poses++;
           const ex = processCpuResult?.reality?.lighting?.exposure;
           if (typeof ex === 'number') this.exposure = ex;
@@ -259,6 +271,59 @@ export class SlamMode implements ViewMode {
     return true;
   }
 
+  /**
+   * The hand hides the decorations here too (iPhone and Android without
+   * ARCore). The engine hands over a small camera picture each frame; the
+   * network runs a few times a second on the part the screen shows.
+   */
+  private async startHand(): Promise<void> {
+    try {
+      const { HandOccluder, handOcclusionWanted } = await import('./handOccluder');
+      if (this.paused || this.disposed || this.hand || !handOcclusionWanted() || !this.xr.CameraPixelArray) return;
+      if (!this.pixelModule) {
+        this.xr.addCameraPipelineModule(this.xr.CameraPixelArray.pipelineModule({ maxDimension: 256 }));
+        this.pixelModule = true;
+      }
+      this.hand = new HandOccluder(this.scene, this, 140);
+    } catch {
+      this.hand = null;
+    }
+  }
+
+  /**
+   * The part of the latest camera picture the screen shows: the engine fills
+   * the screen with the picture (cover), cutting its sides or top.
+   */
+  async grabSmall(maxWidth: number): Promise<ImageData | null> {
+    const px = this.pixels;
+    if (!px || this.paused) return null;
+    const canvas = this.scene.getEngine().getRenderingCanvas();
+    const sw = canvas?.clientWidth || innerWidth;
+    const sh = canvas?.clientHeight || innerHeight;
+    const scale = Math.max(sw / px.cols, sh / px.rows);
+    const cw = Math.min(px.cols, Math.round(sw / scale));
+    const ch = Math.min(px.rows, Math.round(sh / scale));
+    const x0 = Math.floor((px.cols - cw) / 2);
+    const y0 = Math.floor((px.rows - ch) / 2);
+    const step = Math.max(1, Math.ceil(cw / maxWidth));
+    const w = Math.floor(cw / step);
+    const h = Math.floor(ch / step);
+    if (w < 8 || h < 8) return null;
+    const img = new ImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      const src = (y0 + y * step) * px.rowBytes;
+      for (let x = 0; x < w; x++) {
+        const s = src + (x0 + x * step) * 4;
+        const d = (y * w + x) * 4;
+        img.data[d] = px.pixels[s]!;
+        img.data[d + 1] = px.pixels[s + 1]!;
+        img.data[d + 2] = px.pixels[s + 2]!;
+        img.data[d + 3] = 255;
+      }
+    }
+    return img;
+  }
+
   /** One line for the on-screen diagnostics. */
   debugInfo(): string {
     const p = this.camera.position;
@@ -266,7 +331,7 @@ export class SlamMode implements ViewMode {
     return [
       `8w ${this.xr.version?.() ?? '?'} ctrl:${this.xr.XrController ? 'yes' : 'NO'}`,
       `camera:${s.camera} tracking:${s.tracking}/${s.reason}`,
-      `frames:${s.frames} poses:${s.poses}`,
+      `frames:${s.frames} poses:${s.poses} hand:${this.hand ? this.hand.state : 'off'} px:${this.pixels ? this.pixels.cols + 'x' + this.pixels.rows : '-'}`,
       `cam ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}`,
     ].join('\n');
   }
@@ -301,6 +366,9 @@ export class SlamMode implements ViewMode {
     if (this.disposed || this.paused) return;
     this.paused = true;
     this.onTap = null;
+    this.hand?.dispose();
+    this.hand = null;
+    this.pixels = null;
     try {
       this.xr.pause();
     } catch {
@@ -313,6 +381,8 @@ export class SlamMode implements ViewMode {
   private destroy(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.hand?.dispose();
+    this.hand = null;
     if (shared === this) shared = null;
     this.scene.onPointerObservable.remove(this.obs);
     try {

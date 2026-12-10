@@ -250,6 +250,7 @@ const es: Dict = {
   'scan.floor': "Mueve el móvil despacio: buscando el suelo",
   'scan.floorTip': "Apunta a un suelo con dibujo o a una alfombra y enciende la luz. En unos segundos podrás colocar igualmente",
   'ar.updateArcore': "Instala o actualiza «Servicios de Google Play para RA»: la RA completa arrancará más rápido y encontrará el suelo al instante",
+  'ar.headset': 'En las gafas el juego funciona en 3D por ahora. Para decorar en tu cuarto, usa el móvil',
   'ar.arcoreBtn': "Actualizar Servicios de Google Play para RA",
   'scan.camera': "Sostén el móvil delante de ti y mira al suelo",
   'anchor.autoSaved': "📍 Lugar del árbol guardado: tus amigos lo verán justo aquí",
