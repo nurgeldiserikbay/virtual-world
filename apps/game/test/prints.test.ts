@@ -67,6 +67,42 @@ describe('choosing prints to look for', async () => {
     expect(got).toHaveLength(10);
     expect(got.filter((x) => x.kind === 'owner').map((x) => x.n).sort()).toEqual([0, 1]);
   });
+
+  it('tries at most two untrusted passer-by prints, after the trusted ones', () => {
+    const doubtful = Array.from({ length: 4 }, (_, i) => ({ ...p(300 + i, 'crowd', `2026-12-08T12:0${i}:00Z`, 0.6), trusted: false }));
+    const got = choosePrints([...list, ...doubtful], { dark: false, max: 10 });
+    const untrusted = got.filter((x) => x.trusted === false).map((x) => x.n);
+    // The newest two, and only after every trusted print.
+    expect(untrusted).toEqual([303, 302]);
+    expect(got.slice(-2).map((x) => x.n)).toEqual([303, 302]);
+  });
+});
+
+describe('vouching for a passer-by print', async () => {
+  const { confirmByAgreement } = await import('../src/room/printStore');
+  const { auth } = await import('../src/data/remoteRepo');
+
+  it('confirms the untrusted print only when it agreed with a trusted one', () => {
+    const calls: string[] = [];
+    const g = globalThis as { fetch: unknown };
+    const realFetch = g.fetch;
+    g.fetch = (url: string) => {
+      calls.push(url);
+      return Promise.resolve({ ok: true });
+    };
+    const stored = auth.storedToken;
+    (auth as { storedToken: () => string | null }).storedToken = () => 'tok';
+    try {
+      expect(confirmByAgreement('s1', { trusted: true }, { trusted: false, n: 104 })).toBe(104);
+      expect(confirmByAgreement('s1', { trusted: false, n: 105 }, { trusted: false, n: 106 })).toBeNull();
+      expect(confirmByAgreement('s1', { trusted: true }, { trusted: true })).toBeNull();
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toContain('/spaces/s1/prints/104/confirm');
+    } finally {
+      g.fetch = realFetch;
+      (auth as { storedToken: () => string | null }).storedToken = stored;
+    }
+  });
 });
 
 describe('sharing what a phone saw', async () => {

@@ -8,7 +8,7 @@ import { RemoteRepo } from './data/remoteRepo';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
 import type { CameraFrame } from './modes/types';
 import { darkHour, PhotoFinder } from './room/photoFinder';
-import { addCrowdPrint, loadPrints, MAX_SOURCES, worthSharing, type KindedPrint } from './room/printStore';
+import { addCrowdPrint, confirmByAgreement, loadPrints, MAX_SOURCES, worthSharing, type KindedPrint } from './room/printStore';
 import { localPoseToWorld, worldPoseToLocal, type RootFix } from './room/relocMath';
 import type { PrintIn } from './room/relocEngine';
 
@@ -363,7 +363,7 @@ export class NearbyTrees {
     const gen = this.gen;
     const seeker = this.seeker;
     /** Which scene each source came from, in order. */
-    let from: { scene: string; kind: KindedPrint['kind']; islandPose: Pose }[] = [];
+    let from: { scene: string; kind: KindedPrint['kind']; islandPose: Pose; n: number; trusted: boolean }[] = [];
     const finder = new PhotoFinder({
       grabFrame: (w, ms): Promise<CameraFrame | null> => seeker.grabFrame(w, ms),
       sources: async () => {
@@ -377,7 +377,7 @@ export class NearbyTrees {
           for (const p of prints) {
             // The print was seen in its scene's frame: put it into the island's.
             out.push({ ...p, pose: localPoseToWorld({ pos: [ip.x, ip.y, ip.z], yaw: ip.yaw }, p.pose) });
-            from.push({ scene: id, kind: p.kind, islandPose: ip });
+            from.push({ scene: id, kind: p.kind, islandPose: ip, n: p.n, trusted: p.trusted });
           }
         });
         return out;
@@ -391,6 +391,9 @@ export class NearbyTrees {
         // The fix is where the island's frame stands in the scene.
         this.islands.set(island, poseOf(fix));
         const src = from[match.source];
+        // Two agreeing answers, one from a trusted print, one from a passer-by's: that print proved right.
+        const other = from[match.agreed];
+        if (src && other && src.scene === other.scene) confirmByAgreement(src.scene, src, other);
         if (src) {
           // That scene was seen directly by this camera: it may vouch for links to other islands.
           this.direct.set(src.scene, compose(poseOf(fix), src.islandPose));

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import newyear from '@vw/module-newyear';
 import { buildApp, type App } from '../src/app.js';
 import { migrate, PgDb, PgliteDb, type Db } from '../src/db.js';
-import { CROWD_MAX, addCrowdPrint } from '../src/prints.js';
+import { CROWD_MAX, PENDING_MAX, addCrowdPrint } from '../src/prints.js';
 
 let app: App;
 let db: Db;
@@ -98,23 +98,44 @@ describe('place prints', () => {
     expect((await call('GET', `/api/spaces/${spaceId}/prints`)).body.prints.map((p: Json) => p.n)).toEqual([100]);
   });
 
-  it('keeps the newest crowd prints and gives way to the oldest', async () => {
+  it('a passer-by print is trusted only once another player confirms it; untrusted ones never push trusted ones out', async () => {
     const owner = await register();
     const spaceId = (await call('POST', '/api/me/space', owner)).body.space.id;
-    const users: string[] = [];
-    for (let i = 0; i < CROWD_MAX + 2; i++) {
-      const t = await register();
-      users.push((await call('GET', '/api/me', t)).body.user.id);
+    await call('PATCH', `/api/spaces/${spaceId}`, owner, { visibility: 'public' });
+    const users: { token: string; id: string }[] = [];
+    for (let i = 0; i < CROWD_MAX + 6; i++) {
+      const token = await register();
+      users.push({ token, id: (await call('GET', '/api/me', token)).body.user.id });
     }
     const t0 = Date.parse('2026-12-01T00:00:00Z');
-    const slots: number[] = [];
-    for (let i = 0; i < users.length; i++) slots.push(await db.tx((q) => addCrowdPrint(q, spaceId, print(), users[i]!, new Date(t0 + i * 1000))));
-    expect(new Set(slots.slice(0, CROWD_MAX)).size).toBe(CROWD_MAX);
-    // The 17th and 18th take the places of the 1st and 2nd.
-    expect(slots[CROWD_MAX]).toBe(slots[0]);
-    expect(slots[CROWD_MAX + 1]).toBe(slots[1]);
+    const add = (i: number, at: number) => db.tx((q) => addCrowdPrint(q, spaceId, print(), users[i]!.id, new Date(t0 + at * 1000)));
+    const confirm = (n: number, by: number) => call('POST', `/api/spaces/${spaceId}/prints/${n}/confirm`, users[by]!.token);
+    const trusted = async () => ((await call('GET', `/api/spaces/${spaceId}/prints`)).body.prints as Json[]).filter((p) => p.trusted).map((p) => p.n);
+
+    const first = await add(0, 0);
+    expect(await trusted()).toEqual([]);
+    // Its maker can't vouch for it; someone else can, once.
+    expect((await confirm(first, 0)).status).toBe(422);
+    expect((await confirm(first, 1)).body.trusted).toBe(true);
+    await confirm(first, 1);
+    expect(await trusted()).toEqual([first]);
+    const row = await db.query<{ confirmed_by: string[] }>('SELECT confirmed_by FROM place_prints WHERE space_id = $1 AND n = $2', [spaceId, first]);
+    expect(row.rows[0]!.confirmed_by).toEqual([users[1]!.id]);
+
+    // A flood of untrusted prints only replaces untrusted ones: at most PENDING_MAX of them.
+    const flood: number[] = [];
+    for (let i = 1; i <= 10; i++) flood.push(await add(i, i));
+    const all = (await call('GET', `/api/spaces/${spaceId}/prints`)).body.prints as Json[];
+    expect(all.filter((p) => !p.trusted)).toHaveLength(PENDING_MAX);
+    expect(await trusted()).toEqual([first]);
+    expect(flood).not.toContain(first);
+
+    // A replaced slot starts untrusted again.
+    const fresh = flood[flood.length - 1]!;
+    await confirm(fresh, 12);
+    expect((await trusted()).sort()).toEqual([first, fresh].sort());
     // The same player again after six hours is fine.
-    const again = await db.tx((q) => addCrowdPrint(q, spaceId, print(), users[5]!, new Date(t0 + 7 * 3600_000)));
+    const again = await db.tx((q) => addCrowdPrint(q, spaceId, print(), users[5]!.id, new Date(t0 + 7 * 3600_000)));
     expect(again).toBeGreaterThanOrEqual(100);
   });
 });

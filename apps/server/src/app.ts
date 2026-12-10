@@ -47,7 +47,7 @@ import { TIP_AMOUNTS, tipSpace, tipsOf } from './tips.js';
 import { claimQuest, questStates } from './quests.js';
 import { allowTelemetry, analytics, pruneTelemetry, recordTelemetry, telemetryBody } from './telemetry.js';
 import { createSnapshot, getSnapshot, listSnapshots, snapshotThumb } from './snapshots.js';
-import { addCrowdPrint, listPrints, MAX_PRINT_BYTES, printBytes, putOwnerPrint } from './prints.js';
+import { addCrowdPrint, confirmCrowdPrint, listPrints, MAX_PRINT_BYTES, printBytes, putOwnerPrint } from './prints.js';
 import { RealtimeHub } from './realtime.js';
 
 // ---------- validation ----------
@@ -457,6 +457,17 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       return addCrowdPrint(q, s.id, body, user.id);
     });
     return { n };
+  });
+
+  /** This phone's find agreed with a passer-by's print and a trusted one: the print can be trusted. */
+  app.post<{ Params: { id: string; n: string } }>('/api/spaces/:id/prints/:n/confirm', async (req) => {
+    const user = await requireUser(req);
+    const trusted = await db.tx(async (q) => {
+      const s = await getSpace(q, req.params.id, true);
+      await requireRole(q, s, user.id, ['owner', 'editor', 'contributor', 'viewer']);
+      return confirmCrowdPrint(q, s.id, Number(req.params.n), user.id);
+    });
+    return { trusted };
   });
 
   app.post<{ Params: { id: string } }>('/api/spaces/:id/placements', async (req) => {

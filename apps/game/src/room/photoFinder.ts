@@ -36,6 +36,8 @@ export interface PhotoFinderHost {
 /** How a fix was reached: the source it matched and how strongly. */
 export interface FixMatch {
   source: number;
+  /** The source of the answer before, which agreed with this one (may be the same). */
+  agreed: number;
   inliers: number;
   /** Mean angle error of the inliers, radians. */
   err: number;
@@ -149,6 +151,7 @@ export class PhotoFinder {
       this.host.found(root, () => withoutMovers(sent.canvas, raw), {
         // The weaker of the two agreeing answers speaks for both.
         source: fix.photo,
+        agreed: prev.photo,
         inliers: Math.min(prev.inliers, fix.inliers),
         err: Math.max(prev.err, fix.err),
       });
