@@ -43,3 +43,20 @@ describe('camera jobs', () => {
     expect(cameraBusy()).toBeNull();
   });
 });
+
+describe('camera jobs in the background', () => {
+  beforeEach(() => resetCameraJobs());
+
+  it('no camera work while the game is hidden, not even a room photo', async () => {
+    const g = globalThis as { document?: unknown };
+    const had = g.document;
+    g.document = { hidden: true };
+    try {
+      expect(await cameraJob('room-photo', async () => 1, { wait: true })).toBeNull();
+      expect(await cameraJob('hand', async () => 1)).toBeNull();
+    } finally {
+      g.document = had;
+    }
+    expect(await cameraJob('hand', async () => 1)).toBe(1);
+  });
+});

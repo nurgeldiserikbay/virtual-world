@@ -62,6 +62,11 @@ export function backgroundHeld(): boolean {
  * `wait: true` for one-off jobs that must happen (a room photo).
  */
 export async function cameraJob<T>(kind: CameraJob, fn: () => Promise<T>, opts: { wait?: boolean } = {}): Promise<T | null> {
+  // The game is in the background (another app, screen off): no camera work at all.
+  if (typeof document !== 'undefined' && document.hidden) {
+    stat(kind, false);
+    return null;
+  }
   if (!FOREGROUND.has(kind) && backgroundHeld()) {
     stat(kind, false);
     return null;

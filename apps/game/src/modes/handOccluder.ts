@@ -133,7 +133,10 @@ export class HandOccluder {
 
   private start(): void {
     try {
-      this.worker = new Worker(new URL('./occluderWorker.ts', import.meta.url));
+      // The dev server can only serve workers as modules; the build makes a classic one.
+      this.worker = import.meta.env.DEV
+        ? new Worker(new URL('./occluderWorker.ts', import.meta.url), { type: 'module' })
+        : new Worker(new URL('./occluderWorker.ts', import.meta.url));
     } catch {
       return;
     }

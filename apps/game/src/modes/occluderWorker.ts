@@ -12,6 +12,15 @@ export type FromOccluder = { type: 'ready'; ok: boolean } | { type: 'mask'; w: n
 const FOREGROUND = new Set(['person', 'cat', 'dog']);
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
+
+// In a module worker (the dev server's) MediaPipe can't importScripts its
+// loader and imports it instead, but the loader is a plain script whose
+// globals a module import would hide. Run it as a script: fetched, then
+// evaluated in the worker's global scope.
+(ctx as unknown as { import?: (url: string) => Promise<void> }).import = async (url: string) => {
+  const code = await (await fetch(url)).text();
+  (0, eval)(code);
+};
 const post = (m: FromOccluder, t: Transferable[] = []) => ctx.postMessage(m, t);
 let seg: ImageSegmenter | null = null;
 let isFg: boolean[] = [];
