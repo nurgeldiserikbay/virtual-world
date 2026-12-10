@@ -623,6 +623,30 @@ describe('analytics and error reports', () => {
     const err = await db.query<{ ua: string }>(`SELECT ua FROM client_errors WHERE message = 'device-boom'`);
     expect(err.rows[0]!.ua.startsWith(a51)).toBe(true);
   });
+
+  it('shows per phone model how far its GPS really is off at trees found by the camera', async () => {
+    const send = (anonId: string, model: string, samples: { dE: number; dN: number; acc: number }[]) =>
+      app.server.inject({
+        method: 'POST',
+        url: '/api/t',
+        headers: { 'content-type': 'text/plain' },
+        payload: JSON.stringify({ anonId, events: [{ name: 'device', props: { model } }, ...samples.map((s) => ({ name: 'gps_truth', props: { space: 'tree-1', ...s, dist: 1 } }))] }),
+      });
+    // The tree's saved spot is 10 m east of the truth: every sample carries that; it must cancel out.
+    await send('anon-gps-good-1', 'Pixel 8', [{ dE: 10, dN: 0, acc: 4 }]);
+    await send('anon-gps-good-2', 'Pixel 8', [{ dE: 11, dN: 1, acc: 4 }]);
+    await send('anon-gps-cheap-3', 'SM-A515F', [{ dE: 10, dN: 9, acc: 5 }]);
+    await send('anon-gps-cheap-4', 'SM-A515F', [{ dE: 22, dN: 0, acc: 5 }]);
+    const admin = await register('АдминGPS');
+    await db.query(`UPDATE users SET is_admin = true WHERE display_name = 'АдминGPS'`);
+    const a = await call('GET', '/api/admin/analytics?days=7', admin);
+    const by = Object.fromEntries((a.body.gps as { model: string; realM: number; ratio: number }[]).map((g) => [g.model, g])) as Record<string, { realM: number; ratio: number }>;
+    expect(by['Pixel 8']).toMatchObject({ samples: 2, players: 2, claimedM: 4 });
+    expect(by['Pixel 8']!.realM).toBeLessThan(1.5);
+    expect(by['SM-A515F']).toMatchObject({ samples: 2, claimedM: 5 });
+    expect(by['SM-A515F']!.realM).toBeGreaterThan(8);
+    expect(by['SM-A515F']!.ratio).toBeGreaterThan(1.5);
+  });
 });
 
 describe('daily quests', () => {

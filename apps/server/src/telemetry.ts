@@ -39,6 +39,8 @@ export const EVENT_NAMES = [
   'ar_start',
   /** The hand network: loaded, failed, or how fast it answers. */
   'hand_state',
+  /** GPS error measured at a tree found by the camera: an error vector, never a position (game geo/gpsTruth.ts). */
+  'gps_truth',
 ] as const;
 
 /** Steps of the main path, in order: how many players get how far. */
@@ -125,6 +127,11 @@ export interface Analytics {
   modes: { kind: string; n: number }[];
   /** Per phone model: how many players, and which view each could start. Shows where AR fails. */
   devices: { model: string; players: number; ar: number; slam: number; camera: number; arFail: number; arReason: string | null }[];
+  /**
+   * Per phone model: the GPS accuracy phones report against their real error,
+   * measured at trees found by the camera. `ratio` > 1: the model claims better than it is.
+   */
+  gps: { model: string; samples: number; players: number; claimedM: number; realM: number; ratio: number }[];
   errors: { fingerprint: string; message: string; stack: string | null; count: number; players: number; firstAt: string; lastAt: string; version: string | null; ua: string | null }[];
 }
 
@@ -176,6 +183,27 @@ export async function analytics(q: Queryable, days: number): Promise<Analytics> 
        FROM dev d LEFT JOIN events e ON e.anon_id = d.anon_id AND e.at > ${since} AND e.name IN ('mode_start', 'mode_fail')
       GROUP BY d.model ORDER BY players DESC LIMIT 30`,
   );
+  // Real GPS error: at each tree with samples of 3+ players, the median of all
+  // samples is where everyone's GPS points; each sample's distance from it is
+  // that phone's error then (the tree's own saved spot cancels out).
+  const { rows: gps } = await q.query<{ model: string; samples: number; players: number; claimed: number; real: number }>(
+    `WITH s AS (
+       SELECT anon_id, props->>'space' AS sp, (props->>'dE')::float AS de, (props->>'dN')::float AS dn, (props->>'acc')::float AS acc
+         FROM events WHERE name = 'gps_truth' AND at > ${since}
+          AND jsonb_typeof(props->'dE') = 'number' AND jsonb_typeof(props->'dN') = 'number' AND jsonb_typeof(props->'acc') = 'number'),
+     c AS (
+       SELECT sp, percentile_cont(0.5) WITHIN GROUP (ORDER BY de) AS me, percentile_cont(0.5) WITHIN GROUP (ORDER BY dn) AS mn
+         FROM s GROUP BY sp HAVING count(DISTINCT anon_id) >= 3),
+     e AS (SELECT s.anon_id, s.acc, sqrt((s.de - c.me) ^ 2 + (s.dn - c.mn) ^ 2) AS err FROM s JOIN c USING (sp)),
+     dev AS (
+       SELECT DISTINCT ON (anon_id) anon_id, COALESCE(NULLIF(props->>'model', ''), '?') AS model
+         FROM events WHERE name = 'device' ORDER BY anon_id, at DESC)
+     SELECT COALESCE(dev.model, '?') AS model, count(*)::int AS samples, count(DISTINCT e.anon_id)::int AS players,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY e.acc) AS claimed,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY e.err) AS real
+       FROM e LEFT JOIN dev USING (anon_id)
+      GROUP BY 1 ORDER BY samples DESC LIMIT 30`,
+  );
   const { rows: errors } = await q.query<{
     fingerprint: string; message: string; stack: string | null; count: number; players: number; first_at: string; last_at: string; version: string | null; ua: string | null;
   }>(
@@ -189,6 +217,14 @@ export async function analytics(q: Queryable, days: number): Promise<Analytics> 
     retention,
     topItems,
     modes,
+    gps: gps.map((g) => ({
+      model: g.model,
+      samples: g.samples,
+      players: g.players,
+      claimedM: Math.round(g.claimed * 10) / 10,
+      realM: Math.round(g.real * 10) / 10,
+      ratio: g.claimed > 0 ? Math.round((g.real / g.claimed) * 100) / 100 : 0,
+    })),
     devices: devices.map((d) => ({ model: d.model, players: d.players, ar: d.ar, slam: d.slam, camera: d.camera, arFail: d.ar_fail, arReason: d.ar_reason })),
     errors: errors.map((e) => ({ fingerprint: e.fingerprint, message: e.message, stack: e.stack, count: e.count, players: e.players, firstAt: e.first_at, lastAt: e.last_at, version: e.version, ua: e.ua })),
   };
