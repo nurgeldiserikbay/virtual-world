@@ -25,6 +25,7 @@ import { SEG_VERSION, segModelUrls, segmentationAllowed } from '../room/movers';
 import type { DepthFn } from './arDepth';
 import { blobsOf, median, occluders, paint, type Blob } from './handMask';
 import type { FromOccluder, ToOccluder } from './occluderWorker';
+import { track } from '../telemetry';
 
 /** Width of the frames sent to the network; it works at ~256 px anyway. */
 const SEG_WIDTH = 256;
@@ -84,6 +85,11 @@ export class HandOccluder {
   /** When the last frame went to the network, and how long the answer took. */
   private sentAt = 0;
   private latency = 0;
+  private answers = 0;
+  private readonly startedAt = performance.now();
+  private get modeKind(): string {
+    return (this.src as { kind?: string }).kind ?? '?';
+  }
   /** Blob depths measured for the current mask (null until the depth map has been read). */
   private depths: number[] | null = null;
   /** When the depth map was last read (never, until the first XR frame with depth). */
@@ -160,10 +166,13 @@ export class HandOccluder {
 
   private onMessage(m: FromOccluder): void {
     if (m.type === 'ready') {
+      track('hand_state', { state: m.ok ? 'ready' : 'failed', mode: this.modeKind, ms: Math.round(performance.now() - this.startedAt) });
       if (m.ok) this.ready = true;
       else this.stop();
       return;
     }
+    // Once, after a few answers: how fast the network runs on this phone.
+    if (++this.answers === 10) track('hand_state', { state: 'running', mode: this.modeKind, ms: Math.round(this.latency) });
     this.busy = false;
     if (this.sentAt) this.latency = performance.now() - this.sentAt;
     if (m.type !== 'mask') {

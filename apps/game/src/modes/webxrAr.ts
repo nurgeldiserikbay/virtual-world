@@ -21,6 +21,7 @@ import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
 import { rayFloorIntersection, type CameraFrame, type LightReading, type ViewMode } from './types';
 import { DepthAim, pickSurface } from './arDepth';
+import { track } from '../telemetry';
 import type { HandOccluder } from './handOccluder';
 
 export { isArSupported } from './arSupport';
@@ -240,6 +241,16 @@ export class WebXrArMode implements ViewMode {
       throw Object.assign(new Error('AR without the page overlay (headset browser)'), { name: 'NoOverlayError' });
     }
     session.addEventListener('select', () => mode.onTap?.());
+    {
+      const tier = TIERS[rememberedTier()]!;
+      track('ar_start', {
+        tier: `${tier.anchors ? 'a' : ''}${tier.camera ? 'c' : ''}${tier.depth ? 'd' : ''}` || '-',
+        anchors: !!mode.anchors,
+        camera: !!mode.camAccess,
+        depth: !!mode.depth,
+        occlusion: mode.occlusion,
+      });
+    }
     xr.baseExperience.sessionManager.onXRSessionEnded.add(() => {
       mode.hand?.stop();
       if (!mode.ended) {

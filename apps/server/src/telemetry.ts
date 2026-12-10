@@ -31,6 +31,14 @@ export const EVENT_NAMES = [
   /** One per AR session: smoothness, timings, how well places were found (apps/game/src/metrics.ts). */
   'ar_metrics',
   'ar_extras_fail',
+  /** The menu is on screen (before the 3D engine is ready). */
+  'menu_shell',
+  /** Once per visit: phone model, system, browser (so failures can be grouped by device). */
+  'device',
+  /** Native AR started: which features this phone granted. */
+  'ar_start',
+  /** The hand network: loaded, failed, or how fast it answers. */
+  'hand_state',
 ] as const;
 
 /** Steps of the main path, in order: how many players get how far. */
@@ -42,6 +50,8 @@ export const telemetryBody = z.object({
   /** Sign-in token (beacons cannot send headers). */
   token: z.string().max(200).optional(),
   version: z.string().max(40).optional(),
+  /** Phone model, system and browser ("SM-A515F · Android 10 · Chrome 131"): user agents no longer name the model. */
+  device: z.string().max(120).optional(),
   events: z
     .array(z.object({ name: z.string().max(40), props: z.record(z.string().max(40), prop).optional() }))
     .max(50)
@@ -95,7 +105,7 @@ export async function recordTelemetry(q: Queryable, body: TelemetryBody, userId:
          count = client_errors.count + 1, last_at = now(), version = EXCLUDED.version, ua = EXCLUDED.ua,
          players = CASE WHEN $7 = ANY(client_errors.players) OR cardinality(client_errors.players) >= 200
                         THEN client_errors.players ELSE array_append(client_errors.players, $7) END`,
-      [fp, err.message, err.stack ?? null, err.url ?? null, ua.slice(0, 300), body.version ?? null, body.anonId],
+      [fp, err.message, err.stack ?? null, err.url ?? null, (body.device ? `${body.device} | ${ua}` : ua).slice(0, 300), body.version ?? null, body.anonId],
     );
   }
 }
@@ -113,6 +123,8 @@ export interface Analytics {
   retention: { day: string; cohort: number; returned: number }[];
   topItems: { item: string; n: number }[];
   modes: { kind: string; n: number }[];
+  /** Per phone model: how many players, and which view each could start. Shows where AR fails. */
+  devices: { model: string; players: number; ar: number; slam: number; camera: number; arFail: number; arReason: string | null }[];
   errors: { fingerprint: string; message: string; stack: string | null; count: number; players: number; firstAt: string; lastAt: string; version: string | null; ua: string | null }[];
 }
 
@@ -146,6 +158,24 @@ export async function analytics(q: Queryable, days: number): Promise<Analytics> 
     `SELECT COALESCE(props->>'kind', '?') AS kind, count(DISTINCT anon_id)::int AS n FROM events
       WHERE name = 'mode_start' AND at > ${since} GROUP BY 1 ORDER BY 2 DESC`,
   );
+  const { rows: devices } = await q.query<{ model: string; players: number; ar: number; slam: number; camera: number; ar_fail: number; ar_reason: string | null }>(
+    `WITH dev AS (
+       SELECT DISTINCT ON (anon_id) anon_id, COALESCE(NULLIF(props->>'model', ''), '?') AS model
+         FROM events WHERE name = 'device' AND at > ${since} ORDER BY anon_id, at DESC),
+     fails AS (
+       SELECT d.model, e.props->>'reason' AS reason, count(*) AS n
+         FROM events e JOIN dev d USING (anon_id)
+        WHERE e.name = 'mode_fail' AND e.props->>'kind' = 'ar' AND e.at > ${since}
+        GROUP BY 1, 2)
+     SELECT d.model, count(DISTINCT d.anon_id)::int AS players,
+            count(DISTINCT e.anon_id) FILTER (WHERE e.name = 'mode_start' AND e.props->>'kind' = 'ar')::int AS ar,
+            count(DISTINCT e.anon_id) FILTER (WHERE e.name = 'mode_start' AND e.props->>'kind' = 'slam')::int AS slam,
+            count(DISTINCT e.anon_id) FILTER (WHERE e.name = 'mode_start' AND e.props->>'kind' = 'camera')::int AS camera,
+            count(DISTINCT e.anon_id) FILTER (WHERE e.name = 'mode_fail' AND e.props->>'kind' = 'ar')::int AS ar_fail,
+            (SELECT f.reason FROM fails f WHERE f.model = d.model ORDER BY f.n DESC LIMIT 1) AS ar_reason
+       FROM dev d LEFT JOIN events e ON e.anon_id = d.anon_id AND e.at > ${since} AND e.name IN ('mode_start', 'mode_fail')
+      GROUP BY d.model ORDER BY players DESC LIMIT 30`,
+  );
   const { rows: errors } = await q.query<{
     fingerprint: string; message: string; stack: string | null; count: number; players: number; first_at: string; last_at: string; version: string | null; ua: string | null;
   }>(
@@ -159,6 +189,7 @@ export async function analytics(q: Queryable, days: number): Promise<Analytics> 
     retention,
     topItems,
     modes,
+    devices: devices.map((d) => ({ model: d.model, players: d.players, ar: d.ar, slam: d.slam, camera: d.camera, arFail: d.ar_fail, arReason: d.ar_reason })),
     errors: errors.map((e) => ({ fingerprint: e.fingerprint, message: e.message, stack: e.stack, count: e.count, players: e.players, firstAt: e.first_at, lastAt: e.last_at, version: e.version, ua: e.ua })),
   };
 }

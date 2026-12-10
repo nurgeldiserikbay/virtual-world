@@ -11,3 +11,6 @@ apps/game/public/xr/
 apps/game/public/cv/
 .wrangler/
 apps/game/public/seg/
+apps/game/test-results/
+apps/game/playwright-report/
+apps/server/data-e2e/
