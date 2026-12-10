@@ -15,6 +15,41 @@ const errors: { message: string; stack?: string; url?: string }[] = [];
 const sentErrors = new Set<string>();
 let token: () => string | null = () => null;
 let timer = 0;
+/** "SM-A515F · Android 10 · Chrome 131": on every report, so failures can be grouped by phone. */
+let device = '';
+
+interface UaData {
+  mobile?: boolean;
+  platform?: string;
+  getHighEntropyValues?(hints: string[]): Promise<{ model?: string; platformVersion?: string; fullVersionList?: { brand: string; version: string }[] }>;
+}
+
+/**
+ * Phone model, system and browser. Chrome no longer puts the model in the user
+ * agent ("Android 10; K"), so it is asked for through client hints.
+ */
+async function detectDevice(): Promise<{ model: string; os: string; browser: string }> {
+  const ua = navigator.userAgent;
+  let model = '';
+  let os = /Android ([\d.]+)/.exec(ua)?.[0] ?? (/iPhone|iPad/.test(ua) ? `iOS ${/OS ([\d_]+)/.exec(ua)?.[1]?.replace(/_/g, '.') ?? ''}`.trim() : /Windows|Mac OS X|Linux|CrOS/.exec(ua)?.[0] ?? '?');
+  let browser = /(OculusBrowser|SamsungBrowser|YaBrowser|Edg|OPR|Firefox|CriOS|Chrome|Version)\/(\d+)/.exec(ua)?.slice(1, 3).join(' ').replace('Version', 'Safari') ?? '?';
+  const uaData = (navigator as Navigator & { userAgentData?: UaData }).userAgentData;
+  if (uaData?.getHighEntropyValues) {
+    try {
+      const hi = await uaData.getHighEntropyValues(['model', 'platformVersion', 'fullVersionList']);
+      model = hi.model ?? '';
+      if (uaData.platform === 'Android' && hi.platformVersion) os = `Android ${hi.platformVersion.split('.')[0]}`;
+      const b = hi.fullVersionList?.find((v) => !/Not.?A.?Brand|Chromium/i.test(v.brand));
+      if (b) browser = `${b.brand.replace('Google ', '')} ${b.version.split('.')[0]}`;
+    } catch {
+      /* hints refused */
+    }
+  }
+  if (!model) model = /\(Linux; Android [\d.]+; ([^;)]+)\)/.exec(ua)?.[1]?.trim() ?? (/iPhone|iPad/.exec(ua)?.[0] ?? '');
+  // A reduced user agent says "K" instead of the model.
+  if (model === 'K') model = '';
+  return { model: model.slice(0, 60), os: os.slice(0, 30), browser: browser.slice(0, 30) };
+}
 
 function anonId(): string {
   try {
@@ -61,6 +96,7 @@ function flush(beacon = false): void {
   const body = JSON.stringify({
     anonId: anonId(),
     version: VERSION,
+    ...(device ? { device } : {}),
     ...(token() ? { token: token() } : {}),
     events: queue.splice(0, 50),
     errors: errors.splice(0, 10),
@@ -74,6 +110,18 @@ function flush(beacon = false): void {
 
 /** Catches uncaught errors and sends the queue when the page goes away. */
 export function startTelemetry(): void {
+  void detectDevice().then((d) => {
+    device = [d.model, d.os, d.browser].filter(Boolean).join(' · ').slice(0, 120);
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    track('device', {
+      model: d.model || '?',
+      os: d.os,
+      browser: d.browser,
+      mem: nav.deviceMemory ?? null,
+      cores: navigator.hardwareConcurrency ?? null,
+      xr: 'xr' in navigator,
+    });
+  });
   window.addEventListener('error', (e) => {
     // Failed scripts or images from ad networks are not our errors.
     if (!e.error && !e.message) return;

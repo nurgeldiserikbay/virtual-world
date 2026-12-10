@@ -7,12 +7,35 @@ import '@fontsource/cormorant-garamond/600-italic.css';
 import './styles.css';
 import newyear from '@vw/module-newyear';
 import type { ModuleManifest } from '@vw/shared';
-import { Game } from './game';
 import { startTelemetry, track } from './telemetry';
 import { LocalRepo } from './data/localRepo';
-import { detectLang, setLang } from './i18n';
+import { detectLang, setLang, t } from './i18n';
 import { API_BASE, wakeServer } from './data/remoteRepo';
-import { installIcons } from './ui/icons';
+import { icon, installIcons } from './ui/icons';
+
+/**
+ * The 3D engine and the game are ~2 MB of code: on a weak phone reading it
+ * takes seconds. They are fetched at once but run after the menu is already
+ * on screen in the player's language; the tree fades in when it's ready.
+ */
+const gameCode = import('./game');
+
+/** The menu without the game: texts, the Play button waiting until the game is ready. */
+function showShell(): void {
+  document.body.classList.add('booting');
+  const phone = matchMedia('(pointer: coarse)').matches;
+  const play = document.getElementById('btn-play') as HTMLButtonElement;
+  document.getElementById('play-label')!.textContent = t('menu.play');
+  document.getElementById('play-icon')!.innerHTML = icon('camera');
+  // Computers get a QR code from the game; on a phone the button shows it's coming.
+  play.hidden = !phone;
+  play.disabled = true;
+}
+
+function shellDone(): void {
+  document.body.classList.remove('booting');
+  (document.getElementById('btn-play') as HTMLButtonElement).disabled = false;
+}
 
 const CATALOG_KEY = `vw-catalog-${newyear.id}`;
 
@@ -67,16 +90,25 @@ async function start(): Promise<void> {
   startTelemetry();
   track('app_open', { lang: navigator.language.slice(0, 10), phone: matchMedia('(pointer: coarse)').matches });
   performance.mark('vw-start');
-  const [manifest] = await Promise.all([loadManifest(), setLang(detectLang())]);
+  const manifestP = loadManifest();
+  await setLang(detectLang());
+  showShell();
+  performance.mark('vw-shell');
+  track('menu_shell', { ms: Math.round(performance.now()) });
+  const [{ Game }, manifest] = await Promise.all([gameCode, manifestP]);
   performance.mark('vw-manifest');
   // Guests keep a draft in this tab; after login the game switches to the server.
   const guest = new LocalRepo([manifest]);
   const game = new Game(canvas, manifest, guest);
-  await game.init();
+  try {
+    await game.init();
+  } finally {
+    shellDone();
+  }
   performance.mark('vw-ready');
   track('menu_ready', { ms: Math.round(performance.now()) });
   // Handy for debugging from the browser console.
-  (window as unknown as { vw: Game }).vw = game;
+  (window as unknown as { vw: unknown }).vw = game;
 }
 
 /**

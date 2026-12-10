@@ -25,6 +25,8 @@ const ja: Dict = {
   'lang.title': '🌐 言語',
 
   'auth.welcome': 'おかえりなさい！👋',
+
+  'auth.signIn': 'ログイン',
   'auth.newPlayer': 'はじめての方 🎅',
   'auth.tabLogin': 'ログイン',
   'auth.tabRegister': 'はじめての方',
@@ -191,6 +193,8 @@ const ja: Dict = {
   'act.move': '✋ 動かす',
   'act.rehang': '✋ かけ直す',
   'act.store': '📦 しまう',
+  'act.undo': '元に戻す',
+  'act.redo': 'やり直す',
 
   'info.snapshot': '🧊 {author}さんの3Dツリー「{title}」。回して楽しんでね！',
   'info.space': '🎄 ツリー「{title}」— {how}',
@@ -248,6 +252,7 @@ const ja: Dict = {
   'scan.floor': "スマホをゆっくり動かしてね — 床を探しています",
   'scan.floorTip': "模様のある床やラグに向けて、明かりをつけてね。数秒後にはそのまま置けるよ",
   'ar.updateArcore': "「Google Play 開発者サービス(AR)」をインストール・更新すると、フルAR がすぐ起動し床もすぐ見つかります",
+  'ar.headset': 'グラスでは今のところ3Dで遊べます。部屋で飾るにはスマホを使ってね',
   'ar.arcoreBtn': "Google Play 開発者サービス(AR) を更新",
   'scan.camera': "スマホを前に持って床を見てね",
   'anchor.autoSaved': "📍 ツリーの場所を保存しました — 友だちもここで見られます",
@@ -320,6 +325,8 @@ const ja: Dict = {
   'quests.claim': '🪙{n} を受け取る',
   'quests.ready': '達成！📋 で 🪙{n} を受け取ろう',
   'quests.login': 'ログインするとデイリーミッションが受けられます',
+
+  'quests.guest': '毎日新しいミッション：ツリーを飾って、友だちを招待して、コインをもらおう。ログインして始めよう。',
   'quests.loading': '読み込み中…',
   'quests.reset': '{h} 時間後に新しいミッション',
   'quest.hang3': 'ツリーにオーナメントを {n} 個飾る',

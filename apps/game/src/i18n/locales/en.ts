@@ -24,6 +24,8 @@ const en = {
   'lang.title': '🌐 Language',
 
   'auth.welcome': 'Welcome back! 👋',
+
+  'auth.signIn': 'Sign in',
   'auth.newPlayer': 'New player 🎅',
   'auth.tabLogin': 'Sign in',
   'auth.tabRegister': 'New player',
@@ -190,6 +192,8 @@ const en = {
   'act.move': '✋ Move',
   'act.rehang': '✋ Rehang',
   'act.store': '📦 Put away',
+  'act.undo': 'Undo',
+  'act.redo': 'Redo',
 
   'info.snapshot': '🧊 {author}’s 3D tree: “{title}”. Spin it and enjoy!',
   'info.space': '🎄 Tree “{title}” — {how}',
@@ -247,6 +251,7 @@ const en = {
   'scan.floor': "Slowly move your phone around — finding the floor",
   'scan.floorTip': "Point at a floor with a pattern or a rug, turn on the light. A few more seconds and you can place things anyway",
   'ar.updateArcore': "Install or update “Google Play Services for AR” — the full AR will start faster and the floor will be found at once",
+  'ar.headset': 'On glasses the game runs in 3D for now. To decorate in your room, use a phone',
   'ar.arcoreBtn': "Update Google Play Services for AR",
   'scan.camera': "Hold the phone in front of you and look at the floor",
   'anchor.autoSaved': "📍 Tree spot saved — friends will see it right here",
@@ -319,6 +324,8 @@ const en = {
   'quests.claim': 'Get 🪙{n}',
   'quests.ready': 'Quest done — collect 🪙{n} in 📋',
   'quests.login': 'Sign in to get daily quests',
+
+  'quests.guest': 'New quests every day: decorate, invite friends and earn coins. Sign in to start.',
   'quests.loading': 'Loading…',
   'quests.reset': 'New quests in {h} h',
   'quest.hang3': 'Hang {n} toys on the tree',

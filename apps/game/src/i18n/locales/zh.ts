@@ -25,6 +25,8 @@ const zh: Dict = {
   'lang.title': '🌐 语言',
 
   'auth.welcome': '欢迎回来！👋',
+
+  'auth.signIn': '登录账号',
   'auth.newPlayer': '新玩家 🎅',
   'auth.tabLogin': '登录',
   'auth.tabRegister': '新玩家',
@@ -191,6 +193,8 @@ const zh: Dict = {
   'act.move': '✋ 移动',
   'act.rehang': '✋ 重新挂',
   'act.store': '📦 收起',
+  'act.undo': '撤销',
+  'act.redo': '重做',
 
   'info.snapshot': '🧊 {author} 的 3D 圣诞树：“{title}”。旋转欣赏吧！',
   'info.space': '🎄 圣诞树“{title}”——{how}',
@@ -248,6 +252,7 @@ const zh: Dict = {
   'scan.floor': "慢慢移动手机——正在寻找地面",
   'scan.floorTip': "对准有花纹的地面或地毯，打开灯。几秒后也可以直接放置",
   'ar.updateArcore': "安装或更新“Google Play 服务 (AR)”——完整 AR 启动更快，能立刻找到地面",
+  'ar.headset': '眼镜上目前只能以 3D 模式游玩。要在房间里装饰，请用手机',
   'ar.arcoreBtn': "更新 Google Play 服务 (AR)",
   'scan.camera': "把手机举在面前，看向地面",
   'anchor.autoSaved': "📍 已记住圣诞树的位置——朋友们会在这里看到它",
@@ -320,6 +325,8 @@ const zh: Dict = {
   'quests.claim': '领取 🪙{n}',
   'quests.ready': '任务完成——在 📋 领取 🪙{n}',
   'quests.login': '登录后可领取每日任务',
+
+  'quests.guest': '每天都有新任务：装饰圣诞树、邀请朋友、赚取金币。登录即可开始。',
   'quests.loading': '加载中…',
   'quests.reset': '{h} 小时后刷新任务',
   'quest.hang3': '在树上挂 {n} 个挂饰',

@@ -315,4 +315,11 @@ ALTER TABLE spaces ADD COLUMN island text;
 
 CREATE INDEX spaces_island_idx ON spaces (island) WHERE island IS NOT NULL
 `,
+  // A passer-by's print counts once another player's find agreed with it (prints.ts).
+  // Prints kept before this rule stay trusted.
+  `
+ALTER TABLE place_prints ADD COLUMN confirmed_by text[] NOT NULL DEFAULT '{}';
+
+UPDATE place_prints SET confirmed_by = ARRAY['legacy'] WHERE kind = 'crowd'
+`,
 ];

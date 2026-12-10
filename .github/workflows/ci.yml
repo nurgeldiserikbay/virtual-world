@@ -1,0 +1,56 @@
+# Every push and pull request: types, unit tests, the build, and the game
+# checked in a real browser (Chrome on a phone-sized screen, fake camera).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Edge worker tests
+        run: pnpm test:edge
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chrome for the tests
+        run: pnpm --filter @vw/game exec playwright install --with-deps chromium
+      - name: Browser checks
+        run: pnpm --filter @vw/game e2e
+        env:
+          CI: '1'
+      - name: Report (screenshots and traces of failures)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/game/playwright-report
+            apps/game/test-results
+          retention-days: 7

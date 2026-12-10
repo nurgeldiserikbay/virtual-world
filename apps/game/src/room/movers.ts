@@ -39,7 +39,25 @@ const DESC = 32;
 const GROW = 2;
 /** Must match the installed @mediapipe/tasks-vision (scripts/copy-xr.mjs copies it to /seg/<version>/). */
 export const SEG_VERSION = '1.3.0';
-const DEFAULT_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite';
+export const DEFAULT_SEG_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite';
+
+/** The copy of DeepLab v3 the build puts on our own site (scripts/copy-xr.mjs). */
+export const LOCAL_SEG_MODEL = '/seg/models/deeplab_v3.tflite';
+
+/** The segmentation model to load (VITE_SEG_MODEL_URL, else DeepLab v3 from Google's storage). */
+export function segModelUrl(): string {
+  return (import.meta.env.VITE_SEG_MODEL_URL as string | undefined) || DEFAULT_SEG_MODEL;
+}
+
+/**
+ * Where to load the model from, in order: a configured URL, else our own copy
+ * and Google's storage as a fallback (when the build couldn't fetch it).
+ */
+export function segModelUrls(): string[] {
+  const configured = import.meta.env.VITE_SEG_MODEL_URL as string | undefined;
+  if (configured) return [configured];
+  return [new URL(LOCAL_SEG_MODEL, location.href).href, DEFAULT_SEG_MODEL];
+}
 
 /**
  * The print without the spots that lie on movers. The mask may have any size:
@@ -112,13 +130,19 @@ function segmenter(): Promise<Segmenter | null> {
       const { ImageSegmenter } = await import('@mediapipe/tasks-vision');
       const base = new URL(`/seg/${SEG_VERSION}/`, location.href).href;
       const fileset = { wasmLoaderPath: `${base}vision_wasm_internal.js`, wasmBinaryPath: `${base}vision_wasm_internal.wasm` };
-      const model = (import.meta.env.VITE_SEG_MODEL_URL as string | undefined) || DEFAULT_MODEL;
-      return (await ImageSegmenter.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: model, delegate: 'GPU' },
-        runningMode: 'IMAGE',
-        outputCategoryMask: true,
-        outputConfidenceMasks: false,
-      })) as unknown as Segmenter;
+      for (const model of segModelUrls()) {
+        try {
+          return (await ImageSegmenter.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: model, delegate: 'GPU' },
+            runningMode: 'IMAGE',
+            outputCategoryMask: true,
+            outputConfidenceMasks: false,
+          })) as unknown as Segmenter;
+        } catch {
+          /* next source */
+        }
+      }
+      return null;
     } catch {
       return null;
     }

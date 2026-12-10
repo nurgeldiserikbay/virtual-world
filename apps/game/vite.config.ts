@@ -1,3 +1,4 @@
+/// <reference types="vitest" />
 import { defineConfig } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
@@ -17,6 +18,8 @@ export default defineConfig(({ mode }) => ({
   },
   // A label for error reports: which build the player runs.
   define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16)) },
+  // Browser checks in e2e/ run with Playwright (`pnpm e2e`), not here.
+  test: { exclude: ['e2e/**', 'node_modules/**', 'dist/**'] },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2500,

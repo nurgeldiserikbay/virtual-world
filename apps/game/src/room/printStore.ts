@@ -13,7 +13,14 @@ export interface PrintMeta {
   light?: number;
   pos: [number, number, number];
   v: string;
+  /** The owner's, or a passer-by's confirmed by another player (missing on older servers: trusted). */
+  trusted?: boolean;
 }
+
+/** Untrusted passer-by prints one search tries at most (and last). */
+export const MAX_UNTRUSTED = 2;
+
+const isTrusted = (p: PrintMeta): boolean => p.kind === 'owner' || p.trusted !== false;
 
 /** Most prints one search looks through: each one costs time on every frame. */
 export const MAX_SOURCES = 10;
@@ -38,9 +45,15 @@ export async function listPrints(spaceId: string): Promise<PrintMeta[]> {
  */
 export function choosePrints(list: PrintMeta[], opts: { skip?: Set<number>; dark?: boolean; max?: number } = {}): PrintMeta[] {
   const max = opts.max ?? MAX_SOURCES;
-  const usable = list.filter((p) => !(p.kind === 'owner' && opts.skip?.has(p.n)));
+  const usable0 = list.filter((p) => !(p.kind === 'owner' && opts.skip?.has(p.n)));
+  // A couple of untrusted prints get a chance (that is how they get confirmed), never more.
+  let untrusted = 0;
+  const usable = usable0
+    .slice()
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .filter((p) => isTrusted(p) || untrusted++ < MAX_UNTRUSTED);
   const isDark = (p: PrintMeta) => (p.light ?? 0.5) < 0.25;
-  const score = (p: PrintMeta) => (opts.dark === undefined ? 0 : isDark(p) === opts.dark ? 2 : 0) + (p.kind === 'owner' ? 1 : 0);
+  const score = (p: PrintMeta) => (isTrusted(p) ? 4 : 0) + (opts.dark === undefined ? 0 : isDark(p) === opts.dark ? 2 : 0) + (p.kind === 'owner' ? 1 : 0);
   const ranked = usable.slice().sort((a, b) => score(b) - score(a) || Date.parse(b.at) - Date.parse(a.at));
   const picked = ranked.slice(0, max);
   // A third of the places always go to the owner's prints: the tree's true
@@ -62,7 +75,7 @@ export function choosePrints(list: PrintMeta[], opts: { skip?: Set<number>; dark
 }
 
 /** A loaded print and who made it: the owner, or a passer-by whose phone found the tree. */
-export type KindedPrint = PrintIn & { kind: PrintMeta['kind'] };
+export type KindedPrint = PrintIn & { kind: PrintMeta['kind']; n: number; trusted: boolean };
 
 /** Fewest matching spots for a find to be shared as a new print. */
 export const SHARE_MIN_INLIERS = 20;
@@ -96,7 +109,7 @@ export async function loadPrints(spaceId: string, opts: { skip?: Set<number>; da
   const chosen = choosePrints(await listPrints(spaceId), opts);
   const got = await Promise.all(chosen.map(async (m) => {
     const p = await fetchPrint(spaceId, m);
-    return p ? { ...p, kind: m.kind } : null;
+    return p ? { ...p, kind: m.kind, n: m.n, trusted: isTrusted(m) } : null;
   }));
   return got.filter((p): p is KindedPrint => !!p);
 }
@@ -114,6 +127,27 @@ async function send(method: 'PUT' | 'POST', path: string, print: PlacePrint): Pr
 /** The owner's phone stores the print of room photo `n`. */
 export function putOwnerPrint(spaceId: string, n: number, print: PlacePrint): Promise<boolean> {
   return send('PUT', `/spaces/${encodeURIComponent(spaceId)}/prints/${n}`, print);
+}
+
+/** Who a search source was: enough to vouch for an untrusted print. */
+export interface SourceTrust {
+  trusted: boolean;
+  /** Slot of a passer-by's print (to confirm it), if the source is one. */
+  n?: number;
+}
+
+/**
+ * A find is accepted when two answers in a row agree. When one came from a
+ * trusted source and the other from an untrusted passer-by's print, that print
+ * proved right: tell the server, so other players can rely on it. Returns the
+ * slot confirmed, if any.
+ */
+export function confirmByAgreement(spaceId: string, a: SourceTrust | undefined, b: SourceTrust | undefined): number | null {
+  if (!a || !b || a.trusted === b.trusted) return null;
+  const doubt = a.trusted ? b : a;
+  if (doubt.n === undefined || !auth.storedToken()) return null;
+  void fetch(`${API_BASE}/spaces/${encodeURIComponent(spaceId)}/prints/${doubt.n}/confirm`, { method: 'POST', headers: headers() }).catch(() => null);
+  return doubt.n;
 }
 
 /** What this player saw when the tree found its spot: one more side of the place. */

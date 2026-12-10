@@ -605,6 +605,24 @@ describe('analytics and error reports', () => {
     expect(a.body.errors[0].count).toBe(2);
     expect((await call('GET', '/api/admin/analytics', await register('Игрок'))).status).toBe(403);
   });
+
+  it('groups AR starts and failures by phone model, and names the device on errors', async () => {
+    const send = (body: unknown) =>
+      app.server.inject({ method: 'POST', url: '/api/t', headers: { 'content-type': 'text/plain', 'user-agent': 'Mozilla/5.0 (Linux; Android 10; K)' }, payload: JSON.stringify(body) });
+    const a51 = 'SM-A515F · Android 10 · Chrome 131';
+    await send({ anonId: 'anon-a51-0001', device: a51, events: [{ name: 'device', props: { model: 'SM-A515F' } }, { name: 'mode_fail', props: { kind: 'ar', reason: 'NotSupportedError: x' } }, { name: 'mode_start', props: { kind: 'camera' } }], errors: [{ message: 'device-boom' }] });
+    await send({ anonId: 'anon-a51-0002', events: [{ name: 'device', props: { model: 'SM-A515F' } }, { name: 'mode_fail', props: { kind: 'ar', reason: 'NotSupportedError: x' } }] });
+    await send({ anonId: 'anon-pix-0003', events: [{ name: 'device', props: { model: 'Pixel 8' } }, { name: 'mode_start', props: { kind: 'ar' } }] });
+
+    const admin = await register('Админ2');
+    await db.query(`UPDATE users SET is_admin = true WHERE display_name = 'Админ2'`);
+    const a = await call('GET', '/api/admin/analytics?days=7', admin);
+    const byModel = Object.fromEntries((a.body.devices as { model: string }[]).map((d) => [d.model, d]));
+    expect(byModel['SM-A515F']).toEqual({ model: 'SM-A515F', players: 2, ar: 0, slam: 0, camera: 1, arFail: 2, arReason: 'NotSupportedError: x' });
+    expect(byModel['Pixel 8']).toMatchObject({ players: 1, ar: 1, arFail: 0 });
+    const err = await db.query<{ ua: string }>(`SELECT ua FROM client_errors WHERE message = 'device-boom'`);
+    expect(err.rows[0]!.ua.startsWith(a51)).toBe(true);
+  });
 });
 
 describe('daily quests', () => {

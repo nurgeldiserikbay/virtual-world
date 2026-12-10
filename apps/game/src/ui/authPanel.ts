@@ -5,6 +5,16 @@ import { auth } from '../data/remoteRepo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const ERRORS = ['email_taken', 'invalid_credentials', 'bad_request', 'network'];
+/** Set once this phone has signed in: only then is "welcome back" true. */
+const SIGNED_IN_BEFORE = 'vw-signed-in-before';
+
+function signedInBefore(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_IN_BEFORE) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Login / registration dialog. Resolves with the session token, or null when
@@ -18,7 +28,7 @@ export function openAuth(note?: string): Promise<string | null> {
 
   const setMode = (m: 'login' | 'register'): void => {
     mode = m;
-    $('auth-title').textContent = m === 'login' ? t('auth.welcome') : t('auth.newPlayer');
+    $('auth-title').textContent = m === 'login' ? (signedInBefore() ? t('auth.welcome') : t('auth.signIn')) : t('auth.newPlayer');
     $('btn-auth-submit').textContent = m === 'login' ? t('auth.submitLogin') : t('auth.submitRegister');
     $('field-name').hidden = m === 'login';
     $<HTMLInputElement>('auth-password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
@@ -32,6 +42,13 @@ export function openAuth(note?: string): Promise<string | null> {
 
   return new Promise((resolve) => {
     const finish = (token: string | null): void => {
+      if (token) {
+        try {
+          localStorage.setItem(SIGNED_IN_BEFORE, '1');
+        } catch {
+          /* private mode */
+        }
+      }
       panel.hidden = true;
       form.onsubmit = null;
       $('btn-auth-close').onclick = null;

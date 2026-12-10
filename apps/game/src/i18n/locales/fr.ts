@@ -25,6 +25,8 @@ const fr: Dict = {
   'lang.title': '🌐 Langue',
 
   'auth.welcome': 'Bon retour ! 👋',
+
+  'auth.signIn': 'Connexion',
   'auth.newPlayer': 'Nouveau joueur 🎅',
   'auth.tabLogin': 'Connexion',
   'auth.tabRegister': 'Nouveau joueur',
@@ -191,6 +193,8 @@ const fr: Dict = {
   'act.move': '✋ Déplacer',
   'act.rehang': '✋ Raccrocher',
   'act.store': '📦 Ranger',
+  'act.undo': 'Annuler',
+  'act.redo': 'Rétablir',
 
   'info.snapshot': '🧊 Sapin 3D de {author} : « {title} ». Fais-le tourner !',
   'info.space': '🎄 Sapin « {title} » — {how}',
@@ -248,6 +252,7 @@ const fr: Dict = {
   'scan.floor': "Bouge lentement ton téléphone — on cherche le sol",
   'scan.floorTip': "Vise un sol à motifs ou un tapis, allume la lumière. Dans quelques secondes tu pourras placer quand même",
   'ar.updateArcore': "Installe ou mets à jour « Services Google Play pour la RA » : la RA complète démarrera plus vite et trouvera le sol tout de suite",
+  'ar.headset': 'Sur les lunettes, le jeu tourne en 3D pour l’instant. Pour décorer ta pièce, utilise un téléphone',
   'ar.arcoreBtn': "Mettre à jour Services Google Play pour la RA",
   'scan.camera': "Tiens le téléphone devant toi et regarde le sol",
   'anchor.autoSaved': "📍 Place du sapin enregistrée — tes amis le verront juste ici",
@@ -320,6 +325,8 @@ const fr: Dict = {
   'quests.claim': 'Prendre 🪙{n}',
   'quests.ready': 'Quête réussie — récupère 🪙{n} dans 📋',
   'quests.login': 'Connecte-toi pour avoir des quêtes',
+
+  'quests.guest': 'De nouvelles quêtes chaque jour : décore, invite des amis et gagne des pièces. Connecte-toi pour commencer.',
   'quests.loading': 'Chargement…',
   'quests.reset': 'Nouvelles quêtes dans {h} h',
   'quest.hang3': 'Accroche {n} boules au sapin',

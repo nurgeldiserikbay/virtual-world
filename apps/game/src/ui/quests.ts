@@ -78,10 +78,26 @@ export class QuestsUi {
 
   private async open(): Promise<void> {
     this.ctx.sound('tap');
-    if (!this.ctx.remote() && !(await this.ctx.login(t('quests.login')))) return;
     $('quests-panel').hidden = false;
+    // A guest sees what quests are and signs in from here, instead of a login form out of nowhere.
+    if (!this.ctx.remote()) {
+      this.renderGuest();
+      return;
+    }
     this.render();
     await this.refresh();
+  }
+
+  private renderGuest(): void {
+    const text = Object.assign(document.createElement('p'), { className: 'muted center', textContent: t('quests.guest') });
+    const btn = Object.assign(document.createElement('button'), { className: 'btn btn-green', textContent: t('auth.submitLogin') });
+    btn.onclick = async () => {
+      $('quests-panel').hidden = true;
+      if (!(await this.ctx.login(t('quests.login')))) return;
+      await this.open();
+    };
+    $('quests-list').replaceChildren(text, btn);
+    $('quests-reset').textContent = '';
   }
 
   private render(): void {

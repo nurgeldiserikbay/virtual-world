@@ -33,19 +33,61 @@ export interface PickInfo {
 }
 
 /**
+ * What all renderers of one scene share: the player's own tree and every
+ * other player's tree nearby. A model (and its materials) is loaded once and
+ * drawn as instances everywhere; eight trees with the same baubles cost one
+ * copy of each, not eight. Nothing here is ever disposed: renderers are pooled.
+ */
+interface SharedModels {
+  mat: ReturnType<typeof makeMaterialFactory>;
+  bases: Map<string, Mesh>;
+  loading: Map<string, Promise<void>>;
+  shadows: Map<string, Mesh>;
+  blinking: { mat: { emissiveColor: Color3 }; base: Color3; speed: number }[];
+  realWorld: boolean;
+}
+
+const sharedByScene = new WeakMap<Scene, SharedModels>();
+
+function sharedModels(scene: Scene): SharedModels {
+  let s = sharedByScene.get(scene);
+  if (!s) {
+    const shared: SharedModels = { mat: makeMaterialFactory(scene), bases: new Map(), loading: new Map(), shadows: new Map(), blinking: [], realWorld: false };
+    // Blinking lights live on shared materials: animated once for the whole scene.
+    let t = 0;
+    scene.onBeforeRenderObservable.add(() => {
+      t += scene.getEngine().getDeltaTime() / 1000;
+      for (const b of shared.blinking) {
+        const k = 0.55 + 0.45 * Math.sin(t * b.speed);
+        b.mat.emissiveColor.copyFromFloats(b.base.r * k, b.base.g * k, b.base.b * k);
+      }
+    });
+    sharedByScene.set(scene, shared);
+    s = shared;
+  }
+  return s;
+}
+
+/** How many models are loaded for this scene (for tests and diagnostics). */
+export function loadedModelCount(scene: Scene): number {
+  return sharedByScene.get(scene)?.bases.size ?? 0;
+}
+
+/**
  * Keeps the Babylon scene in sync with the list of placements.
  * Every placement gets a TransformNode; children (ornaments, items on a table)
  * are parented to their parent's node, so moving a table moves what is on it.
  * Identical items share one source mesh and are drawn as instances.
  */
 export class ItemRenderer {
+  private readonly shared: SharedModels;
   private readonly mat;
-  private readonly bases = new Map<string, Mesh>();
-  private readonly loading = new Map<string, Promise<void>>();
+  private readonly bases: Map<string, Mesh>;
+  private readonly loading: Map<string, Promise<void>>;
   private lastPlacements: readonly Placement[] = [];
-  private readonly shadows = new Map<string, Mesh>();
+  private readonly shadows: Map<string, Mesh>;
   private readonly nodes = new Map<string, TransformNode>();
-  private readonly blinking: { mat: { emissiveColor: Color3 }; base: Color3; speed: number }[] = [];
+  private readonly blinking: SharedModels['blinking'];
   private readonly ghostValid: StandardMaterial;
   private readonly ghostInvalid: StandardMaterial;
   private readonly selectionRing: Mesh;
@@ -67,7 +109,12 @@ export class ItemRenderer {
     private readonly root: TransformNode,
     private readonly defs: DefLookup,
   ) {
-    this.mat = makeMaterialFactory(scene);
+    this.shared = sharedModels(scene);
+    this.mat = this.shared.mat;
+    this.bases = this.shared.bases;
+    this.loading = this.shared.loading;
+    this.shadows = this.shared.shadows;
+    this.blinking = this.shared.blinking;
     this.ghostValid = ghostMaterial(scene, '#3ddc84');
     this.ghostInvalid = ghostMaterial(scene, '#ff4d4f');
 
@@ -79,13 +126,8 @@ export class ItemRenderer {
     this.selectionRing.isPickable = false;
     this.selectionRing.setEnabled(false);
 
-    let t = 0;
     scene.onBeforeRenderObservable.add(() => {
-      t += scene.getEngine().getDeltaTime() / 1000;
-      for (const b of this.blinking) {
-        const k = 0.55 + 0.45 * Math.sin(t * b.speed);
-        b.mat.emissiveColor.copyFromFloats(b.base.r * k, b.base.g * k, b.base.b * k);
-      }
+      if (!this.ropes.size) return;
       const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
       for (const r of this.ropes.values()) r.view.update(dt);
     });
@@ -268,6 +310,9 @@ export class ItemRenderer {
   setRealWorld(real: boolean): void {
     this.realWorld = real;
     if (this.lastPlacements) this.sync(this.lastPlacements);
+    // Shared by all renderers: restyled once per change.
+    if (this.shared.realWorld === real && this.shadows.size) return;
+    this.shared.realWorld = real;
     for (const mesh of this.shadows.values()) {
       const m = mesh.material as StandardMaterial | null;
       if (!m) continue;

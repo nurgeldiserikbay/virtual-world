@@ -10,7 +10,8 @@
     "preview": "node scripts/copy-xr.mjs && vite preview --host",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build:wasm": "asc assembly/orb.ts -o src/room/orb.wasm -O3 --runtime stub --noAssert --initialMemory 1"
+    "build:wasm": "asc assembly/orb.ts -o src/room/orb.wasm -O3 --runtime stub --noAssert --initialMemory 1",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@8thwall/engine-binary": "^1.0.0",
@@ -27,6 +28,7 @@
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@techstark/opencv-js": "5.0.0-release.1",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
     "assemblyscript": "0.28.21",

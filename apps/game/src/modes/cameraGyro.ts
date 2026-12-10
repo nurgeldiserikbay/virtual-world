@@ -31,6 +31,10 @@ export class CameraGyroMode implements ViewMode {
   private probe: CanvasRenderingContext2D | null = null;
   private lastProbe = 0;
   private reading: LightReading | null = null;
+  /** The player's hand hides the decorations (same network as in full AR). */
+  private hand: import('./handOccluder').HandOccluder | null = null;
+  private grabCtx: CanvasRenderingContext2D | null = null;
+  private disposed = false;
 
   private constructor(
     private readonly scene: Scene,
@@ -64,7 +68,50 @@ export class CameraGyroMode implements ViewMode {
       mode.dispose();
       throw new Error('camera unavailable', { cause: e });
     }
+    // The hand network loads a moment later: the camera picture comes first.
+    window.setTimeout(() => void mode.startHand(), 1500);
     return mode;
+  }
+
+  private async startHand(): Promise<void> {
+    try {
+      const { HandOccluder, handOcclusionWanted } = await import('./handOccluder');
+      if (this.disposed || !handOcclusionWanted()) return;
+      // No depth here: blobs coming in from the screen edge are taken as hands.
+      this.hand = new HandOccluder(this.scene, this, 140);
+    } catch {
+      this.hand = null;
+    }
+  }
+
+  /**
+   * A small copy of exactly the part of the camera picture the screen shows
+   * (the video is shown with object-fit: cover, so its sides or top are cut).
+   */
+  async grabSmall(maxWidth: number): Promise<ImageData | null> {
+    const v = this.video;
+    if (this.disposed || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return null;
+    const sw = v.clientWidth || innerWidth;
+    const sh = v.clientHeight || innerHeight;
+    const scale = Math.max(sw / v.videoWidth, sh / v.videoHeight);
+    const cw = sw / scale;
+    const ch = sh / scale;
+    const w = Math.max(1, Math.min(maxWidth, Math.round(cw)));
+    const h = Math.max(1, Math.round((w * ch) / cw));
+    if (!this.grabCtx) this.grabCtx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const ctx = this.grabCtx;
+    if (!ctx) return null;
+    if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
+      ctx.canvas.width = w;
+      ctx.canvas.height = h;
+    }
+    ctx.drawImage(v, (v.videoWidth - cw) / 2, (v.videoHeight - ch) / 2, cw, ch, 0, 0, w, h);
+    return ctx.getImageData(0, 0, w, h);
+  }
+
+  /** One line for the on-screen diagnostics (?debug=1). */
+  debugInfo(): string {
+    return `camera ${this.video.videoWidth}x${this.video.videoHeight} hand:${this.hand ? this.hand.state : 'off'}`;
   }
 
   aimRay(): Ray {
@@ -121,6 +168,9 @@ export class CameraGyroMode implements ViewMode {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.hand?.dispose();
+    this.hand = null;
     this.scene.onPointerObservable.remove(this.obs);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.video.srcObject = null;

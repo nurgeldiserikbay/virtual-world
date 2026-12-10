@@ -168,7 +168,8 @@ export class RopePlacer {
 
   /**
    * Where the next end would go: the point of an item under the aim (a tree's
-   * branch, a table's edge), otherwise the floor. In space coordinates.
+   * branch, a table's edge), in AR a real wall or furniture the phone found,
+   * otherwise the floor. In space coordinates.
    */
   private aimPoint(mode: ViewMode): RopePoint | null {
     const ray = mode.aimRay();
@@ -181,6 +182,21 @@ export class RopePlacer {
       return !p || !this.ctx.defs(p.itemDefId)?.components?.rope;
     });
     let world: Vector3 | null = hit?.hit && hit.pickedPoint ? hit.pickedPoint : null;
+    // In AR: a real wall, cornice, shelf or table edge the phone found. It wins
+    // over a virtual item only when it is nearer along the aim.
+    const real = mode.surfaceHit?.();
+    if (real) {
+      const realDist = Vector3.Dot(real.point.subtract(ray.origin), ray.direction);
+      const virtDist = world && hit ? hit.distance : Infinity;
+      if (realDist > 0.05 && realDist < virtDist) {
+        // Just off the real surface, along its normal, so the rope isn't inside the wall.
+        const pinned = real.point.add(real.normal.scale(0.02));
+        const inv = new Matrix();
+        this.ctx.root.computeWorldMatrix(true).invertToRef(inv);
+        const l = Vector3.TransformCoordinates(pinned, inv);
+        return { x: l.x, y: Math.max(0.01, l.y), z: l.z };
+      }
+    }
     if (world) {
       // Pin just in front of the surface, not inside it.
       world = world.subtract(ray.direction.scale(0.02));

@@ -25,6 +25,8 @@ const hi: Dict = {
   'lang.title': '🌐 भाषा',
 
   'auth.welcome': 'फिर से स्वागत है! 👋',
+
+  'auth.signIn': 'साइन इन करें',
   'auth.newPlayer': 'नया खिलाड़ी 🎅',
   'auth.tabLogin': 'साइन इन',
   'auth.tabRegister': 'नया खिलाड़ी',
@@ -191,6 +193,8 @@ const hi: Dict = {
   'act.move': '✋ खिसकाएँ',
   'act.rehang': '✋ दोबारा टाँगें',
   'act.store': '📦 हटा दें',
+  'act.undo': 'पूर्ववत करें',
+  'act.redo': 'फिर से करें',
 
   'info.snapshot': '🧊 {author} का 3D पेड़: “{title}”। घुमाइए और मज़े लीजिए!',
   'info.space': '🎄 पेड़ “{title}” — {how}',
@@ -248,6 +252,7 @@ const hi: Dict = {
   'scan.floor': "फ़ोन को धीरे-धीरे घुमाएँ — ज़मीन ढूँढ रहे हैं",
   'scan.floorTip': "पैटर्न वाले फ़र्श या कालीन की ओर करें, रोशनी जलाएँ। कुछ सेकंड में वैसे भी रख सकेंगे",
   'ar.updateArcore': "“Google Play Services for AR” इंस्टॉल या अपडेट करें — पूरा AR जल्दी शुरू होगा और फ़र्श तुरंत मिलेगा",
+  'ar.headset': 'चश्मे पर अभी खेल 3D में चलता है। कमरे में सजाने के लिए फ़ोन इस्तेमाल करें',
   'ar.arcoreBtn': "Google Play Services for AR अपडेट करें",
   'scan.camera': "फ़ोन को सामने रखें और ज़मीन की ओर देखें",
   'anchor.autoSaved': "📍 पेड़ की जगह सहेज ली — दोस्त इसे यहीं देखेंगे",
@@ -320,6 +325,8 @@ const hi: Dict = {
   'quests.claim': '🪙{n} लें',
   'quests.ready': 'मिशन पूरा — 📋 में 🪙{n} लें',
   'quests.login': 'रोज़ के मिशन के लिए साइन इन करें',
+
+  'quests.guest': 'हर दिन नए मिशन: पेड़ सजाओ, दोस्तों को बुलाओ और सिक्के कमाओ। शुरू करने के लिए साइन इन करें।',
   'quests.loading': 'लोड हो रहा है…',
   'quests.reset': '{h} घंटे में नए मिशन',
   'quest.hang3': 'पेड़ पर {n} खिलौने टाँगें',

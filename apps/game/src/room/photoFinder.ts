@@ -6,6 +6,7 @@ import type { PlacePrint } from './prints';
 import { withoutMovers } from './movers';
 // Hashed file under /assets/: the service worker keeps it until it changes.
 import orbWasmUrl from './orb.wasm?url';
+import { cameraJob, type CameraJob } from '../cameraJobs';
 
 /** Picture width the matching works at: enough detail, light on a weak phone. */
 const WIDTH = 640;
@@ -13,6 +14,7 @@ const WIDTH = 640;
 const FRAME_MS = 700;
 /** Give up after this long without a sure answer (GPS keeps the tree where it is). */
 const GIVE_UP_MS = 4 * 60_000;
+
 
 export interface PhotoFinderHost {
   grabFrame(maxWidth?: number, timeoutMs?: number): Promise<CameraFrame | null>;
@@ -34,6 +36,8 @@ export interface PhotoFinderHost {
 /** How a fix was reached: the source it matched and how strongly. */
 export interface FixMatch {
   source: number;
+  /** The source of the answer before, which agreed with this one (may be the same). */
+  agreed: number;
   inliers: number;
   /** Mean angle error of the inliers, radians. */
   err: number;
@@ -67,7 +71,8 @@ export class PhotoFinder {
 
   constructor(
     private readonly host: PhotoFinderHost,
-    private readonly opts: { exportSources?: boolean } = {},
+    /** `job`: which camera job this search is (the player's own tree, or a tree nearby). */
+    private readonly opts: { exportSources?: boolean; job?: CameraJob } = {},
   ) {}
 
   async start(): Promise<void> {
@@ -146,6 +151,7 @@ export class PhotoFinder {
       this.host.found(root, () => withoutMovers(sent.canvas, raw), {
         // The weaker of the two agreeing answers speaks for both.
         source: fix.photo,
+        agreed: prev.photo,
         inliers: Math.min(prev.inliers, fix.inliers),
         err: Math.max(prev.err, fix.err),
       });
@@ -164,15 +170,23 @@ export class PhotoFinder {
     if (now - this.lastSent < FRAME_MS) return;
     this.busy = true;
     this.lastSent = now;
-    const frame = await this.host.grabFrame(WIDTH, 1200);
-    if (!frame || this.stopped || !this.worker) {
+    // Reading the frame and making it grey is the heavy part on the main thread:
+    // done through the camera gate, skipped this turn when something else has it.
+    const read = await cameraJob(this.opts.job ?? 'reloc', async () => {
+      const frame = await this.host.grabFrame(WIDTH, 1200);
+      if (!frame) return null;
+      const { width, height } = frame.canvas;
+      return { frame, gray: toGray(frame.canvas.getContext('2d')!.getImageData(0, 0, width, height)) };
+    });
+    if (!read || this.stopped || !this.worker) {
       this.busy = false;
       return;
     }
+    const { frame } = read;
     const { width: w, height: h } = frame.canvas;
     const msg: ToWorker = {
       type: 'frame',
-      gray: toGray(frame.canvas.getContext('2d')!.getImageData(0, 0, w, h)),
+      gray: read.gray,
       w,
       h,
       pose: {

@@ -25,6 +25,8 @@ const pt: Dict = {
   'lang.title': '🌐 Idioma',
 
   'auth.welcome': 'Que bom te ver de novo! 👋',
+
+  'auth.signIn': 'Entrar na conta',
   'auth.newPlayer': 'Novo jogador 🎅',
   'auth.tabLogin': 'Entrar',
   'auth.tabRegister': 'Novo jogador',
@@ -191,6 +193,8 @@ const pt: Dict = {
   'act.move': '✋ Mover',
   'act.rehang': '✋ Pendurar de novo',
   'act.store': '📦 Guardar',
+  'act.undo': 'Desfazer',
+  'act.redo': 'Refazer',
 
   'info.snapshot': '🧊 Árvore 3D de {author}: “{title}”. Gire e aproveite!',
   'info.space': '🎄 Árvore “{title}” — {how}',
@@ -248,6 +252,7 @@ const pt: Dict = {
   'scan.floor': "Mova o celular devagar — procurando o chão",
   'scan.floorTip': "Aponte para um chão com desenho ou um tapete e acenda a luz. Em alguns segundos você poderá colocar mesmo assim",
   'ar.updateArcore': "Instale ou atualize o “Google Play Services para RA” — a RA completa vai abrir mais rápido e achar o chão na hora",
+  'ar.headset': 'Nos óculos o jogo funciona em 3D por enquanto. Para decorar no seu quarto, use o celular',
   'ar.arcoreBtn': "Atualizar Google Play Services para RA",
   'scan.camera': "Segure o celular à sua frente e olhe para o chão",
   'anchor.autoSaved': "📍 Lugar da árvore salvo — seus amigos a verão bem aqui",
@@ -320,6 +325,8 @@ const pt: Dict = {
   'quests.claim': 'Pegar 🪙{n}',
   'quests.ready': 'Missão cumprida — pegue 🪙{n} em 📋',
   'quests.login': 'Entre para ter missões diárias',
+
+  'quests.guest': 'Missões novas todo dia: decore, convide amigos e ganhe moedas. Entre para começar.',
   'quests.loading': 'Carregando…',
   'quests.reset': 'Novas missões em {h} h',
   'quest.hang3': 'Pendure {n} enfeites na árvore',

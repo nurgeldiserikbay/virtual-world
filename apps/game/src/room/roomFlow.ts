@@ -23,9 +23,10 @@ import {
 import { findQr, markerSheet, markerUrl, spaceFromMarker } from './qr';
 import { darkHour, PhotoFinder, photosToSources } from './photoFinder';
 import { withoutMovers } from './movers';
-import { addCrowdPrint, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint, worthSharing } from './printStore';
+import { addCrowdPrint, confirmByAgreement, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint, worthSharing, type SourceTrust } from './printStore';
 import { photoIntrinsics } from './relocMath';
 import type { SourceIn } from './relocEngine';
+import { cameraJob } from '../cameraJobs';
 
 /** What the room flow needs from the AR mode. */
 export interface RoomArMode {
@@ -190,6 +191,8 @@ export class RoomFlow {
     let missing: number[] = [];
     /** Sources before this index are the owner's room photos; after it, passers-by's prints. */
     let ownerSources = 0;
+    /** Whether each source can be relied on (owner photos yes; passer-by prints once confirmed). */
+    let trust: SourceTrust[] = [];
     let sourcePhotos: { n: number; w: number; h: number; fovY: number; pose: { pos: [number, number, number]; rot: [number, number, number, number] } }[] = [];
     const finder = new PhotoFinder(
       {
@@ -211,6 +214,7 @@ export class RoomFlow {
           missing = this.host.canEdit() ? pics.map((p) => p.n).filter((n) => !have.has(n)) : [];
           // Photos cover the owner prints; the rest is what passers-by added.
           const crowd = await loadPrints(space.id, { skip: new Set(pics.map((p) => p.n)), dark: darkHour(), max: Math.max(0, MAX_SOURCES - pics.length) });
+          trust = [...pics.map(() => ({ trusted: true })), ...crowd.map((c) => ({ trusted: c.trusted, n: c.n }))];
           return [...pics, ...crowd] as SourceIn[];
         },
         sourceFeatures: (feats) => {
@@ -240,6 +244,7 @@ export class RoomFlow {
           if (this.finder !== finder || this.host.space()?.id !== space.id) return;
           this.finder = null;
           this.place({ pos: new Vector3(fix.pos[0], fix.pos[1], fix.pos[2]), yaw: fix.yaw }, 'room.photoFound', 'photo');
+          if (remote) confirmByAgreement(space.id, trust[match.source], trust[match.agreed]);
           if (remote && worthSharing(match, match.source < ownerSources)) {
             void print().then((p) => {
               if (metrics) metrics.printsShared++;
@@ -505,7 +510,8 @@ export class RoomFlow {
   private async grabShot(yaw: number, maxWidth = 1280): Promise<Shot | null> {
     const ar = this.host.ar();
     if (!ar) return null;
-    const frame = await ar.grabFrame(maxWidth);
+    // A room photo must be taken: it waits for the camera gate instead of skipping.
+    const frame = await cameraJob('room-photo', () => ar.grabFrame(maxWidth), { wait: true });
     if (!frame) return null;
     const blob = await new Promise<Blob | null>((r) => frame.canvas.toBlob(r, 'image/jpeg', 0.82));
     if (!blob) return null;
@@ -608,9 +614,12 @@ export class RoomFlow {
     if (!ar || !space || this.grabbing || !(this.step === 'marker-scan' || this.step === 'find' || quiet)) return;
     this.grabbing = true;
     try {
-      const frame = await ar.grabFrame(1280);
-      if (!frame) return;
-      const qr = await findQr(frame.canvas);
+      const read = await cameraJob('qr', async () => {
+        const f = await ar.grabFrame(1280);
+        return f ? { frame: f, qr: await findQr(f.canvas) } : null;
+      });
+      if (!read) return;
+      const { frame, qr } = read;
       if (!qr) return;
       const id = spaceFromMarker(qr.text);
       if (id !== space.id) {
