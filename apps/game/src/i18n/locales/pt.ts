@@ -193,6 +193,8 @@ const pt: Dict = {
   'act.move': '✋ Mover',
   'act.rehang': '✋ Pendurar de novo',
   'act.store': '📦 Guardar',
+  'act.undo': 'Desfazer',
+  'act.redo': 'Refazer',
 
   'info.snapshot': '🧊 Árvore 3D de {author}: “{title}”. Gire e aproveite!',
   'info.space': '🎄 Árvore “{title}” — {how}',

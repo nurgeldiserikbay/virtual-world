@@ -193,6 +193,8 @@ const ar: Dict = {
   'act.move': '✋ حرّك',
   'act.rehang': '✋ علّق من جديد',
   'act.store': '📦 ضعها جانبًا',
+  'act.undo': 'تراجع',
+  'act.redo': 'إعادة',
 
   'info.snapshot': '🧊 شجرة {author} ثلاثية الأبعاد: «{title}». أدِرها واستمتع!',
   'info.space': '🎄 شجرة «{title}» — {how}',

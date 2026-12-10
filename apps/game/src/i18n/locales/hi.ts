@@ -193,6 +193,8 @@ const hi: Dict = {
   'act.move': '✋ खिसकाएँ',
   'act.rehang': '✋ दोबारा टाँगें',
   'act.store': '📦 हटा दें',
+  'act.undo': 'पूर्ववत करें',
+  'act.redo': 'फिर से करें',
 
   'info.snapshot': '🧊 {author} का 3D पेड़: “{title}”। घुमाइए और मज़े लीजिए!',
   'info.space': '🎄 पेड़ “{title}” — {how}',

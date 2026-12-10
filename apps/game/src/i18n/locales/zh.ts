@@ -193,6 +193,8 @@ const zh: Dict = {
   'act.move': '✋ 移动',
   'act.rehang': '✋ 重新挂',
   'act.store': '📦 收起',
+  'act.undo': '撤销',
+  'act.redo': '重做',
 
   'info.snapshot': '🧊 {author} 的 3D 圣诞树：“{title}”。旋转欣赏吧！',
   'info.space': '🎄 圣诞树“{title}”——{how}',

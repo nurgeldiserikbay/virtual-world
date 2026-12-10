@@ -193,6 +193,8 @@ const fr: Dict = {
   'act.move': '✋ Déplacer',
   'act.rehang': '✋ Raccrocher',
   'act.store': '📦 Ranger',
+  'act.undo': 'Annuler',
+  'act.redo': 'Rétablir',
 
   'info.snapshot': '🧊 Sapin 3D de {author} : « {title} ». Fais-le tourner !',
   'info.space': '🎄 Sapin « {title} » — {how}',

@@ -192,6 +192,8 @@ const en = {
   'act.move': '✋ Move',
   'act.rehang': '✋ Rehang',
   'act.store': '📦 Put away',
+  'act.undo': 'Undo',
+  'act.redo': 'Redo',
 
   'info.snapshot': '🧊 {author}’s 3D tree: “{title}”. Spin it and enjoy!',
   'info.space': '🎄 Tree “{title}” — {how}',

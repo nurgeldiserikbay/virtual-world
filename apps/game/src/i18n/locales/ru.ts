@@ -193,6 +193,8 @@ const ru: Dict = {
   'act.move': '✋ Двигать',
   'act.rehang': '✋ Перевесить',
   'act.store': '📦 Убрать',
+  'act.undo': 'Отменить',
+  'act.redo': 'Вернуть',
 
   'info.snapshot': '🧊 3D-ёлка игрока {author}: «{title}». Покрути и полюбуйся!',
   'info.space': '🎄 Ёлка «{title}» — {how}',

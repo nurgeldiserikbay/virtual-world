@@ -193,6 +193,8 @@ const de: Dict = {
   'act.move': '✋ Bewegen',
   'act.rehang': '✋ Umhängen',
   'act.store': '📦 Wegräumen',
+  'act.undo': 'Rückgängig',
+  'act.redo': 'Wiederholen',
 
   'info.snapshot': '🧊 3D-Baum von {author}: „{title}“. Dreh ihn und genieß es!',
   'info.space': '🎄 Baum „{title}“ — {how}',

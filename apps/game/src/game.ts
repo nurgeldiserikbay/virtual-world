@@ -40,6 +40,7 @@ import { PlacementController } from './interaction/placementController';
 import { RopePlacer, sliderFromSlack, slackFromSlider } from './interaction/ropePlacer';
 import { reportError, setTokenSource, track } from './telemetry';
 import { setFpsSource, setInteracting } from './cameraJobs';
+import { History, subtree, whereOf, type HistoryOps, type Where } from './interaction/history';
 import { QuestsUi } from './ui/quests';
 import { canRecordVideo, recordClip } from './ui/video';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
@@ -89,6 +90,8 @@ export class Game {
   private nearbyTimer = 0;
   private nearbyAnnounced = false;
   private readonly controller: PlacementController;
+  /** Undo and redo of what the player did to items in this space. */
+  private readonly history = new History();
   private readonly ropes: RopePlacer;
   private readonly room: RoomFlow;
   private readonly quests: QuestsUi;
@@ -216,6 +219,7 @@ export class Game {
       mode: () => this.mode,
     });
     this.controller.onChange = () => this.renderUi();
+    this.history.onChange = () => this.renderUi();
     this.room = new RoomFlow(
       {
         root: this.root,
@@ -451,6 +455,8 @@ export class Game {
     }
     const snap =
       this.openSpaceId && this.repo.loadSpace ? await this.repo.loadSpace(this.openSpaceId) : await this.repo.loadMySpace(this.manifest.id);
+    // Another space (or someone else's): what was done in the last one can't be undone here.
+    if (this.snapshot?.space.id !== snap.space.id) this.history.clear();
     this.snapshot = snap;
     this.role = snap.role;
     this.coins = this.repo.kind === 'remote' && this.repo.userId === 'anon' ? 0 : (await this.repo.wallet()).coins;
@@ -1520,14 +1526,18 @@ export class Game {
     const firstItem = !st.moving && !(this.snapshot.placements ?? []).some((p) => p.status === 'placed') && !!this.mode?.needsAnchor;
     try {
       if (st.moving) {
-        await this.repo.move(this.snapshot.space.id, st.moving.id, { pos: c.pos, rot: c.rot, parentId: c.parentId, slotIndex: c.slotIndex }, st.moving.version);
+        const to: Where = { pos: c.pos, rot: c.rot, parentId: c.parentId, slotIndex: c.slotIndex };
+        await this.repo.move(this.snapshot.space.id, st.moving.id, to, st.moving.version);
+        // A stored item put back is undone by putting it away again.
+        this.history.push(st.moving.status === 'stored' ? { kind: 'place', id: st.moving.id, where: to } : { kind: 'move', id: st.moving.id, from: whereOf(st.moving), to });
         this.controller.cancel();
       } else {
-        await this.repo.place(
+        const placed = await this.repo.place(
           this.snapshot.space.id,
           { itemDefId: c.itemDefId, parentId: c.parentId, slotIndex: c.slotIndex, pos: c.pos, rot: c.rot, scale: 1, status: 'placed', placedBy: this.repo.userId },
           st.def.price,
         );
+        this.history.push({ kind: 'place', id: placed.id, where: whereOf(placed) });
         track((st.def.hangSlots?.length ?? 0) > 0 ? 'tree_placed' : 'item_placed', { item: st.def.id, cat: st.def.category });
         if (!this.placedThisSession) this.rootSettled();
         if (firstItem) {
@@ -1580,12 +1590,54 @@ export class Game {
     }
   }
 
+  /** Undo and redo replay moves and put-aways against the space as it is now. */
+  private historyOps(): HistoryOps {
+    const spaceId = this.snapshot!.space.id;
+    const current = (id: string) => {
+      const p = this.snapshot?.placements.find((x) => x.id === id);
+      if (!p) throw new RepoError('not_found');
+      return p;
+    };
+    return {
+      move: async (id, where) => {
+        await this.repo.move(spaceId, id, where, current(id).version);
+        // The next step of the same undo needs the fresh versions.
+        await this.reload();
+      },
+      store: async (id) => {
+        await this.repo.store(spaceId, id);
+        await this.reload();
+      },
+    };
+  }
+
+  private async undoRedo(dir: 'undo' | 'redo'): Promise<void> {
+    if (!this.snapshot || this.busy || this.controller.placing || this.ropes.state) return;
+    this.busy = true;
+    this.controller.select(null);
+    try {
+      const ops = this.historyOps();
+      if (dir === 'undo' ? await this.history.undo(ops) : await this.history.redo(ops)) {
+        sfx.play(dir === 'undo' ? 'whoosh' : 'pop');
+        haptic(12);
+      }
+    } catch (e) {
+      await this.onWriteError(e);
+    } finally {
+      this.busy = false;
+      this.renderUi();
+    }
+  }
+
   private async storeSelected(): Promise<void> {
     const id = this.controller.selectedId;
     if (!id || !this.snapshot || this.busy) return;
     this.busy = true;
+    // What goes into storage with it (baubles on a tree), to bring it all back on undo.
+    const items = subtree(this.snapshot.placements, id).map((p) => ({ id: p.id, where: whereOf(p) }));
     try {
       await this.repo.store(this.snapshot.space.id, id);
+      if (items.length) this.history.push({ kind: 'store', items });
       this.controller.select(null);
       await this.reload();
       sfx.play('whoosh');
@@ -2121,7 +2173,7 @@ export class Game {
       const b = document.createElement('button');
       b.className = `btn ${cls}`;
       // Symbol-only buttons get the matching line icon.
-      const sym: Record<string, string> = { '✕': 'close', '↩︎': 'rotateLeft', '⟲': 'rotateLeft', '⟳': 'rotateRight' };
+      const sym: Record<string, string> = { '✕': 'close', '↩︎': 'rotateLeft', '⟲': 'rotateLeft', '⟳': 'rotateRight', '↶': 'undo', '↷': 'redo' };
       if (sym[label]) b.innerHTML = icon(sym[label]!);
       else b.innerHTML = withCoins(label);
       b.disabled = disabled;
@@ -2197,6 +2249,12 @@ export class Game {
       add('✕', 'round x', () => this.controller.select(null), false, t('common.close'));
       add(def?.placement === 'hang' || ropeSpec(def) ? t('act.rehang') : t('act.move'), 'btn-blue', () => this.moveSelected());
       add(t('act.store'), 'btn-gold', () => void this.storeSelected());
+      return;
+    }
+    // Nothing chosen: undo and redo of the last actions, when there are any.
+    if (this.history.canUndo || this.history.canRedo) {
+      add('↶', 'round', () => void this.undoRedo('undo'), !this.history.canUndo || this.busy, t('act.undo'));
+      add('↷', 'round', () => void this.undoRedo('redo'), !this.history.canRedo || this.busy, t('act.redo'));
     }
   }
 
@@ -2411,13 +2469,16 @@ export class Game {
     const where = { pos: { x: p0.x, y: 0, z: p0.z }, rot: quatFromYaw(0), parentId: null, slotIndex: null };
     try {
       if (rs.moving) {
-        await this.repo.move(this.snapshot.space.id, rs.moving.id, { ...where, state: state as unknown as Record<string, unknown> }, rs.moving.version);
+        const to: Where = { ...where, state: state as unknown as Record<string, unknown> };
+        await this.repo.move(this.snapshot.space.id, rs.moving.id, to, rs.moving.version);
+        this.history.push(rs.moving.status === 'stored' ? { kind: 'place', id: rs.moving.id, where: to } : { kind: 'move', id: rs.moving.id, from: whereOf(rs.moving), to });
       } else {
-        await this.repo.place(
+        const placed = await this.repo.place(
           this.snapshot.space.id,
           { itemDefId: rs.def.id, ...where, scale: 1, status: 'placed', placedBy: this.repo.userId, state: state as unknown as Record<string, unknown> },
           ropePrice(rs.def, rs.length),
         );
+        this.history.push({ kind: 'place', id: placed.id, where: whereOf(placed) });
         track('rope_hung', { item: rs.def.id, len: rs.length, points: state.points.length });
         if (!this.placedThisSession) this.rootSettled();
       }

@@ -193,6 +193,8 @@ const ja: Dict = {
   'act.move': '✋ 動かす',
   'act.rehang': '✋ かけ直す',
   'act.store': '📦 しまう',
+  'act.undo': '元に戻す',
+  'act.redo': 'やり直す',
 
   'info.snapshot': '🧊 {author}さんの3Dツリー「{title}」。回して楽しんでね！',
   'info.space': '🎄 ツリー「{title}」— {how}',

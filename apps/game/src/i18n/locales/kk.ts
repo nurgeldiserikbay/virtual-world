@@ -193,6 +193,8 @@ const kk: Dict = {
   'act.move': '✋ Жылжыту',
   'act.rehang': '✋ Қайта ілу',
   'act.store': '📦 Алып қою',
+  'act.undo': 'Болдырмау',
+  'act.redo': 'Қайтару',
 
   'info.snapshot': '🧊 {author} ойыншының 3D-шыршасы: «{title}». Айналдырып тамашала!',
   'info.space': '🎄 «{title}» шыршасы — {how}',
