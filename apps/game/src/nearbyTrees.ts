@@ -270,6 +270,16 @@ export class NearbyTrees {
   }
 
   /** Each frame: trees on their way to a new spot glide on. */
+  /** Trees standing exactly now (found by the camera or through a trusted link): where their origin is in the session. */
+  exactTrees(): { id: string; anchor: Anchor; origin: { x: number; z: number } }[] {
+    const out: { id: string; anchor: Anchor; origin: { x: number; z: number } }[] = [];
+    for (const t of this.trees.values()) {
+      if ((!t.fix && !t.fixedBy) || !t.at || t.to) continue;
+      out.push({ id: t.id, anchor: t.anchor, origin: { x: t.at.x, z: t.at.z } });
+    }
+    return out;
+  }
+
   update(dt: number): void {
     const k = 1 - Math.exp(-GLIDE * Math.min(dt, 0.1));
     for (const tree of this.trees.values()) {

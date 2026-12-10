@@ -41,6 +41,7 @@ import { RopePlacer, sliderFromSlack, slackFromSlider } from './interaction/rope
 import { reportError, setTokenSource, track } from './telemetry';
 import { setFpsSource, setInteracting } from './cameraJobs';
 import { History, subtree, whereOf, type HistoryOps, type Where } from './interaction/history';
+import { GpsTruthLimiter, gpsTruthSample } from './geo/gpsTruth';
 import { QuestsUi } from './ui/quests';
 import { canRecordVideo, recordClip } from './ui/video';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
@@ -92,6 +93,9 @@ export class Game {
   private readonly controller: PlacementController;
   /** Undo and redo of what the player did to items in this space. */
   private readonly history = new History();
+  /** Samples of this phone's real GPS error at trees found by the camera (see geo/gpsTruth.ts). */
+  private readonly gpsTruth = new GpsTruthLimiter();
+  private gpsTruthAt = 0;
   private readonly ropes: RopePlacer;
   private readonly room: RoomFlow;
   private readonly quests: QuestsUi;
@@ -327,6 +331,7 @@ export class Game {
       if (this.ropes.state) this.ropes.update(Math.min(dt, 0.1));
       // Background camera work waits while the player places or hangs something.
       setInteracting(!!this.controller.placing || !!this.ropes.state);
+      this.sampleGpsTruth();
       this.renderGuideTick();
       if (DEBUG) this.renderDebug();
       if (this.pops.length) {
@@ -1230,6 +1235,35 @@ export class Game {
   private placeNearby(): void {
     const pose = this.cameraPose();
     if (pose) this.nearby.place(pose, this.gps.last);
+  }
+
+  /**
+   * Every couple of seconds: if a tree stands exactly (found by the camera)
+   * and the GPS has a fresh reading, how far off that reading is goes to the
+   * server (an error vector, never a position). See geo/gpsTruth.ts.
+   */
+  private sampleGpsTruth(): void {
+    const now = Date.now();
+    if (now - this.gpsTruthAt < 2000) return;
+    this.gpsTruthAt = now;
+    const fix = this.gps.last;
+    const pose = fix ? this.cameraPose() : null;
+    if (!fix || !pose) return;
+    const trees = this.nearby.exactTrees();
+    const own = this.snapshot?.space.anchor;
+    if (this.rootExact && own && this.snapshot) trees.push({ id: this.snapshot.space.id, anchor: own, origin: { x: this.root.position.x, z: this.root.position.z } });
+    for (const tree of trees) {
+      const s = gpsTruthSample({
+        anchor: tree.anchor,
+        gps: fix,
+        treeOrigin: tree.origin,
+        cam: pose.cam,
+        camYaw: pose.camYaw,
+        headingDeg: this.compass.heading(),
+        now,
+      });
+      if (s && this.gpsTruth.allow(tree.id, now)) track('gps_truth', { space: tree.id, ...s });
+    }
   }
 
   private cameraPose(): CameraPose | null {
