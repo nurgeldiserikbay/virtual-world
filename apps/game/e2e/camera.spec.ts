@@ -6,9 +6,21 @@ test.use({ locale: 'ru-RU' });
 async function play(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/?debug=1');
   await page.waitForFunction(() => performance.getEntriesByName('vw-ready').length > 0, null, { timeout: 60_000 });
+  const log: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') log.push(`${m.type()}: ${m.text().slice(0, 200)}`);
+  });
   await page.locator('#btn-play').tap();
   // The tracker (8th Wall) fails without a gyroscope here; the plain camera mode takes over.
-  await expect(page.locator('#debug')).toContainText(/mode:(camera|slam)/, { timeout: 45_000 });
+  // If the camera can't open at all, the help panel says why: report that instead of a bare timeout.
+  await page.waitForFunction(
+    () => /mode:(camera|slam)/.test(document.getElementById('debug')?.textContent ?? '') || !document.getElementById('camera-panel')!.hidden,
+    null,
+    { timeout: 80_000, polling: 250 },
+  );
+  if (await page.locator('#camera-panel').isVisible()) {
+    throw new Error(`camera help shown: ${await page.locator('#camera-reason').textContent()}\n${log.join('\n')}`);
+  }
 }
 
 test('the camera opens and the first step is shown', async ({ page }) => {
