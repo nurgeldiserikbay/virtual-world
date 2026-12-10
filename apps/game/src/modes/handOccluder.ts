@@ -28,7 +28,7 @@ import type { FromOccluder, ToOccluder } from './occluderWorker';
 
 /** Width of the frames sent to the network; it works at ~256 px anyway. */
 const SEG_WIDTH = 256;
-/** A mask older than this is gone: the hand has likely moved. */
+/** A mask older than this is gone: the hand has likely moved. Stretched on slow phones (see maskTtl). */
 const MASK_TTL_MS = 450;
 /** Without depth readings for this long the phone is taken to have no depth. */
 const DEPTH_TTL_MS = 600;
@@ -81,9 +81,13 @@ export class HandOccluder {
   private maskW = 0;
   private maskH = 0;
   private maskAt = 0;
+  /** When the last frame went to the network, and how long the answer took. */
+  private sentAt = 0;
+  private latency = 0;
   /** Blob depths measured for the current mask (null until the depth map has been read). */
   private depths: number[] | null = null;
-  private depthAt = 0;
+  /** When the depth map was last read (never, until the first XR frame with depth). */
+  private depthAt = -Infinity;
   private distance = 0.45;
   private tex: RawTexture | null = null;
   private readonly mesh: Mesh;
@@ -145,6 +149,7 @@ export class HandOccluder {
       if (this.stopped) return;
       if (img) {
         const buf = img.data.buffer as ArrayBuffer;
+        this.sentAt = performance.now();
         this.post({ type: 'frame', w: img.width, h: img.height, data: buf }, [buf]);
       } else {
         this.busy = false;
@@ -160,6 +165,7 @@ export class HandOccluder {
       return;
     }
     this.busy = false;
+    if (this.sentAt) this.latency = performance.now() - this.sentAt;
     if (m.type !== 'mask') {
       this.blobs = [];
       return;
@@ -221,7 +227,10 @@ export class HandOccluder {
   /** Keeps the card in front of the camera, at the hand's distance, covering the whole view. */
   private place(): void {
     if (!this.mesh.isEnabled()) return;
-    if (performance.now() - this.maskAt > MASK_TTL_MS) {
+    // A phone whose network answers slowly (the CPU fallback on a weak phone)
+    // would otherwise see every mask expire before the next one arrives.
+    const ttl = Math.max(MASK_TTL_MS, this.intervalMs + 2 * this.latency);
+    if (performance.now() - this.maskAt > ttl) {
       this.mesh.setEnabled(false);
       return;
     }
@@ -229,7 +238,8 @@ export class HandOccluder {
     const p = cam.getProjectionMatrix().m;
     const tanX = 1 / Math.abs(p[0]!);
     const tanY = 1 / Math.abs(p[5]!);
-    const d = this.distance;
+    // Never in front of the near plane, where it would be clipped away.
+    const d = Math.max(this.distance, cam.minZ * 1.5);
     const fwd = cam.getDirection(Vector3.Forward(this.scene.useRightHandedSystem));
     this.mesh.position.copyFrom(cam.globalPosition.add(fwd.scale(d)));
     this.mesh.rotationQuaternion = cam.absoluteRotation.clone();
