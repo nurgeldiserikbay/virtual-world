@@ -11,6 +11,8 @@ import { startTelemetry, track } from './telemetry';
 import { LocalRepo } from './data/localRepo';
 import { detectLang, setLang, t } from './i18n';
 import { API_BASE, wakeServer } from './data/remoteRepo';
+import { LOCAL_SEG_MODEL, SEG_VERSION } from './room/movers';
+import { resolveAssetUrl } from './render/assetUrl';
 import { icon, installIcons } from './ui/icons';
 
 /**
@@ -82,7 +84,7 @@ async function loadManifest(): Promise<ModuleManifest> {
   return quick ?? newyear;
 }
 
-async function start(): Promise<void> {
+async function start(): Promise<ModuleManifest | null> {
   installIcons();
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   // Texts first, so the very first frame is already in the player's language.
@@ -109,20 +111,36 @@ async function start(): Promise<void> {
   track('menu_ready', { ms: Math.round(performance.now()) });
   // Handy for debugging from the browser console.
   (window as unknown as { vw: unknown }).vw = game;
+  return manifest;
+}
+
+/** Uploaded 3D models of the catalogue, trees first: what "Play" will need. */
+export function modelUrls(m: ModuleManifest | null, max = 16): string[] {
+  if (!m) return [];
+  const glb = m.catalog.filter((d) => d.visual.kind === 'glb');
+  // Trees are what everyone puts down first.
+  glb.sort((a, b) => Number((b.hangSlots?.length ?? 0) > 0) - Number((a.hangSlots?.length ?? 0) > 0));
+  return [...new Set(glb.map((d) => (d.visual as { url: string }).url))].slice(0, max).map(resolveAssetUrl);
 }
 
 /**
  * After the menu is up: keep the game's files on the phone (service worker),
  * then quietly fetch the camera engine so "Play" starts without waiting.
  */
-function warmUp(): void {
+function warmUp(manifest: ModuleManifest | null): void {
   if (!import.meta.env.PROD) return;
   const prefetch = (): void => {
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
+    if (conn?.saveData) return;
+    const get = (url: string): void => void fetch(url, { priority: 'low' } as RequestInit).catch(() => undefined);
+    // Uploaded models: kept by the service worker, so the shop and the tree open at once.
+    for (const url of modelUrls(manifest)) get(url);
     const phone = matchMedia('(pointer: coarse)').matches && !!navigator.mediaDevices?.getUserMedia;
-    if (!phone || conn?.saveData) return;
-    for (const url of ['/xr/xr.js', '/xr/xr-slam.js', '/xr/resources/media-worker.js']) {
-      void fetch(url, { priority: 'low' } as RequestInit).catch(() => undefined);
+    if (!phone) return;
+    for (const url of ['/xr/xr.js', '/xr/xr-slam.js', '/xr/resources/media-worker.js']) get(url);
+    // The hand network (~18 MB) only over Wi-Fi: on mobile data it loads when the camera needs it.
+    if (conn?.type === 'wifi' || conn?.type === 'ethernet') {
+      for (const url of [`/seg/${SEG_VERSION}/vision_wasm_internal.js`, `/seg/${SEG_VERSION}/vision_wasm_internal.wasm`, LOCAL_SEG_MODEL]) get(url);
     }
   };
   const later = (fn: () => void, ms: number): void => {
@@ -130,7 +148,8 @@ function warmUp(): void {
   };
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker
-      .register('/sw.js')
+      // The server's address lets the worker keep its never-changing files (models, prints) too.
+      .register(`/sw.js?api=${encodeURIComponent(new URL(API_BASE, location.href).origin)}`)
       .then(() => navigator.serviceWorker.ready)
       .then(() => later(prefetch, 2500))
       .catch(() => later(prefetch, 2500));

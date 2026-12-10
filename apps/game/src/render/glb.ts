@@ -9,7 +9,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ItemDef } from '@vw/shared';
-import { API_BASE } from '../data/remoteRepo';
+import { resolveAssetUrl } from './assetUrl';
 import { ToonPlugin } from './toon';
 import { outlineHull } from './recipes';
 
@@ -21,11 +21,7 @@ function ensureLoaders(): Promise<void> {
   return loadersReady;
 }
 
-/** Asset URLs are stored as `/api/assets/...`; prefix the API host when it is elsewhere. */
-export function resolveAssetUrl(url: string): string {
-  if (url.startsWith('/api/') && /^https?:\/\//.test(API_BASE)) return API_BASE.replace(/\/api\/?$/, '') + url;
-  return url;
-}
+export { resolveAssetUrl } from './assetUrl';
 
 /**
  * Turns a glTF PBR material into the game's toon StandardMaterial, so uploaded

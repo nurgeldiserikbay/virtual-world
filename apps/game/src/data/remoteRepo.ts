@@ -177,10 +177,15 @@ export class RemoteRepo implements SpaceRepository {
   }
 
   /** Validates the token; returns null when it has expired. */
-  static async connect(token: string): Promise<RemoteRepo | null> {
+  static async connect(token: string, moduleId?: string): Promise<RemoteRepo | null> {
+    // Asked at the same time as the account; used by the first loadMySpace.
+    const space = moduleId ? request<SpaceSnapshot>('POST', `/me/space?module=${encodeURIComponent(moduleId)}`, token) : null;
+    space?.catch(() => undefined);
     try {
       const me = await request<Me>('GET', '/me', token);
-      return new RemoteRepo(token, me);
+      const repo = new RemoteRepo(token, me);
+      if (space && moduleId) repo.early = { moduleId, at: Date.now(), snap: space };
+      return repo;
     } catch (e) {
       if (e instanceof RepoError && e.code === 'unauthorized') {
         localStorage.removeItem(TOKEN_KEY);
@@ -209,7 +214,19 @@ export class RemoteRepo implements SpaceRepository {
     return this.meCache;
   }
 
+  /** The player's space asked for while connecting (used once, within a few seconds). */
+  private early: { moduleId: string; at: number; snap: Promise<SpaceSnapshot> } | null = null;
+
   async loadMySpace(moduleId: string): Promise<SpaceSnapshot> {
+    const early = this.early;
+    this.early = null;
+    if (early && early.moduleId === moduleId && Date.now() - early.at < 15_000) {
+      try {
+        return await early.snap;
+      } catch {
+        /* ask again below */
+      }
+    }
     return request<SpaceSnapshot>('POST', `/me/space?module=${encodeURIComponent(moduleId)}`, this.token);
   }
 
