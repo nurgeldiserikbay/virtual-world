@@ -32,11 +32,26 @@ test('the camera opens and the first step is shown', async ({ page }) => {
 });
 
 test('a notice shown with the step guide goes into it: one card, not two', async ({ page }) => {
+  // Watch the whole time (notices last ~2.6 s, a slow machine may miss them):
+  // never a toast bubble while the step guide is up.
+  await page.addInitScript(() => {
+    const w = window as unknown as { twoCards: boolean; noted: string };
+    w.twoCards = false;
+    w.noted = '';
+    const check = (): void => {
+      const toast = document.getElementById('toast');
+      const guide = document.getElementById('guide');
+      const note = document.getElementById('guide-note');
+      if (toast && guide && !toast.hidden && !guide.hidden) w.twoCards = true;
+      if (note && !note.hidden && note.textContent) w.noted = note.textContent;
+    };
+    new MutationObserver(check).observe(document, { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true });
+  });
   await play(page);
   await expect(page.locator('#guide')).toBeVisible();
   // "Hold the phone in front of you…" comes with the camera: inside the guide card.
-  await expect(page.locator('#guide-note')).toBeVisible();
-  await expect(page.locator('#toast')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { noted: string }).noted)).not.toBe('');
+  expect(await page.evaluate(() => (window as unknown as { twoCards: boolean }).twoCards)).toBe(false);
 });
 
 test('a guest opening quests sees what they are, not a login form', async ({ page }) => {
