@@ -383,7 +383,8 @@ export class Game {
     const token = auth.storedToken();
     if (token) {
       try {
-        const remote = await RemoteRepo.connect(token);
+        // The player's own space is asked for together with the account: one wait, not two.
+        const remote = await RemoteRepo.connect(token, invite || sharedSpace || snapshotId ? undefined : this.manifest.id);
         if (remote) this.repo = remote;
       } catch {
         this.toast(t('toast.offline'));
@@ -453,14 +454,20 @@ export class Game {
       this.renderUi();
       return;
     }
-    const snap =
-      this.openSpaceId && this.repo.loadSpace ? await this.repo.loadSpace(this.openSpaceId) : await this.repo.loadMySpace(this.manifest.id);
+    // The space, the coins and the inventory at once: one wait for the server instead of three
+    // (this runs after every change the player makes, not only at start).
+    const anon = this.repo.kind === 'remote' && this.repo.userId === 'anon';
+    const [snap, wallet, inventory] = await Promise.all([
+      this.openSpaceId && this.repo.loadSpace ? this.repo.loadSpace(this.openSpaceId) : this.repo.loadMySpace(this.manifest.id),
+      anon ? Promise.resolve({ coins: 0 }) : this.repo.wallet(),
+      this.repo.inventory(),
+    ]);
     // Another space (or someone else's): what was done in the last one can't be undone here.
     if (this.snapshot?.space.id !== snap.space.id) this.history.clear();
     this.snapshot = snap;
     this.role = snap.role;
-    this.coins = this.repo.kind === 'remote' && this.repo.userId === 'anon' ? 0 : (await this.repo.wallet()).coins;
-    this.inventory = await this.repo.inventory();
+    this.coins = wallet.coins;
+    this.inventory = inventory;
     this.syncScene();
     if (this.controller.selectedId && !snap.placements.some((p) => p.id === this.controller.selectedId && p.status === 'placed')) {
       this.controller.select(null);
