@@ -5,6 +5,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { cellsAround, compose, distanceMeters, gpsPlace, invert, relative, type Anchor, type DefLookup, type GeoSample, type Placement, type Pose, type ScenePlace, type Space } from '@vw/shared';
 import { ItemRenderer } from './render/itemRenderer';
 import { RemoteRepo } from './data/remoteRepo';
+import { cellsToAsk } from './geo/cellIndex';
 import { computeRootTransform, NO_MANUAL, playerOffset } from './geo/alignment';
 import type { CameraFrame } from './modes/types';
 import { darkHour, PhotoFinder } from './room/photoFinder';
@@ -169,8 +170,11 @@ export class NearbyTrees {
     this.loading = true;
     const gen = this.gen;
     try {
+      // Only the cells that hold trees: the region's answer says which.
+      const ask = await cellsToAsk(cells);
+      if (gen !== this.gen) return;
       const answers = await Promise.allSettled(
-        cells.map(async (c) => {
+        ask.map(async (c) => {
           const t0 = performance.now();
           try {
             const r = await RemoteRepo.cellTrees(c);
@@ -184,7 +188,7 @@ export class NearbyTrees {
       );
       if (gen !== this.gen) return;
       const ok = answers.filter((a): a is PromiseFulfilledResult<CellTree[]> => a.status === 'fulfilled');
-      if (!ok.length) return;
+      if (ask.length && !ok.length) return;
       this.lookedCell = cells[0]!;
       this.lookedAtMs = this.now();
       // One tree once, even if two cells' answers (cached at different times) both hold it.
@@ -202,7 +206,7 @@ export class NearbyTrees {
         .slice(0, MAX_TREES);
       const found: { title: string; ownerName: string; distanceM: number }[] = [];
       // A cell that didn't answer may still hold trees on screen: drop trees only after a full answer.
-      const complete = ok.length === cells.length;
+      const complete = ok.length === ask.length;
       for (const [id, tree] of this.trees) {
         if (complete && !keep.some((s) => s.id === id)) this.release(id, tree);
       }

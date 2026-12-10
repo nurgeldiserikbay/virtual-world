@@ -46,6 +46,11 @@ describe('the edge in front of the server', () => {
     await t.settle();
     expect((await handle(get('/api/cells/txwts2b/trees'), t.d)).headers.get('x-vw-edge')).toBe('hit');
     expect(calls).toBe(1);
+    // A region's list of non-empty cells is kept the same way.
+    expect((await handle(get('/api/regions/txwts/cells'), t.d)).headers.get('x-vw-edge')).toBe('miss');
+    await t.settle();
+    expect((await handle(get('/api/regions/txwts/cells'), t.d)).headers.get('x-vw-edge')).toBe('hit');
+    calls = 1;
     // Not a cell: passed on, never kept.
     await handle(get('/api/cells/../trees'), t.d);
     await handle(get('/api/cells/abc/trees'), t.d);

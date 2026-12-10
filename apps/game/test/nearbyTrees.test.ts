@@ -129,6 +129,29 @@ describe('asking for trees by map cell', async () => {
     spy.mockRestore();
   });
 
+  it('asks only the cells its region says hold trees; a region that fails keeps all its cells', async () => {
+    const { trees } = setup();
+    const own = cellOf(at(0).lat, at(0).lng);
+    const asked: string[] = [];
+    const cells = vi.spyOn(RemoteRepo, 'cellTrees').mockImplementation(async (c: string) => {
+      asked.push(c);
+      return [];
+    });
+    const regions = vi.spyOn(RemoteRepo, 'regionCells').mockImplementation(async () => [own]);
+    await trees.refresh(at(0), null);
+    expect(asked).toEqual([own]);
+    regions.mockImplementation(async () => []);
+    trees.now = () => 120_000;
+    await trees.refresh(at(0), null);
+    expect(asked).toEqual([own]);
+    regions.mockRejectedValue(new Error('offline'));
+    trees.now = () => 240_000;
+    await trees.refresh(at(0), null);
+    expect(asked).toHaveLength(10);
+    cells.mockRestore();
+    regions.mockRestore();
+  });
+
   it('draws the nearest trees only, and keeps them when a cell fails to answer', async () => {
     const { trees } = setup();
     const space = (id: string, north: number) => ({

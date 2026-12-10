@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { z } from 'zod';
-import { isCell, ROOM_MAX_PHOTOS, type ModuleManifest, type Role } from '@vw/shared';
+import { isCell, isRegion, ROOM_MAX_PHOTOS, type ModuleManifest, type Role } from '@vw/shared';
 
 /** How long one cell's trees may be kept (edge and browser), seconds. */
 const CELL_TTL_S = 20;
@@ -30,6 +30,7 @@ import {
   mySpace,
   nearby,
   treesInCell,
+  cellsInRegion,
   addLinkObservation,
   placeItem,
   requireRole,
@@ -316,6 +317,15 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const spaces = await treesInCell(db, req.params.cell);
     reply.header('cache-control', `public, max-age=${CELL_TTL_S}`);
     return { cell: req.params.cell, spaces };
+  });
+
+  // Which cells of a region hold public trees: the phone then asks only for those.
+  // Kept as briefly as the cells themselves, so a new tree shows up as fast.
+  app.get<{ Params: { region: string } }>('/api/regions/:region/cells', async (req, reply) => {
+    if (!isRegion(req.params.region)) throw new ApiError('bad_request');
+    const cells = await cellsInRegion(db, req.params.region);
+    reply.header('cache-control', `public, max-age=${CELL_TTL_S}`);
+    return { region: req.params.region, cells };
   });
 
   // A phone saw two trees exactly at once: where the second stands from the first.

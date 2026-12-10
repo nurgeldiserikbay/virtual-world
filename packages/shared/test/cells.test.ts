@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellBounds, cellOf, cellsAround, isCell, localToGeo } from '../src/index.js';
+import { cellBounds, cellOf, cellsAround, isCell, isRegion, localToGeo, regionOf } from '../src/index.js';
 
 describe('cells', () => {
   it('matches the standard geohash', () => {
@@ -69,5 +69,17 @@ describe('the cell frame', async () => {
     expect(geoToLocal(g1, g2).z).toBeCloseTo(0, 2);
     expect(there.yaw).toBe(0.3);
     expect(cellOffset(here, east).x).toBeGreaterThan(50);
+  });
+});
+
+describe('regions', () => {
+  it('a region is the first letters of its cells; the nine cells around one spot lie in at most four regions', () => {
+    const c = cellOf(43.2389, 76.8897);
+    expect(regionOf(c)).toBe(cellOf(43.2389, 76.8897, 5));
+    expect(isRegion(regionOf(c))).toBe(true);
+    expect(isRegion(c)).toBe(false);
+    for (const [lat, lng] of [[43.2389, 76.8897], [0.0001, 0.0001], [51.128, 71.43]] as const) {
+      expect(new Set(cellsAround(lat, lng).map(regionOf)).size).toBeLessThanOrEqual(4);
+    }
   });
 });
