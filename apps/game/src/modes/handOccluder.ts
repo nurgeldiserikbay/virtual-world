@@ -26,6 +26,7 @@ import type { DepthFn } from './arDepth';
 import { blobsOf, median, occluders, paint, type Blob } from './handMask';
 import type { FromOccluder, ToOccluder } from './occluderWorker';
 import { track } from '../telemetry';
+import { cameraJob } from '../cameraJobs';
 
 /** Width of the frames sent to the network; it works at ~256 px anyway. */
 const SEG_WIDTH = 256;
@@ -151,7 +152,7 @@ export class HandOccluder {
     if (this.stopped) return;
     if (this.ready && !this.busy) {
       this.busy = true;
-      const img = await this.src.grabSmall(SEG_WIDTH);
+      const img = await cameraJob('hand', () => this.src.grabSmall(SEG_WIDTH));
       if (this.stopped) return;
       if (img) {
         const buf = img.data.buffer as ArrayBuffer;

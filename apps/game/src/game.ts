@@ -39,6 +39,7 @@ import { renderThumbnails } from './render/thumbnails';
 import { PlacementController } from './interaction/placementController';
 import { RopePlacer, sliderFromSlack, slackFromSlider } from './interaction/ropePlacer';
 import { reportError, setTokenSource, track } from './telemetry';
+import { setFpsSource, setInteracting } from './cameraJobs';
 import { QuestsUi } from './ui/quests';
 import { canRecordVideo, recordClip } from './ui/video';
 import { computeRootTransform, NO_MANUAL, playerOffset, type ManualAlignment } from './geo/alignment';
@@ -191,6 +192,7 @@ export class Game {
       },
     });
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, alpha: true, xrCompatible: true }, true);
+    setFpsSource(() => this.engine.getFps());
     this.scene = new Scene(this.engine);
     // Light bulbs, stars and lanterns bloom softly. A smaller glow texture is
     // cheaper and, blurred, looks the same.
@@ -319,6 +321,8 @@ export class Game {
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
       if (this.ropes.state) this.ropes.update(Math.min(dt, 0.1));
+      // Background camera work waits while the player places or hangs something.
+      setInteracting(!!this.controller.placing || !!this.ropes.state);
       this.renderGuideTick();
       if (DEBUG) this.renderDebug();
       if (this.pops.length) {

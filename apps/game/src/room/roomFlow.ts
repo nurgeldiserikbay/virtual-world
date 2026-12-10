@@ -26,6 +26,7 @@ import { withoutMovers } from './movers';
 import { addCrowdPrint, listPrints, loadPrints, MAX_SOURCES, putOwnerPrint, worthSharing } from './printStore';
 import { photoIntrinsics } from './relocMath';
 import type { SourceIn } from './relocEngine';
+import { cameraJob } from '../cameraJobs';
 
 /** What the room flow needs from the AR mode. */
 export interface RoomArMode {
@@ -505,7 +506,8 @@ export class RoomFlow {
   private async grabShot(yaw: number, maxWidth = 1280): Promise<Shot | null> {
     const ar = this.host.ar();
     if (!ar) return null;
-    const frame = await ar.grabFrame(maxWidth);
+    // A room photo must be taken: it waits for the camera gate instead of skipping.
+    const frame = await cameraJob('room-photo', () => ar.grabFrame(maxWidth), { wait: true });
     if (!frame) return null;
     const blob = await new Promise<Blob | null>((r) => frame.canvas.toBlob(r, 'image/jpeg', 0.82));
     if (!blob) return null;
@@ -608,9 +610,12 @@ export class RoomFlow {
     if (!ar || !space || this.grabbing || !(this.step === 'marker-scan' || this.step === 'find' || quiet)) return;
     this.grabbing = true;
     try {
-      const frame = await ar.grabFrame(1280);
-      if (!frame) return;
-      const qr = await findQr(frame.canvas);
+      const read = await cameraJob('qr', async () => {
+        const f = await ar.grabFrame(1280);
+        return f ? { frame: f, qr: await findQr(f.canvas) } : null;
+      });
+      if (!read) return;
+      const { frame, qr } = read;
       if (!qr) return;
       const id = spaceFromMarker(qr.text);
       if (id !== space.id) {

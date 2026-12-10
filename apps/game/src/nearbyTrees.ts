@@ -406,7 +406,7 @@ export class NearbyTrees {
         this.spread();
         if (src) this.report(src.scene);
       },
-    });
+    }, { job: 'nearby' });
     this.finder = { id: island, finder, since: this.now() };
     void finder.start().then(() => {
       // Nothing to look for (no prints): let the next island have a turn.
