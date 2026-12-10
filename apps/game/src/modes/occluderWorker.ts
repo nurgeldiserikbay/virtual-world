@@ -5,7 +5,7 @@
  */
 import { ImageSegmenter } from '@mediapipe/tasks-vision';
 
-export type ToOccluder = { type: 'init'; base: string; model: string } | { type: 'frame'; w: number; h: number; data: ArrayBuffer };
+export type ToOccluder = { type: 'init'; base: string; models: string[] } | { type: 'frame'; w: number; h: number; data: ArrayBuffer };
 export type FromOccluder = { type: 'ready'; ok: boolean } | { type: 'mask'; w: number; h: number; data: ArrayBuffer } | { type: 'none' };
 
 /** What hides the decorations. Furniture is left to the depth map. */
@@ -15,6 +15,19 @@ const ctx = self as unknown as DedicatedWorkerGlobalScope;
 const post = (m: FromOccluder, t: Transferable[] = []) => ctx.postMessage(m, t);
 let seg: ImageSegmenter | null = null;
 let isFg: boolean[] = [];
+
+/** The first model source that loads (our own copy, then Google's). */
+async function createAny(base: string, models: string[]): Promise<ImageSegmenter> {
+  let last: unknown = new Error('no model');
+  for (const m of models) {
+    try {
+      return await create(base, m);
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
 
 async function create(base: string, model: string): Promise<ImageSegmenter> {
   // The same files the print cleaner uses (scripts/copy-xr.mjs puts them under /seg/<version>/).
@@ -42,7 +55,7 @@ ctx.onmessage = async (e: MessageEvent<ToOccluder>) => {
   const m = e.data;
   if (m.type === 'init') {
     try {
-      seg = await create(m.base, m.model);
+      seg = await createAny(m.base, m.models);
       const labels = seg.getLabels().map((l) => l.toLowerCase());
       // A model without these labels (a selfie or hand model): anything but background counts.
       isFg = labels.some((l) => FOREGROUND.has(l)) ? labels.map((l) => FOREGROUND.has(l)) : labels.map((_, i) => i !== 0);

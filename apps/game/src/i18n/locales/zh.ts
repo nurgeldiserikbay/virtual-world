@@ -25,6 +25,8 @@ const zh: Dict = {
   'lang.title': '🌐 语言',
 
   'auth.welcome': '欢迎回来！👋',
+
+  'auth.signIn': '登录账号',
   'auth.newPlayer': '新玩家 🎅',
   'auth.tabLogin': '登录',
   'auth.tabRegister': '新玩家',
@@ -320,6 +322,8 @@ const zh: Dict = {
   'quests.claim': '领取 🪙{n}',
   'quests.ready': '任务完成——在 📋 领取 🪙{n}',
   'quests.login': '登录后可领取每日任务',
+
+  'quests.guest': '每天都有新任务：装饰圣诞树、邀请朋友、赚取金币。登录即可开始。',
   'quests.loading': '加载中…',
   'quests.reset': '{h} 小时后刷新任务',
   'quest.hang3': '在树上挂 {n} 个挂饰',

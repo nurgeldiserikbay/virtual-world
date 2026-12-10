@@ -25,6 +25,8 @@ const fr: Dict = {
   'lang.title': '🌐 Langue',
 
   'auth.welcome': 'Bon retour ! 👋',
+
+  'auth.signIn': 'Connexion',
   'auth.newPlayer': 'Nouveau joueur 🎅',
   'auth.tabLogin': 'Connexion',
   'auth.tabRegister': 'Nouveau joueur',
@@ -320,6 +322,8 @@ const fr: Dict = {
   'quests.claim': 'Prendre 🪙{n}',
   'quests.ready': 'Quête réussie — récupère 🪙{n} dans 📋',
   'quests.login': 'Connecte-toi pour avoir des quêtes',
+
+  'quests.guest': 'De nouvelles quêtes chaque jour : décore, invite des amis et gagne des pièces. Connecte-toi pour commencer.',
   'quests.loading': 'Chargement…',
   'quests.reset': 'Nouvelles quêtes dans {h} h',
   'quest.hang3': 'Accroche {n} boules au sapin',

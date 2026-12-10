@@ -25,6 +25,8 @@ const ru: Dict = {
   'lang.title': '🌐 Язык',
 
   'auth.welcome': 'С возвращением! 👋',
+
+  'auth.signIn': 'Вход в аккаунт',
   'auth.newPlayer': 'Новый игрок 🎅',
   'auth.tabLogin': 'Вход',
   'auth.tabRegister': 'Новый игрок',
@@ -320,6 +322,8 @@ const ru: Dict = {
   'quests.claim': 'Забрать 🪙{n}',
   'quests.ready': 'Задание выполнено — забери 🪙{n} в 📋',
   'quests.login': 'Войди, чтобы получать задания',
+
+  'quests.guest': 'Каждый день новые задания: наряжай ёлку, зови друзей и получай монеты. Войди, чтобы начать.',
   'quests.loading': 'Загрузка…',
   'quests.reset': 'Новые задания через {h} ч',
   'quest.hang3': 'Повесь {n} игрушки на ёлку',

@@ -119,6 +119,18 @@ button:focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
 }
 .btn:active:not(:disabled) { transform: scale(0.97); }
 .btn:disabled { opacity: 0.42; }
+/* Over the camera picture a see-through disabled button turns to mush:
+   a solid dark glass with muted text reads clearly as "not yet". */
+.real .btn:disabled {
+  opacity: 1;
+  background: rgba(10, 14, 28, 0.82);
+  color: var(--text-3);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.real .btn:disabled img, .real .btn:disabled svg { filter: grayscale(1); opacity: 0.6; }
 /* Primary action: warm gold. */
 .btn-green, .btn-gold {
   color: var(--gold-ink);
@@ -901,6 +913,10 @@ button.coin-pill:active { transform: scale(0.96); }
   border-radius: 24px;
   background: var(--glass-strong);
 }
+/* On a computer the card goes to the corner, so it doesn't cover the tree. */
+@media (min-width: 900px) {
+  .desktop-ar { position: fixed; right: 28px; bottom: 28px; max-width: 380px; }
+}
 .qr { flex: 0 0 auto; width: 112px; height: 112px; padding: 7px; background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px rgba(243, 197, 106, 0.4), 0 0 24px rgba(243, 197, 106, 0.18); }
 .qr svg { width: 100%; height: 100%; display: block; }
 .desktop-ar-text { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.45; color: var(--text-2); }
@@ -996,6 +1012,8 @@ button.coin-pill:active { transform: scale(0.96); }
 .guide-steps i.now { background: var(--gold-2); box-shadow: 0 0 8px var(--gold-glow); }
 .guide-steps span { margin-left: 4px; }
 .guide-row { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.guide-note { max-width: 100%; padding-top: 6px; margin-top: 2px; border-top: 1px solid rgba(255, 255, 255, 0.12); font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--text-2); }
+.guide-note.bad { color: #ffd6dc; }
 .guide-ico { display: grid; place-items: center; color: var(--gold-2); }
 .guide-ico .i { width: 20px; height: 20px; }
 .guide-ico:empty { display: none; }

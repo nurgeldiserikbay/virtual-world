@@ -25,6 +25,8 @@ const kk: Dict = {
   'lang.title': '🌐 Тіл',
 
   'auth.welcome': 'Қайта келуіңмен! 👋',
+
+  'auth.signIn': 'Аккаунтқа кіру',
   'auth.newPlayer': 'Жаңа ойыншы 🎅',
   'auth.tabLogin': 'Кіру',
   'auth.tabRegister': 'Жаңа ойыншы',
@@ -320,6 +322,8 @@ const kk: Dict = {
   'quests.claim': '🪙{n} алу',
   'quests.ready': 'Тапсырма орындалды — 📋 ішінен 🪙{n} ал',
   'quests.login': 'Тапсырма алу үшін кір',
+
+  'quests.guest': 'Күн сайын жаңа тапсырмалар: шыршаны безендір, достарыңды шақыр, тиын ал. Бастау үшін кір.',
   'quests.loading': 'Жүктелуде…',
   'quests.reset': 'Жаңа тапсырмалар {h} сағаттан кейін',
   'quest.hang3': 'Шыршаға {n} ойыншық ілу',

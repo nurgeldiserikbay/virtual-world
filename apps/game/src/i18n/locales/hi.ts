@@ -25,6 +25,8 @@ const hi: Dict = {
   'lang.title': '🌐 भाषा',
 
   'auth.welcome': 'फिर से स्वागत है! 👋',
+
+  'auth.signIn': 'साइन इन करें',
   'auth.newPlayer': 'नया खिलाड़ी 🎅',
   'auth.tabLogin': 'साइन इन',
   'auth.tabRegister': 'नया खिलाड़ी',
@@ -320,6 +322,8 @@ const hi: Dict = {
   'quests.claim': '🪙{n} लें',
   'quests.ready': 'मिशन पूरा — 📋 में 🪙{n} लें',
   'quests.login': 'रोज़ के मिशन के लिए साइन इन करें',
+
+  'quests.guest': 'हर दिन नए मिशन: पेड़ सजाओ, दोस्तों को बुलाओ और सिक्के कमाओ। शुरू करने के लिए साइन इन करें।',
   'quests.loading': 'लोड हो रहा है…',
   'quests.reset': '{h} घंटे में नए मिशन',
   'quest.hang3': 'पेड़ पर {n} खिलौने टाँगें',

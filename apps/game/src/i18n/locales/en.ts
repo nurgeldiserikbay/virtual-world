@@ -24,6 +24,8 @@ const en = {
   'lang.title': '🌐 Language',
 
   'auth.welcome': 'Welcome back! 👋',
+
+  'auth.signIn': 'Sign in',
   'auth.newPlayer': 'New player 🎅',
   'auth.tabLogin': 'Sign in',
   'auth.tabRegister': 'New player',
@@ -319,6 +321,8 @@ const en = {
   'quests.claim': 'Get 🪙{n}',
   'quests.ready': 'Quest done — collect 🪙{n} in 📋',
   'quests.login': 'Sign in to get daily quests',
+
+  'quests.guest': 'New quests every day: decorate, invite friends and earn coins. Sign in to start.',
   'quests.loading': 'Loading…',
   'quests.reset': 'New quests in {h} h',
   'quest.hang3': 'Hang {n} toys on the tree',

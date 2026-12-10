@@ -21,7 +21,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { SEG_VERSION, segModelUrl, segmentationAllowed } from '../room/movers';
+import { SEG_VERSION, segModelUrls, segmentationAllowed } from '../room/movers';
 import type { DepthFn } from './arDepth';
 import { blobsOf, median, occluders, paint, type Blob } from './handMask';
 import type { FromOccluder, ToOccluder } from './occluderWorker';
@@ -133,7 +133,7 @@ export class HandOccluder {
     this.worker.onmessage = (e: MessageEvent<FromOccluder>) => this.onMessage(e.data);
     this.worker.onerror = () => this.stop();
     const base = new URL(`/seg/${SEG_VERSION}/`, location.href).href;
-    this.post({ type: 'init', base, model: segModelUrl() });
+    this.post({ type: 'init', base, models: segModelUrls() });
     this.timer = window.setTimeout(() => void this.tick(), this.intervalMs);
   }
 

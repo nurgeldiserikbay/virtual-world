@@ -25,6 +25,8 @@ const ja: Dict = {
   'lang.title': '🌐 言語',
 
   'auth.welcome': 'おかえりなさい！👋',
+
+  'auth.signIn': 'ログイン',
   'auth.newPlayer': 'はじめての方 🎅',
   'auth.tabLogin': 'ログイン',
   'auth.tabRegister': 'はじめての方',
@@ -320,6 +322,8 @@ const ja: Dict = {
   'quests.claim': '🪙{n} を受け取る',
   'quests.ready': '達成！📋 で 🪙{n} を受け取ろう',
   'quests.login': 'ログインするとデイリーミッションが受けられます',
+
+  'quests.guest': '毎日新しいミッション：ツリーを飾って、友だちを招待して、コインをもらおう。ログインして始めよう。',
   'quests.loading': '読み込み中…',
   'quests.reset': '{h} 時間後に新しいミッション',
   'quest.hang3': 'ツリーにオーナメントを {n} 個飾る',

@@ -25,6 +25,8 @@ const ar: Dict = {
   'lang.title': '🌐 اللغة',
 
   'auth.welcome': 'أهلًا بعودتك! 👋',
+
+  'auth.signIn': 'تسجيل الدخول',
   'auth.newPlayer': 'لاعب جديد 🎅',
   'auth.tabLogin': 'تسجيل الدخول',
   'auth.tabRegister': 'لاعب جديد',
@@ -320,6 +322,8 @@ const ar: Dict = {
   'quests.claim': 'خذ 🪙{n}',
   'quests.ready': 'أُنجزت المهمة — خذ 🪙{n} من 📋',
   'quests.login': 'سجّل الدخول للحصول على المهام اليومية',
+
+  'quests.guest': 'مهام جديدة كل يوم: زيّن الشجرة وادعُ أصدقاءك واربح العملات. سجّل الدخول للبدء.',
   'quests.loading': 'جارٍ التحميل…',
   'quests.reset': 'مهام جديدة بعد {h} س',
   'quest.hang3': 'علّق {n} ألعاب على الشجرة',

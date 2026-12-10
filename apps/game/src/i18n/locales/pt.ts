@@ -25,6 +25,8 @@ const pt: Dict = {
   'lang.title': '🌐 Idioma',
 
   'auth.welcome': 'Que bom te ver de novo! 👋',
+
+  'auth.signIn': 'Entrar na conta',
   'auth.newPlayer': 'Novo jogador 🎅',
   'auth.tabLogin': 'Entrar',
   'auth.tabRegister': 'Novo jogador',
@@ -320,6 +322,8 @@ const pt: Dict = {
   'quests.claim': 'Pegar 🪙{n}',
   'quests.ready': 'Missão cumprida — pegue 🪙{n} em 📋',
   'quests.login': 'Entre para ter missões diárias',
+
+  'quests.guest': 'Missões novas todo dia: decore, convide amigos e ganhe moedas. Entre para começar.',
   'quests.loading': 'Carregando…',
   'quests.reset': 'Novas missões em {h} h',
   'quest.hang3': 'Pendure {n} enfeites na árvore',

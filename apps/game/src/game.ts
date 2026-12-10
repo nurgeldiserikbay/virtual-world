@@ -2068,6 +2068,17 @@ export class Game {
         : '';
     const key = [ico, text, sub, tone, stepsHtml].join('|');
     el.hidden = false;
+    // A notice shown just before the guide appeared moves into it: one card, not two.
+    const toastEl = $('toast');
+    if (!toastEl.hidden) {
+      const note = $('guide-note');
+      note.textContent = toastEl.textContent;
+      note.classList.toggle('bad', toastEl.classList.contains('bad'));
+      note.hidden = false;
+      toastEl.hidden = true;
+      window.clearTimeout(this.toastTimer);
+      this.toastTimer = window.setTimeout(() => (note.hidden = true), 2600);
+    }
     if (key === this.guideKey) return;
     this.guideKey = key;
     el.className = `guide${tone ? ' ' + tone : ''}`;
@@ -2446,8 +2457,13 @@ export class Game {
 
   private toast(msg: string, sound?: 'error' | 'reward', ms = 2600): void {
     if (sound) sfx.play(sound);
-    const el = $('toast');
+    // While the step guide is up, the notice goes into it: one card at the
+    // top of the screen instead of two stacked bubbles over the view.
+    const inGuide = !$('guide').hidden;
+    const el = $(inGuide ? 'guide-note' : 'toast');
+    $(inGuide ? 'toast' : 'guide-note').hidden = true;
     el.textContent = msg;
+    el.classList.toggle('bad', sound === 'error');
     el.hidden = false;
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (el.hidden = true), ms);
