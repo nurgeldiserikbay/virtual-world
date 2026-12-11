@@ -322,4 +322,9 @@ ALTER TABLE place_prints ADD COLUMN confirmed_by text[] NOT NULL DEFAULT '{}';
 
 UPDATE place_prints SET confirmed_by = ARRAY['legacy'] WHERE kind = 'crowd'
 `,
+  // Which cells of a region have public trees (cells.ts regions): a prefix search on the cell.
+  `
+CREATE INDEX spaces_cell_prefix_idx ON spaces (cell text_pattern_ops)
+  WHERE deleted_at IS NULL AND visibility = 'public' AND anchor IS NOT NULL
+`,
 ];

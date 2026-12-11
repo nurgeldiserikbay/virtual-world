@@ -29,7 +29,7 @@ export const NEARBY_TTL_S = 20;
 const NEARBY_DECIMALS = 3;
 
 /** GET paths whose answers may be kept at the edge when the server says they are public. */
-const CACHEABLE = [/^\/api\/spaces\/[^/]+\/prints\/\d+$/, /^\/api\/assets\/[^/]+$/, /^\/api\/catalog\/[^/]+$/, /^\/api\/cells\/[0-9b-hjkmnp-z]{7}\/trees$/];
+const CACHEABLE = [/^\/api\/spaces\/[^/]+\/prints\/\d+$/, /^\/api\/assets\/[^/]+$/, /^\/api\/catalog\/[^/]+$/, /^\/api\/cells\/[0-9b-hjkmnp-z]{7}\/trees$/, /^\/api\/regions\/[0-9b-hjkmnp-z]{5}\/cells$/];
 const NEARBY = '/api/spaces/nearby';
 
 export async function handle(req: Request, deps: EdgeDeps): Promise<Response> {

@@ -110,6 +110,23 @@ export function isCell(s: string): boolean {
   return CELL_RE.test(s);
 }
 
+/**
+ * Regions: the parent cells (a cell's first 5 letters, about 4.9 × 4.9 km at
+ * the equator, 4.9 × 3.6 km in Almaty), each holding 32 × 32 cells. A region's
+ * answer lists which of its cells have trees, so a phone asks only for those:
+ * in an empty area one cached answer replaces nine.
+ */
+export const REGION_PRECISION = 5;
+const REGION_RE = /^[0-9b-hjkmnp-z]{5}$/;
+
+export function regionOf(cell: string): string {
+  return cell.slice(0, REGION_PRECISION);
+}
+
+export function isRegion(s: string): boolean {
+  return REGION_RE.test(s);
+}
+
 // ---------- the cell's own frame ----------
 
 /**

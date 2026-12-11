@@ -453,6 +453,17 @@ export const CELL_MAX_TREES = 30;
  * every player there, so it can be kept at the edge for a few seconds.
  * Two queries, whatever the number of trees.
  */
+/** The cells of a region (cells.ts) that hold public trees, and how many each. */
+export async function cellsInRegion(q: Queryable, region: string): Promise<{ cell: string; trees: number }[]> {
+  const { rows } = await q.query<{ cell: string; trees: number }>(
+    `SELECT cell, count(*)::int AS trees FROM spaces
+      WHERE cell LIKE $1 AND deleted_at IS NULL AND visibility = 'public' AND anchor IS NOT NULL
+      GROUP BY cell ORDER BY cell`,
+    [`${region}%`],
+  );
+  return rows;
+}
+
 export async function treesInCell(q: Queryable, cell: string): Promise<(Space & { ownerName: string; placements: Placement[]; links: TreeLink[] })[]> {
   const { rows } = await q.query<SpaceRow & { owner_name: string }>(
     `SELECT s.${SPACE_COLS.split(', ').join(', s.')}, u.display_name AS owner_name FROM spaces s JOIN users u ON u.id = s.owner_id

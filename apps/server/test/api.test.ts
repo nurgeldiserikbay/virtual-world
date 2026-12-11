@@ -269,6 +269,13 @@ describe('trees by map cell', () => {
     expect(mine.ownerName).toBe('Открытая');
     expect(mine.placements).toHaveLength(2);
     expect((await call('GET', '/api/cells/not-a-cell/trees')).status).toBe(400);
+    const region = cell.slice(0, 5);
+    const r = await app.server.inject({ method: 'GET', url: `/api/regions/${region}/cells` });
+    expect(r.headers['cache-control']).toContain('public');
+    expect((r.json() as { cells: { cell: string; trees: number }[] }).cells).toContainEqual({ cell, trees: expect.any(Number) });
+    const empty = (await app.server.inject({ method: 'GET', url: '/api/regions/00000/cells' })).json() as { cells: unknown[] };
+    expect(empty.cells).toEqual([]);
+    expect((await call('GET', '/api/regions/abc/cells')).status).toBe(400);
   });
 });
 
