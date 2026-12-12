@@ -22,7 +22,8 @@ import { VideoLight } from './videoLight';
  * or axis code of its own here.
  *
  * The camera pose is drawn at the screen's frame rate from the platform's
- * RenderPoseFilter (prediction between tracking frames), not only when a
+ * RenderPoseFilter (prediction between tracking frames, the turn from the
+ * gyroscope when the phone has one), not only when a
  * tracking frame arrives: tracking runs at 15–24 Hz, the game at 60.
  *
  * The marker is the floor: its centre is the world origin of this mode and
@@ -88,6 +89,7 @@ export class ArMapMode implements ViewMode {
       mode.session = new MarkerSpatialSession({ mapId: 'vw-armap', mapRevision: '1', worldTracking: true, source: 'ar-map-vo' });
       mode.offs.push(mode.session.subscribeState((s) => (mode.tracked = s === 'tracking' || s === 'limited')));
       mode.offs.push(mode.tracking.onFrame((f) => mode.onFrame(f)));
+      mode.offs.push(mode.tracking.onGyro((t, w) => mode.smooth.pushGyro(t, w)));
       mode.offs.push(mode.tracking.onError((m) => console.warn('ar-map tracking:', m)));
     } catch (e) {
       mode.dispose();

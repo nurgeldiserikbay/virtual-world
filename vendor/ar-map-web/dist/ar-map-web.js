@@ -656,6 +656,7 @@ var M = (e, t) => [
 	];
 	offAtMs = 0;
 	shown = null;
+	gyro = [];
 	constructor(e = {}) {
 		this.o = {
 			mode: "predict",
@@ -665,6 +666,7 @@ var M = (e, t) => [
 			snapM: .25,
 			snapDeg: 15,
 			gapMs: 250,
+			gyroMaxAgeMs: 100,
 			...e
 		};
 	}
@@ -725,6 +727,29 @@ var M = (e, t) => [
 			F(t) <= this.o.snapM && o <= this.o.snapDeg && (this.offT = t, this.offR = i, this.offAtMs = r);
 		}
 	}
+	pushGyro(e, t) {
+		if (!Number.isFinite(e) || !t.every(Number.isFinite)) return;
+		let n = this.gyro;
+		if (!(n.length && e <= n[n.length - 1].tMs)) for (n.push({
+			tMs: e,
+			w: M(t, .001)
+		}); n.length > 2 && n[0].tMs < e - 1e3;) n.shift();
+	}
+	gyroDelta(e, t, r) {
+		let i = this.gyro;
+		if (!i.length || r - i[i.length - 1].tMs > this.o.gyroMaxAgeMs || i[0].tMs > e) return null;
+		let a = [
+			0,
+			0,
+			0,
+			1
+		];
+		for (let r = 0; r < i.length; r++) {
+			let o = Math.max(e, i[r].tMs), s = Math.min(t, r + 1 < i.length ? i[r + 1].tMs : 1e400);
+			s > o && (a = n(a, A(M(i[r].w, s - o))));
+		}
+		return k(a);
+	}
 	at(e) {
 		let t = this.poseAt(e);
 		return t && (this.shown = {
@@ -754,24 +779,46 @@ var M = (e, t) => [
 				q: j(n.pose.q, t.pose.q, i)
 			};
 		}
-		let r = Math.min(this.o.maxHorizonMs, Math.max(0, e - t.tMs));
-		return {
-			t: N(t.pose.t, M(this.v, r)),
+		let r = Math.min(this.o.maxHorizonMs, Math.max(0, e - t.tMs)), i = N(t.pose.t, M(this.v, r)), a = r > 0 ? this.gyroDelta(t.tMs, t.tMs + r, e) : null;
+		return a ? {
+			t: i,
+			q: O(n(t.pose.q, A(a)))
+		} : {
+			t: i,
 			q: O(n(A(M(this.w, r)), t.pose.q))
 		};
 	}
-};
+}, L = (e, t) => [
+	e[0] * t[0] + e[1] * t[1] + e[2] * t[2],
+	e[3] * t[0] + e[4] * t[1] + e[5] * t[2],
+	e[6] * t[0] + e[7] * t[1] + e[8] * t[2]
+];
+// ../../prototypes/visual-tracking/src/imu.ts
+function R(e = 0) {
+	let t = e * Math.PI / 180, n = Math.round(Math.cos(t) * 1e9) / 1e9, r = Math.round(Math.sin(t) * 1e9) / 1e9;
+	return [
+		n,
+		-r,
+		0,
+		-r,
+		-n,
+		0,
+		0,
+		0,
+		-1
+	];
+}
 // ../../prototypes/visual-tracking/src/sensors.ts
-async function L(e) {
+async function z(e) {
 	try {
 		return (await navigator.permissions.query({ name: e })).state !== "denied";
 	} catch {
 		return !0;
 	}
 }
-function R(e, t, n) {
+function B(e, t, n) {
 	let r = globalThis.Gyroscope, i = globalThis.Accelerometer;
-	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([L("gyroscope"), L("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
+	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([z("gyroscope"), z("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
 		let o, s;
 		try {
 			o = new r({
@@ -816,7 +863,7 @@ function R(e, t, n) {
 		}, 1500);
 	}));
 }
-async function z(e, t, n) {
+async function V(e, t, n) {
 	if (typeof DeviceMotionEvent > "u") return t.push("DeviceMotionEvent недоступен"), null;
 	let r = DeviceMotionEvent;
 	if (r.requestPermission && await r.requestPermission().catch(() => "denied") !== "granted") return t.push("devicemotion: нет разрешения"), null;
@@ -845,9 +892,9 @@ async function z(e, t, n) {
 		stop: () => window.removeEventListener("devicemotion", a)
 	};
 }
-async function B(e, t = 60) {
+async function H(e, t = 60) {
 	let n = [];
-	return await R(t, e, n) || await z(e, n, t) || {
+	return await B(t, e, n) || await V(e, n, t) || {
 		info: {
 			api: "none",
 			requestedHz: t,
@@ -857,12 +904,12 @@ async function B(e, t = 60) {
 	};
 }
 // ../../prototypes/visual-tracking/src/frame-loop.ts
-function V(e, t) {
+function U(e, t) {
 	if (!e.length) return NaN;
 	let n = [...e].sort((e, t) => e - t);
 	return n[Math.min(n.length - 1, Math.max(0, Math.ceil(t / 100 * n.length) - 1))];
 }
-var H = class {
+var W = class {
 	send;
 	now;
 	busy = !1;
@@ -905,23 +952,44 @@ var H = class {
 			dropped: this.dropped,
 			done: this.doneN,
 			errors: this.errors,
-			workerMsP50: V(this.ms, 50),
-			workerMsP95: V(this.ms, 95),
+			workerMsP50: U(this.ms, 50),
+			workerMsP95: U(this.ms, 95),
 			fps: this.fps
 		};
 	}
 };
 // ../../prototypes/visual-tracking/src/runtime.ts
-async function U(e) {
+function G(e, t, n, r) {
+	let i = r ?? [
+		0,
+		0,
+		0
+	], a = L(t, [
+		e.gyro[0] - i[0],
+		e.gyro[1] - i[1],
+		e.gyro[2] - i[2]
+	]);
+	return {
+		tMs: e.tMs - n,
+		omega: [
+			a[0],
+			-a[1],
+			-a[2]
+		]
+	};
+}
+async function K(e) {
 	let { id: t, sizeM: n } = e.marker;
 	if (!(Number.isInteger(t) && t >= 0 && t < 250)) throw RangeError("marker id must be 0..249");
 	if (!(n > .02 && n < 2)) throw RangeError("marker size must be 0.02..2 m");
 	if (!e.stream && !navigator.mediaDevices?.getUserMedia) throw Error("camera API unavailable (https or localhost needed)");
-	let r = [], i = e.imu === !1 ? null : await B((e) => {
-		r.push(e), r.length > 600 && r.shift();
-	}), a = !e.stream, o;
+	let r = [], i = /* @__PURE__ */ new Set(), a = R(screen.orientation?.angle ?? 0), o = null, s = null, c = e.imu === !1 ? null : await H((e) => {
+		if (r.push(e), r.length > 600 && r.shift(), o === null || !i.size) return;
+		let t = G(e, a, o, s);
+		for (let e of i) e(t.tMs, t.omega);
+	}), l = !e.stream, u;
 	try {
-		o = e.stream ?? await navigator.mediaDevices.getUserMedia({
+		u = e.stream ?? await navigator.mediaDevices.getUserMedia({
 			audio: !1,
 			video: {
 				facingMode: { ideal: "environment" },
@@ -931,44 +999,44 @@ async function U(e) {
 			}
 		});
 	} catch (e) {
-		throw i?.stop(), e;
+		throw c?.stop(), e;
 	}
-	let s = e.video;
-	s.srcObject !== o && (s.srcObject = o), s.muted = !0, s.playsInline = !0, await s.play(), s.videoWidth || await new Promise((e) => s.addEventListener("loadedmetadata", () => e(), { once: !0 }));
-	let c = Math.round(e.width ?? 480), l = Math.round(c * s.videoHeight / s.videoWidth / 2) * 2, u = o.getVideoTracks()[0]?.getSettings(), d = e.createWorker ? e.createWorker() : new Worker(new URL(
+	let d = e.video;
+	d.srcObject !== u && (d.srcObject = u), d.muted = !0, d.playsInline = !0, await d.play(), d.videoWidth || await new Promise((e) => d.addEventListener("loadedmetadata", () => e(), { once: !0 }));
+	let f = Math.round(e.width ?? 480), p = Math.round(f * d.videoHeight / d.videoWidth / 2) * 2, m = u.getVideoTracks()[0]?.getSettings(), h = e.createWorker ? e.createWorker() : new Worker(new URL(
 		/* @vite-ignore */
 		new URL("assets/worker-BQzmqEHR.js", import.meta.url).href,
 		"" + import.meta.url
 	), {
 		type: "module",
 		name: "ar-map-vo"
-	}), f = /* @__PURE__ */ new Set(), p = /* @__PURE__ */ new Set(), m = (typeof OffscreenCanvas < "u" ? new OffscreenCanvas(c, l) : Object.assign(document.createElement("canvas"), {
-		width: c,
-		height: l
-	})).getContext("2d", { willReadFrequently: !0 }), h = null, g = 0, _ = (e, t = []) => d.postMessage(e, t), v = new H((e) => {
-		m.drawImage(s, 0, 0, c, l);
-		let t = m.getImageData(0, 0, c, l), n = t.data.buffer;
-		h && h.byteLength === n.byteLength && (new Uint8ClampedArray(h).set(t.data), n = h, h = null);
+	}), g = /* @__PURE__ */ new Set(), _ = /* @__PURE__ */ new Set(), v = (typeof OffscreenCanvas < "u" ? new OffscreenCanvas(f, p) : Object.assign(document.createElement("canvas"), {
+		width: f,
+		height: p
+	})).getContext("2d", { willReadFrequently: !0 }), y = null, b = 0, x = (e, t = []) => h.postMessage(e, t), S = new W((e) => {
+		v.drawImage(d, 0, 0, f, p);
+		let t = v.getImageData(0, 0, f, p), n = t.data.buffer;
+		y && y.byteLength === n.byteLength && (new Uint8ClampedArray(y).set(t.data), n = y, y = null);
 		let i = r;
-		r = [], _({
+		r = [], x({
 			type: "frame",
-			seq: ++g,
+			seq: ++b,
 			tMs: e,
-			width: c,
-			height: l,
+			width: f,
+			height: p,
 			buffer: n,
 			imu: i
 		}, [n]);
 	});
-	d.onmessage = (e) => {
+	h.onmessage = (e) => {
 		let t = e.data;
 		if (t.type === "snapshot") return;
-		if (t.buffer && (h = t.buffer), t.type === "error") {
-			v.done(null);
-			for (let e of p) e(t.message);
+		if (t.buffer && (y = t.buffer), t.type === "error") {
+			S.done(null);
+			for (let e of _) e(t.message);
 			return;
 		}
-		v.done(t.workerMs);
+		S.done(t.workerMs), o = t.out.imu?.offsetMs ?? o, s = t.out.imu?.gyroBias ?? s;
 		let n = {
 			out: t.out,
 			K: t.K,
@@ -980,15 +1048,15 @@ async function U(e) {
 				vision: t.vision.impl
 			}
 		};
-		for (let e of f) e(n);
-	}, d.onerror = (e) => {
-		for (let t of p) t(e.message || "worker error");
-	}, _({
+		for (let e of g) e(n);
+	}, h.onerror = (e) => {
+		for (let t of _) t(e.message || "worker error");
+	}, x({
 		type: "start",
 		cfg: {
 			markerId: t,
 			markerSizeM: n,
-			imu: !!i && i.info.api !== "none",
+			imu: !!c && c.info.api !== "none",
 			screenAngleDeg: screen.orientation?.angle ?? 0
 		},
 		hfovDeg: e.hfovDeg ?? null,
@@ -1002,41 +1070,44 @@ async function U(e) {
 		ba: e.core === "ts" ? "ts" : "wasm",
 		vision: e.core === "ts" ? "ts" : "wasm"
 	});
-	let y = !0, b = () => {
-		if (!y) return;
-		let e = s;
-		e.requestVideoFrameCallback ? e.requestVideoFrameCallback((e, t) => x(t?.captureTime ?? e)) : requestAnimationFrame(() => x(performance.now()));
-	}, x = (e) => {
-		if (!y) return;
+	let C = !0, w = () => {
+		if (!C) return;
+		let e = d;
+		e.requestVideoFrameCallback ? e.requestVideoFrameCallback((e, t) => T(t?.captureTime ?? e)) : requestAnimationFrame(() => T(performance.now()));
+	}, T = (e) => {
+		if (!C) return;
 		let t = performance.now();
-		v.offer(e > 0 && e <= t + 1 ? e : t), b();
+		S.offer(e > 0 && e <= t + 1 ? e : t), w();
 	};
-	return b(), {
+	return w(), {
 		info: {
-			width: c,
-			height: l,
+			width: f,
+			height: p,
 			camera: {
-				width: s.videoWidth,
-				height: s.videoHeight,
-				fps: u?.frameRate ?? null
+				width: d.videoWidth,
+				height: d.videoHeight,
+				fps: m?.frameRate ?? null
 			},
-			imu: i?.info.api ?? "none"
+			imu: c?.info.api ?? "none"
 		},
 		onFrame(e) {
-			return f.add(e), () => f.delete(e);
+			return g.add(e), () => g.delete(e);
+		},
+		onGyro(e) {
+			return i.add(e), () => i.delete(e);
 		},
 		onError(e) {
-			return p.add(e), () => p.delete(e);
+			return _.add(e), () => _.delete(e);
 		},
-		stats: () => v.stats(),
-		reset: () => _({ type: "reset" }),
+		stats: () => S.stats(),
+		reset: () => x({ type: "reset" }),
 		stop() {
-			y && (y = !1, f.clear(), p.clear(), d.terminate(), i?.stop(), a && o.getTracks().forEach((e) => e.stop()));
+			C && (C = !1, g.clear(), i.clear(), _.clear(), h.terminate(), c?.stop(), l && u.getTracks().forEach((e) => e.stop()));
 		}
 	};
 }
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/cv.js
-var W = {};
+var q = {};
 (function() {
 	var e = e || {};
 	this.CV = e, e.Image = function(e, t, n) {
@@ -1267,11 +1338,11 @@ var W = {};
 		for (c = -2; c < i; ++c) t[o++] = 0;
 		return t;
 	};
-}).call(W);
+}).call(q);
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/aruco.js
-var G = {};
+var J = {};
 (function() {
-	var e = {}, t = W.CV;
+	var e = {}, t = q.CV;
 	this.AR = e, e.DICTIONARIES = {
 		ARUCO: {
 			nBits: 25,
@@ -2704,13 +2775,13 @@ var G = {};
 		for (var n = [], r = e.length, i = 0; i < r; ++i) n[i] = e[(t + i) % r];
 		return n;
 	};
-}).call(G);
+}).call(J);
 // ../../prototypes/marker-core/src/detector.ts
-var K = "ARUCO_MIP_36h12", q = G.AR;
-function J(e) {
-	return new q.Dictionary(K).generateSVG(e);
+var Y = "ARUCO_MIP_36h12", X = J.AR;
+function Z(e) {
+	return new X.Dictionary(Y).generateSVG(e);
 }
 // bundle/index.ts
-var Y = "0.1.0";
-export { Y as AR_MAP_WEB_BUNDLE, e as ArMapSdkError, o as IDENTITY_POSE, h as LOCAL_CONVENTION, C as MarkerSpatialSession, I as RenderPoseFilter, b as anchorPoseFromSession, s as composePose, r as finite, c as invertPose, i as isRigid, J as markerSvg, a as normalizeAngle, m as poseFromEngine, p as poseToEngine, n as qMul, t as qRotate, A as quatExp, f as quatFromEngine, k as quatLog, d as quatToEngine, j as slerp, U as startVoTracking, u as vecFromEngine, l as vecToEngine, E as voCameraPose, T as voFrameSample };
+var Q = "0.1.0";
+export { Q as AR_MAP_WEB_BUNDLE, e as ArMapSdkError, o as IDENTITY_POSE, h as LOCAL_CONVENTION, C as MarkerSpatialSession, I as RenderPoseFilter, b as anchorPoseFromSession, s as composePose, r as finite, c as invertPose, i as isRigid, Z as markerSvg, a as normalizeAngle, m as poseFromEngine, p as poseToEngine, n as qMul, t as qRotate, A as quatExp, f as quatFromEngine, k as quatLog, d as quatToEngine, j as slerp, K as startVoTracking, u as vecFromEngine, l as vecToEngine, E as voCameraPose, T as voFrameSample };
 
