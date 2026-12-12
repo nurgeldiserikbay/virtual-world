@@ -564,17 +564,214 @@ function E(e) {
 		q: [...e.pose.q]
 	} : null;
 }
+// src/render-pose.ts
+var D = (e) => [
+	-e[0],
+	-e[1],
+	-e[2],
+	e[3]
+];
+function O(e) {
+	let t = Math.hypot(e[0], e[1], e[2], e[3]) || 1, n = e[3] < 0 ? -1 / t : 1 / t;
+	return [
+		e[0] * n,
+		e[1] * n,
+		e[2] * n,
+		e[3] * n
+	];
+}
+function k(e) {
+	let t = O(e), n = Math.hypot(t[0], t[1], t[2]);
+	if (n < 1e-12) return [
+		2 * t[0],
+		2 * t[1],
+		2 * t[2]
+	];
+	let r = 2 * Math.atan2(n, t[3]);
+	return [
+		t[0] / n * r,
+		t[1] / n * r,
+		t[2] / n * r
+	];
+}
+function A(e) {
+	let t = Math.hypot(e[0], e[1], e[2]);
+	if (t < 1e-12) return O([
+		e[0] / 2,
+		e[1] / 2,
+		e[2] / 2,
+		1
+	]);
+	let n = Math.sin(t / 2) / t;
+	return [
+		e[0] * n,
+		e[1] * n,
+		e[2] * n,
+		Math.cos(t / 2)
+	];
+}
+function j(e, t, r) {
+	let i = k(n(D(e), t));
+	return O(n(e, A([
+		i[0] * r,
+		i[1] * r,
+		i[2] * r
+	])));
+}
+var M = (e, t) => [
+	e[0] * t,
+	e[1] * t,
+	e[2] * t
+], N = (e, t) => [
+	e[0] + t[0],
+	e[1] + t[1],
+	e[2] + t[2]
+], P = (e, t) => [
+	e[0] - t[0],
+	e[1] - t[1],
+	e[2] - t[2]
+], F = (e) => Math.hypot(e[0], e[1], e[2]), I = class {
+	o;
+	last = null;
+	prev = null;
+	v = [
+		0,
+		0,
+		0
+	];
+	w = [
+		0,
+		0,
+		0
+	];
+	offT = [
+		0,
+		0,
+		0
+	];
+	offR = [
+		0,
+		0,
+		0
+	];
+	offAtMs = 0;
+	shown = null;
+	constructor(e = {}) {
+		this.o = {
+			mode: "predict",
+			maxHorizonMs: 60,
+			velocityAlpha: .5,
+			correctionMs: 60,
+			snapM: .25,
+			snapDeg: 15,
+			gapMs: 250,
+			...e
+		};
+	}
+	reset() {
+		this.last = this.prev = this.shown = null, this.v = [
+			0,
+			0,
+			0
+		], this.w = [
+			0,
+			0,
+			0
+		], this.offT = [
+			0,
+			0,
+			0
+		], this.offR = [
+			0,
+			0,
+			0
+		];
+	}
+	push(e, t, r = e) {
+		if (!t) {
+			this.reset();
+			return;
+		}
+		if (this.last && e <= this.last.tMs) return;
+		let i = {
+			tMs: e,
+			pose: {
+				t: [...t.t],
+				q: O(t.q)
+			}
+		}, a = this.o.mode === "predict" && this.shown ? this.poseAt(r) : null, o = this.last;
+		if (o && e - o.tMs <= this.o.gapMs) {
+			let t = e - o.tMs, r = this.o.velocityAlpha, a = M(P(i.pose.t, o.pose.t), 1 / t), s = M(k(n(i.pose.q, D(o.pose.q))), 1 / t);
+			this.v = N(M(a, r), M(this.v, 1 - r)), this.w = N(M(s, r), M(this.w, 1 - r));
+		} else this.v = [
+			0,
+			0,
+			0
+		], this.w = [
+			0,
+			0,
+			0
+		];
+		if (this.prev = o, this.last = i, this.offT = [
+			0,
+			0,
+			0
+		], this.offR = [
+			0,
+			0,
+			0
+		], a) {
+			let e = this.base(r), t = P(a.t, e.t), i = k(n(a.q, D(e.q))), o = F(i) * 180 / Math.PI;
+			F(t) <= this.o.snapM && o <= this.o.snapDeg && (this.offT = t, this.offR = i, this.offAtMs = r);
+		}
+	}
+	at(e) {
+		let t = this.poseAt(e);
+		return t && (this.shown = {
+			tMs: e,
+			pose: t
+		}), t;
+	}
+	poseAt(e) {
+		let t = this.base(e);
+		if (!t || this.o.mode !== "predict") return t;
+		let r = Math.exp(-Math.max(0, e - this.offAtMs) / this.o.correctionMs);
+		return r < .001 ? t : {
+			t: N(t.t, M(this.offT, r)),
+			q: O(n(A(M(this.offR, r)), t.q))
+		};
+	}
+	base(e) {
+		let t = this.last;
+		if (!t) return null;
+		if (this.o.mode === "hold") return t.pose;
+		if (this.o.mode === "interpolate") {
+			let n = this.prev;
+			if (!n) return t.pose;
+			let r = t.tMs - n.tMs, i = Math.min(1, Math.max(0, (e - r - n.tMs) / r));
+			return {
+				t: N(n.pose.t, M(P(t.pose.t, n.pose.t), i)),
+				q: j(n.pose.q, t.pose.q, i)
+			};
+		}
+		let r = Math.min(this.o.maxHorizonMs, Math.max(0, e - t.tMs));
+		return {
+			t: N(t.pose.t, M(this.v, r)),
+			q: O(n(A(M(this.w, r)), t.pose.q))
+		};
+	}
+};
 // ../../prototypes/visual-tracking/src/sensors.ts
-async function D(e) {
+async function L(e) {
 	try {
 		return (await navigator.permissions.query({ name: e })).state !== "denied";
 	} catch {
 		return !0;
 	}
 }
-function O(e, t, n) {
+function R(e, t, n) {
 	let r = globalThis.Gyroscope, i = globalThis.Accelerometer;
-	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([D("gyroscope"), D("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
+	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([L("gyroscope"), L("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
 		let o, s;
 		try {
 			o = new r({
@@ -619,7 +816,7 @@ function O(e, t, n) {
 		}, 1500);
 	}));
 }
-async function k(e, t, n) {
+async function z(e, t, n) {
 	if (typeof DeviceMotionEvent > "u") return t.push("DeviceMotionEvent недоступен"), null;
 	let r = DeviceMotionEvent;
 	if (r.requestPermission && await r.requestPermission().catch(() => "denied") !== "granted") return t.push("devicemotion: нет разрешения"), null;
@@ -648,9 +845,9 @@ async function k(e, t, n) {
 		stop: () => window.removeEventListener("devicemotion", a)
 	};
 }
-async function A(e, t = 60) {
+async function B(e, t = 60) {
 	let n = [];
-	return await O(t, e, n) || await k(e, n, t) || {
+	return await R(t, e, n) || await z(e, n, t) || {
 		info: {
 			api: "none",
 			requestedHz: t,
@@ -660,12 +857,12 @@ async function A(e, t = 60) {
 	};
 }
 // ../../prototypes/visual-tracking/src/frame-loop.ts
-function j(e, t) {
+function V(e, t) {
 	if (!e.length) return NaN;
 	let n = [...e].sort((e, t) => e - t);
 	return n[Math.min(n.length - 1, Math.max(0, Math.ceil(t / 100 * n.length) - 1))];
 }
-var M = class {
+var H = class {
 	send;
 	now;
 	busy = !1;
@@ -708,19 +905,19 @@ var M = class {
 			dropped: this.dropped,
 			done: this.doneN,
 			errors: this.errors,
-			workerMsP50: j(this.ms, 50),
-			workerMsP95: j(this.ms, 95),
+			workerMsP50: V(this.ms, 50),
+			workerMsP95: V(this.ms, 95),
 			fps: this.fps
 		};
 	}
 };
 // ../../prototypes/visual-tracking/src/runtime.ts
-async function N(e) {
+async function U(e) {
 	let { id: t, sizeM: n } = e.marker;
 	if (!(Number.isInteger(t) && t >= 0 && t < 250)) throw RangeError("marker id must be 0..249");
 	if (!(n > .02 && n < 2)) throw RangeError("marker size must be 0.02..2 m");
 	if (!e.stream && !navigator.mediaDevices?.getUserMedia) throw Error("camera API unavailable (https or localhost needed)");
-	let r = [], i = e.imu === !1 ? null : await A((e) => {
+	let r = [], i = e.imu === !1 ? null : await B((e) => {
 		r.push(e), r.length > 600 && r.shift();
 	}), a = !e.stream, o;
 	try {
@@ -748,7 +945,7 @@ async function N(e) {
 	}), f = /* @__PURE__ */ new Set(), p = /* @__PURE__ */ new Set(), m = (typeof OffscreenCanvas < "u" ? new OffscreenCanvas(c, l) : Object.assign(document.createElement("canvas"), {
 		width: c,
 		height: l
-	})).getContext("2d", { willReadFrequently: !0 }), h = null, g = 0, _ = (e, t = []) => d.postMessage(e, t), v = new M((e) => {
+	})).getContext("2d", { willReadFrequently: !0 }), h = null, g = 0, _ = (e, t = []) => d.postMessage(e, t), v = new H((e) => {
 		m.drawImage(s, 0, 0, c, l);
 		let t = m.getImageData(0, 0, c, l), n = t.data.buffer;
 		h && h.byteLength === n.byteLength && (new Uint8ClampedArray(h).set(t.data), n = h, h = null);
@@ -839,7 +1036,7 @@ async function N(e) {
 	};
 }
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/cv.js
-var P = {};
+var W = {};
 (function() {
 	var e = e || {};
 	this.CV = e, e.Image = function(e, t, n) {
@@ -1070,11 +1267,11 @@ var P = {};
 		for (c = -2; c < i; ++c) t[o++] = 0;
 		return t;
 	};
-}).call(P);
+}).call(W);
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/aruco.js
-var F = {};
+var G = {};
 (function() {
-	var e = {}, t = P.CV;
+	var e = {}, t = W.CV;
 	this.AR = e, e.DICTIONARIES = {
 		ARUCO: {
 			nBits: 25,
@@ -2507,13 +2704,13 @@ var F = {};
 		for (var n = [], r = e.length, i = 0; i < r; ++i) n[i] = e[(t + i) % r];
 		return n;
 	};
-}).call(F);
+}).call(G);
 // ../../prototypes/marker-core/src/detector.ts
-var I = "ARUCO_MIP_36h12", L = F.AR;
-function R(e) {
-	return new L.Dictionary(I).generateSVG(e);
+var K = "ARUCO_MIP_36h12", q = G.AR;
+function J(e) {
+	return new q.Dictionary(K).generateSVG(e);
 }
 // bundle/index.ts
-var z = "0.1.0";
-export { z as AR_MAP_WEB_BUNDLE, e as ArMapSdkError, o as IDENTITY_POSE, h as LOCAL_CONVENTION, C as MarkerSpatialSession, b as anchorPoseFromSession, s as composePose, r as finite, c as invertPose, i as isRigid, R as markerSvg, a as normalizeAngle, m as poseFromEngine, p as poseToEngine, n as qMul, t as qRotate, f as quatFromEngine, d as quatToEngine, N as startVoTracking, u as vecFromEngine, l as vecToEngine, E as voCameraPose, T as voFrameSample };
+var Y = "0.1.0";
+export { Y as AR_MAP_WEB_BUNDLE, e as ArMapSdkError, o as IDENTITY_POSE, h as LOCAL_CONVENTION, C as MarkerSpatialSession, I as RenderPoseFilter, b as anchorPoseFromSession, s as composePose, r as finite, c as invertPose, i as isRigid, J as markerSvg, a as normalizeAngle, m as poseFromEngine, p as poseToEngine, n as qMul, t as qRotate, A as quatExp, f as quatFromEngine, k as quatLog, d as quatToEngine, j as slerp, U as startVoTracking, u as vecFromEngine, l as vecToEngine, E as voCameraPose, T as voFrameSample };
 

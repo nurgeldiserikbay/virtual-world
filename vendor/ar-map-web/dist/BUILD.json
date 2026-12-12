@@ -1,13 +1,13 @@
 {
   "bundle": "0.1.0",
-  "commit": "ce17c26949d9ddcffacbf5d7c672e2d1101a5bae",
+  "commit": "ce6181e3536ae5a25072c3a5dea054a673158e7d",
   "dirty": false,
-  "builtAt": "2026-12-12T18:43:39.099Z",
+  "builtAt": "2026-12-12T19:00:36.348Z",
   "wasmCore": true,
   "sizes": {
     "ar-map-web.js": {
-      "bytes": 63908,
-      "gzip": 20047
+      "bytes": 67330,
+      "gzip": 21065
     },
     "assets/__vite-browser-external-DCmFqr2G.js": {
       "bytes": 170,
