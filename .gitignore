@@ -14,3 +14,5 @@ apps/game/public/seg/
 apps/game/test-results/
 apps/game/playwright-report/
 apps/server/data-e2e/
+# Pinned ar-map SDK build (scripts/update-ar-map.mjs) is committed on purpose.
+!vendor/ar-map-web/dist/

@@ -26,6 +26,9 @@ importers:
       '@8thwall/engine-binary':
         specifier: ^1.0.0
         version: 1.0.0
+      '@ar-map/sdk-web':
+        specifier: workspace:*
+        version: link:../../vendor/ar-map-web
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
@@ -149,6 +152,8 @@ importers:
       vitest:
         specifier: ^2.1.0
         version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)
+
+  vendor/ar-map-web: {}
 
 packages:
 

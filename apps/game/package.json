@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@8thwall/engine-binary": "^1.0.0",
+    "@ar-map/sdk-web": "workspace:*",
     "@babylonjs/core": "^9.38.1",
     "@babylonjs/loaders": "9.38.1",
     "@babylonjs/materials": "^9.38.1",

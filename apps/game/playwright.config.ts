@@ -25,8 +25,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: {
+      // A local Chrome instead of Playwright's download (machines without it): CHROME_PATH=/usr/bin/google-chrome.
+      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
       // No GPU on CI machines: WebGL in software. A fake camera for the camera modes.
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+        // AR Map with a synthetic marker video (e2e/armap.spec.ts): ARMAP_Y4M=<file>.y4m.
+        ...(process.env.ARMAP_Y4M ? [`--use-file-for-fake-video-capture=${process.env.ARMAP_Y4M}`] : [])],
     },
   },
   projects: [{ name: 'phone', use: { ...phone, permissions: ['camera', 'geolocation'], geolocation: { latitude: 43.238, longitude: 76.889, accuracy: 20 } } }],

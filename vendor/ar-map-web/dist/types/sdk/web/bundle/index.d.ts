@@ -1,0 +1,13 @@
+/**
+ * @ar-map/sdk-web runtime bundle: the SDK wrapper (src/) plus the embeddable
+ * VO runtime for phones without WebXR / ARCore and the printable marker.
+ * Game-agnostic. Built by `npm run build:bundle` into dist/ (ESM, a worker
+ * chunk and the C++ core as WebAssembly). Games pin a tested commit of this
+ * bundle; they do not copy the sources.
+ */
+export * from '../src/index.ts';
+export { startVoTracking, type VoFrame, type VoTracking, type VoTrackingInfo, type VoTrackingOptions, } from '../../../prototypes/visual-tracking/src/runtime.ts';
+export type { FrameLoopStats } from '../../../prototypes/visual-tracking/src/frame-loop.ts';
+export { markerSvg } from '../../../prototypes/marker-core/src/detector.ts';
+/** Version of this bundle's public surface (bumped on breaking changes). */
+export declare const AR_MAP_WEB_BUNDLE = "0.1.0";

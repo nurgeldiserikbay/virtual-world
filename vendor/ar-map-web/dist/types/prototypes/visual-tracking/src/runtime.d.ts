@@ -1,0 +1,82 @@
+/**
+ * Embeddable VO runtime: the same pipeline as the demo page (main.ts) without
+ * its UI, for any web game or app that needs 6DoF tracking where WebXR / ARCore
+ * is missing. Game-agnostic: the caller gives a <video> element and the
+ * printed marker, and gets one result per processed frame.
+ *
+ * Pipeline: getUserMedia → downscaled RGBA (at most one frame in flight, the
+ * newest wins) → tracking worker (marker + VO + optional IMU) → onFrame.
+ * The pose is map ← camera in graphics axes (−Z forward), map = marker frame
+ * (Y up when the marker lies on the floor). Feed it to the SDK with
+ * voFrameSample / voCameraPose (sdk/web/src/vo-source.ts).
+ *
+ * Privacy: frames stay in this page and its worker; nothing is recorded.
+ */
+import type { Intrinsics } from './camera.ts';
+import type { FrameReply, LiteOutput } from './protocol.ts';
+import { type ImuSource } from './sensors.ts';
+import { type FrameLoopStats } from './frame-loop.ts';
+export interface VoTrackingOptions {
+    /** Element that shows the camera picture; the runtime sets its srcObject unless `stream` is given and already attached. */
+    video: HTMLVideoElement;
+    /** Camera stream to use; when absent the runtime opens the rear camera and stops it on stop(). */
+    stream?: MediaStream;
+    /** Printed ArUco 36h12 marker that starts the map (id 0..249, side in metres). */
+    marker: {
+        id: number;
+        sizeM: number;
+    };
+    /** Processing width in pixels (height follows the camera aspect). Default 480. */
+    width?: number;
+    /** Use the IMU (gyroscope + accelerometer) when the browser gives it. Default true. */
+    imu?: boolean;
+    /** Fixed horizontal field of view, degrees; null = estimated from marker views. */
+    hfovDeg?: number | null;
+    /** Adaptive performance (adaptive.ts); null = fixed settings. Default target 24 fps, level 1. */
+    adaptive?: {
+        targetFps: number;
+        startLevel: number;
+    } | null;
+    /** Without adaptive performance: run the marker detector every N frames while tracking. Default 1. */
+    detectEvery?: number;
+    /** Local BA and vision kernels: 'wasm' (C++ core when it loads; default) or 'ts'. */
+    core?: 'wasm' | 'ts';
+    /** Worker factory (bundlers may need their own); default `new Worker(new URL('./worker.ts', import.meta.url))`. */
+    createWorker?: () => Worker;
+}
+/** One processed frame. */
+export interface VoFrame {
+    out: LiteOutput;
+    K: Intrinsics;
+    intrinsics: FrameReply['intrinsics'];
+    workerMs: number;
+    perf: FrameReply['perf'];
+    core: {
+        ba: 'ts' | 'wasm';
+        vision: 'ts' | 'wasm';
+    };
+}
+export interface VoTrackingInfo {
+    width: number;
+    height: number;
+    camera: {
+        width: number;
+        height: number;
+        fps: number | null;
+    };
+    imu: ImuSource['info']['api'];
+}
+export interface VoTracking {
+    readonly info: VoTrackingInfo;
+    /** Subscribe to processed frames; returns the unsubscribe function. */
+    onFrame(cb: (f: VoFrame) => void): () => void;
+    /** Worker errors (the loop keeps running). */
+    onError(cb: (message: string) => void): () => void;
+    /** Frame timing and drop counters since start. */
+    stats(): FrameLoopStats;
+    /** Forget the map; the next marker view starts a new one. */
+    reset(): void;
+    /** Stops the loop, the worker, the IMU and (when the runtime opened it) the camera. Idempotent. */
+    stop(): void;
+}
+export declare function startVoTracking(o: VoTrackingOptions): Promise<VoTracking>;

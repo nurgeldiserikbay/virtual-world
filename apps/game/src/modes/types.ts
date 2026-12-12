@@ -3,7 +3,7 @@ import type { Ray } from '@babylonjs/core/Culling/ray';
 import type { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Color3 } from '@babylonjs/core/Maths/math.color';
 
-export type ModeKind = 'ar' | 'slam' | 'camera' | '3d' | 'room';
+export type ModeKind = 'ar' | 'slam' | 'armap' | 'camera' | '3d' | 'room';
 
 /**
  * How the player looks at the scene. The game logic only talks to this

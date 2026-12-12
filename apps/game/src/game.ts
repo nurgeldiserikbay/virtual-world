@@ -54,6 +54,8 @@ import { coinAmount, icon, withCoins } from './ui/icons';
 import { CameraGyroMode } from './modes/cameraGyro';
 import { isArSupported } from './modes/arSupport';
 import type { WebXrArMode } from './modes/webxrAr';
+import type { ArMapMode } from './modes/arMap';
+import type { ArMapHint } from './modes/arMapPose';
 import { requestMotionPermission, SlamMode } from './modes/slam';
 import { hintText } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
@@ -719,7 +721,7 @@ export class Game {
         canvas: this.canvas,
         camera: mode.camera,
         mode: mode.kind,
-        video: mode.kind === 'camera' ? $<HTMLVideoElement>('camera-bg') : null,
+        video: mode.kind === 'camera' || mode.kind === 'armap' ? $<HTMLVideoElement>('camera-bg') : null,
       });
     } finally {
       if (this.engine.getHardwareScalingLevel() !== prevScale) this.engine.setHardwareScalingLevel(prevScale);
@@ -756,7 +758,7 @@ export class Game {
     try {
       this.videoClip = await recordClip({
         canvas: this.canvas,
-        video: mode.kind === 'camera' ? $<HTMLVideoElement>('camera-bg') : null,
+        video: mode.kind === 'camera' || mode.kind === 'armap' ? $<HTMLVideoElement>('camera-bg') : null,
         seconds: 6,
         onTick: (left) => ($('rec-left').textContent = String(left)),
       });
@@ -957,6 +959,15 @@ export class Game {
    * with the gyroscope only.
    */
   private async enterReal(real: ModeKind): Promise<void> {
+    // AR Map (ar-map platform) when switched on with ?armap=1; if it can't start, the usual chain.
+    if (armapWanted()) {
+      const err = await this.enter('armap');
+      if (!err) return;
+      if (isCameraBlocked(err)) {
+        this.showCameraHelp(err);
+        return;
+      }
+    }
     if (real === 'ar') {
       const arErr = await this.enter('ar');
       if (!arErr) return;
@@ -1027,7 +1038,7 @@ export class Game {
   /** Switches to a view; returns the error if it couldn't start, otherwise null. */
   private async enter(kind: ModeKind): Promise<unknown> {
     // Sessions in the real world are measured (see metrics.ts).
-    if (kind === 'ar' || kind === 'slam' || kind === 'camera') startMetrics(kind);
+    if (kind === 'ar' || kind === 'slam' || kind === 'camera' || kind === 'armap') startMetrics(kind);
     try {
       if (kind !== '3d' && kind !== 'room') {
         // Must run inside the tap handler on iOS: both requests start together.
@@ -1056,6 +1067,17 @@ export class Game {
         this.mode = await SlamMode.create(this.scene);
       } else if (kind === 'camera') {
         this.mode = await CameraGyroMode.create(this.scene, $<HTMLVideoElement>('camera-bg'));
+      } else if (kind === 'armap') {
+        // ar-map platform tracking (printed marker on the floor); its SDK is downloaded only here.
+        this.toast(t('toast.startingCamera'));
+        const { ArMapMode } = await import('./modes/arMap');
+        const am = await ArMapMode.create(this.scene, $<HTMLVideoElement>('camera-bg'));
+        am.onHint = (h) => {
+          this.armapHint = h;
+          this.renderGuide();
+        };
+        this.armapHint = 'armap.find';
+        this.mode = am;
       } else {
         // WebXR code is only downloaded on phones that offer it.
         const { WebXrArMode } = await import('./modes/webxrAr');
@@ -1816,6 +1838,9 @@ export class Game {
       this.room.startMarkerOnly();
     };
     $('btn-room-marker-get').onclick = () => void this.room.downloadMarker();
+    $('btn-armap-print').onclick = () => {
+      void import('./modes/arMap').then(({ printArMapMarker }) => printArMapMarker(t('armap.sheetTitle'), [t('armap.sheetLine1'), t('armap.sheetLine2')]));
+    };
     $('btn-room-find').onclick = () => {
       $('anchor-panel').hidden = true;
       this.room.findManually();
@@ -2053,9 +2078,9 @@ export class Game {
   /** Scanning state changes without other UI events: check it every frame (cheap). */
   private renderGuideTick(): void {
     const m = this.mode;
-    const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam') && !(m as unknown as { floorFound(): boolean }).floorFound();
+    const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam' || m.kind === 'armap') && !(m as unknown as { floorFound(): boolean }).floorFound();
     const tip = scanning && this.floorSearchSeconds() > 3.5;
-    if (scanning !== this.wasScanning || tip !== this.wasTip) {
+    if (scanning !== this.wasScanning || tip !== this.wasTip || (scanning && m?.kind === 'armap' && this.armapHint !== this.armapShown)) {
       this.wasScanning = scanning;
       this.wasTip = tip;
       this.renderGuide();
@@ -2063,6 +2088,9 @@ export class Game {
   }
   private wasScanning = false;
   private wasTip = false;
+  /** AR Map: what the player is asked to do now, and what the guide shows. */
+  private armapHint: ArMapHint = null;
+  private armapShown: ArMapHint = null;
 
   private floorSearchSeconds(): number {
     const m = this.mode as unknown as { floorSearchSeconds?(): number } | null;
@@ -2088,7 +2116,7 @@ export class Game {
     const placed = (this.snapshot?.placements ?? []).filter((p) => p.status === 'placed');
     const hasTree = placed.some((p) => (this.def(p.itemDefId)?.hangSlots?.length ?? 0) > 0);
     const decor = placed.filter((p) => this.def(p.itemDefId)?.placement === 'hang').length;
-    const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam') && !(m as unknown as { floorFound(): boolean }).floorFound();
+    const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam' || m.kind === 'armap') && !(m as unknown as { floorFound(): boolean }).floorFound();
     const real = m.needsAnchor;
     const st = this.controller.placing;
     const selected = this.controller.selectedId;
@@ -2109,7 +2137,14 @@ export class Game {
     const steps = real ? 3 : 2;
     let step = 0;
     const rs = this.ropes.state;
-    if (scanning) {
+    this.armapShown = this.armapHint;
+    if (scanning && m.kind === 'armap') {
+      // AR Map starts from the printed marker on the floor.
+      ico = 'target';
+      text = t(this.armapHint ?? 'armap.find');
+      sub = t('armap.printTip');
+      step = 1;
+    } else if (scanning) {
       ico = 'phone';
       text = t('scan.floor');
       if (this.wasTip) sub = t('scan.floorTip');
@@ -2191,6 +2226,7 @@ export class Game {
     icoEl.classList.toggle('sweep', scanning);
     $('guide-text').textContent = text;
     $('guide-sub').textContent = sub;
+    $('btn-armap-print').hidden = !(scanning && m.kind === 'armap');
   }
 
   /** A tap that can't place: the instruction at the top wiggles instead of a second message. */
@@ -2599,6 +2635,21 @@ function inAppBrowser(): string | null {
 }
 
 /** The camera itself was refused (not just one AR technique failing). */
+/**
+ * AR Map (the ar-map platform's tracking with a printed marker) is switched on
+ * per device with ?armap=1 and off with ?armap=0; the choice is remembered.
+ */
+function armapWanted(): boolean {
+  try {
+    const q = new URLSearchParams(location.search).get('armap');
+    if (q === '1') localStorage.setItem('vw.armap', '1');
+    else if (q === '0') localStorage.removeItem('vw.armap');
+    return localStorage.getItem('vw.armap') === '1';
+  } catch {
+    return new URLSearchParams(location.search).get('armap') === '1';
+  }
+}
+
 function isCameraBlocked(err: unknown): boolean {
   const e = ((err as { cause?: unknown })?.cause ?? err) as { name?: string };
   return e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
