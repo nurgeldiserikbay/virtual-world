@@ -1,13 +1,13 @@
 {
   "bundle": "0.1.0",
-  "commit": "4c16b97090216351474732aee7e78220ede4a5f2",
+  "commit": "dbd234cdc7502962dae34dc4454069b6c817ddf5",
   "dirty": false,
-  "builtAt": "2026-12-12T19:14:24.021Z",
+  "builtAt": "2026-12-13T05:33:30.450Z",
   "wasmCore": true,
   "sizes": {
     "ar-map-web.js": {
-      "bytes": 69013,
-      "gzip": 21606
+      "bytes": 69259,
+      "gzip": 21645
     },
     "assets/__vite-browser-external-DCmFqr2G.js": {
       "bytes": 170,
@@ -16,6 +16,10 @@
     "assets/worker-BQzmqEHR.js": {
       "bytes": 207886,
       "gzip": 84668
+    },
+    "world-tracking.js": {
+      "bytes": 1521,
+      "gzip": 620
     }
   }
 }

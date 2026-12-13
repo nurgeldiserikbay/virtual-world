@@ -1,5 +1,6 @@
+import { WorldTrackingMonitor as e, eighthWallWorldTracking as t, voWorldTracking as n, xrWorldTracking as r } from "./world-tracking.js";
 // src/sdk-types.ts
-var e = class extends Error {
+var i = class extends Error {
 	code;
 	retryable;
 	constructor(e, t, n = !1, r) {
@@ -7,7 +8,7 @@ var e = class extends Error {
 	}
 };
 // src/math.ts
-function t(e, t) {
+function a(e, t) {
 	let [n, r, i, a] = e, o = 2 * (r * t[2] - i * t[1]), s = 2 * (i * t[0] - n * t[2]), c = 2 * (n * t[1] - r * t[0]);
 	return [
 		t[0] + a * o + (r * c - i * s),
@@ -15,7 +16,7 @@ function t(e, t) {
 		t[2] + a * c + (n * s - r * o)
 	];
 }
-function n(e, t) {
+function o(e, t) {
 	let [n, r, i, a] = e, [o, s, c, l] = t;
 	return [
 		a * o + n * l + r * c - i * s,
@@ -24,14 +25,14 @@ function n(e, t) {
 		a * l - n * o - r * s - i * c
 	];
 }
-var r = (e) => e.every(Number.isFinite);
-function i(e, t = 1e-6) {
-	return !e || e.t?.length !== 3 || e.q?.length !== 4 || !r(e.t) || !r(e.q) ? !1 : Math.abs(Math.hypot(...e.q) - 1) <= t;
+var s = (e) => e.every(Number.isFinite);
+function c(e, t = 1e-6) {
+	return !e || e.t?.length !== 3 || e.q?.length !== 4 || !s(e.t) || !s(e.q) ? !1 : Math.abs(Math.hypot(...e.q) - 1) <= t;
 }
-function a(e) {
+function l(e) {
 	return e %= 2 * Math.PI, e <= -Math.PI ? e += 2 * Math.PI : e > Math.PI && (e -= 2 * Math.PI), e;
 }
-var o = {
+var u = {
 	t: [
 		0,
 		0,
@@ -44,35 +45,35 @@ var o = {
 		1
 	]
 };
-function s(e, r) {
-	let i = t(e.q, r.t);
+function d(e, t) {
+	let n = a(e.q, t.t);
 	return {
 		t: [
-			e.t[0] + i[0],
-			e.t[1] + i[1],
-			e.t[2] + i[2]
+			e.t[0] + n[0],
+			e.t[1] + n[1],
+			e.t[2] + n[2]
 		],
-		q: n(e.q, r.q)
+		q: o(e.q, t.q)
 	};
 }
-function c(e) {
-	let n = [
+function f(e) {
+	let t = [
 		-e.q[0],
 		-e.q[1],
 		-e.q[2],
 		e.q[3]
-	], r = t(n, e.t);
+	], n = a(t, e.t);
 	return {
 		t: [
-			-r[0],
-			-r[1],
-			-r[2]
+			-n[0],
+			-n[1],
+			-n[2]
 		],
-		q: n
+		q: t
 	};
 }
 // src/engine-frames.ts
-var l = (e, t = "lh") => t === "rh" ? [
+var p = (e, t = "lh") => t === "rh" ? [
 	e[0],
 	e[1],
 	e[2]
@@ -80,7 +81,7 @@ var l = (e, t = "lh") => t === "rh" ? [
 	e[0],
 	e[1],
 	-e[2]
-], u = l, d = (e, t = "lh") => t === "rh" ? [
+], m = p, h = (e, t = "lh") => t === "rh" ? [
 	e[0],
 	e[1],
 	e[2],
@@ -90,15 +91,15 @@ var l = (e, t = "lh") => t === "rh" ? [
 	-e[1],
 	e[2],
 	e[3]
-], f = d;
-function p(e, t = "lh") {
-	if (!i(e)) throw RangeError("pose is not rigid (non-finite or non-unit quaternion)");
+], g = h;
+function _(e, t = "lh") {
+	if (!c(e)) throw RangeError("pose is not rigid (non-finite or non-unit quaternion)");
 	return {
-		t: l(e.t, t),
-		q: d(e.q, t)
+		t: p(e.t, t),
+		q: h(e.q, t)
 	};
 }
-var m = p, h = "ar-map/local-rh-y-up/v1", g = /^[A-Za-z0-9_-]{1,80}$/, _ = /^[1-9][0-9]{0,18}$/, v = /* @__PURE__ */ new Set([
+var v = _, y = "ar-map/local-rh-y-up/v1", b = /^[A-Za-z0-9_-]{1,80}$/, x = /^[1-9][0-9]{0,18}$/, S = /* @__PURE__ */ new Set([
 	"idle",
 	"syncing",
 	"ready",
@@ -106,7 +107,7 @@ var m = p, h = "ar-map/local-rh-y-up/v1", g = /^[A-Za-z0-9_-]{1,80}$/, _ = /^[1-
 	"reset",
 	"unauthorized",
 	"closed"
-]), y = /* @__PURE__ */ new Set([
+]), C = /* @__PURE__ */ new Set([
 	"UNSUPPORTED",
 	"PERMISSION_DENIED",
 	"TRACKING_LOST",
@@ -120,12 +121,12 @@ var m = p, h = "ar-map/local-rh-y-up/v1", g = /^[A-Za-z0-9_-]{1,80}$/, _ = /^[1-
 	"CANCELLED",
 	"INTERNAL"
 ]);
-function b(t, n) {
-	if (t.tracking !== "tracking" && t.tracking !== "limited") throw new e("TRACKING_LOST", "no current map pose");
-	if (!i(n) || !i(t.pose)) throw new e("INVALID_ARGUMENT", "pose is not rigid");
-	return s(c(t.pose), n);
+function w(e, t) {
+	if (e.tracking !== "tracking" && e.tracking !== "limited") throw new i("TRACKING_LOST", "no current map pose");
+	if (!c(t) || !c(e.pose)) throw new i("INVALID_ARGUMENT", "pose is not rigid");
+	return d(f(e.pose), t);
 }
-var x = [
+var T = [
 	"camera",
 	"orientation",
 	"metric6dof",
@@ -138,11 +139,11 @@ var x = [
 	"geoPosition",
 	"sharedAnchors"
 ];
-function S() {
+function E() {
 	let e = /* @__PURE__ */ new Uint8Array(8);
 	return globalThis.crypto.getRandomValues(e), [...e].map((e) => e.toString(16).padStart(2, "0")).join("");
 }
-var C = class {
+var D = class {
 	opts;
 	context;
 	anchors;
@@ -164,32 +165,32 @@ var C = class {
 	consistency = "unverified";
 	lastSeenMs = -1e400;
 	lastCaptureMs = -1e400;
-	constructor(t) {
-		let n = t.context;
-		if (n) {
+	constructor(e) {
+		let t = e.context;
+		if (t) {
 			if (![
-				n.spaceId,
-				n.mapId,
-				n.frameId,
-				n.mapRevision
-			].every((e) => typeof e == "string" && g.test(e)) || !Number.isSafeInteger(n.generation) || n.generation < 0) throw new e("INVALID_ARGUMENT", "invalid map context");
-			if (t.mapId !== void 0 && t.mapId !== n.mapId || t.mapRevision !== void 0 && t.mapRevision !== n.mapRevision) throw new e("INVALID_ARGUMENT", "mapId / mapRevision disagree with the context");
+				t.spaceId,
+				t.mapId,
+				t.frameId,
+				t.mapRevision
+			].every((e) => typeof e == "string" && b.test(e)) || !Number.isSafeInteger(t.generation) || t.generation < 0) throw new i("INVALID_ARGUMENT", "invalid map context");
+			if (e.mapId !== void 0 && e.mapId !== t.mapId || e.mapRevision !== void 0 && e.mapRevision !== t.mapRevision) throw new i("INVALID_ARGUMENT", "mapId / mapRevision disagree with the context");
 		}
-		let r = n?.mapId ?? t.mapId, i = n?.mapRevision ?? t.mapRevision;
-		if (!r || !i) throw new e("INVALID_ARGUMENT", "mapId and mapRevision (or a context) are required");
-		if ((t.anchors || t.sync) && !n) throw new e("INVALID_ARGUMENT", "an anchor or sync transport needs a map context");
-		this.context = n ? Object.freeze({ ...n }) : null, this.anchors = t.anchors ?? null, this.sync = t.sync ?? null;
-		let a = t.freezeMs ?? 300;
-		if (!(a >= 0) || !Number.isFinite(a)) throw new e("INVALID_ARGUMENT", "freezeMs must be a finite number ≥ 0");
+		let n = t?.mapId ?? e.mapId, r = t?.mapRevision ?? e.mapRevision;
+		if (!n || !r) throw new i("INVALID_ARGUMENT", "mapId and mapRevision (or a context) are required");
+		if ((e.anchors || e.sync) && !t) throw new i("INVALID_ARGUMENT", "an anchor or sync transport needs a map context");
+		this.context = t ? Object.freeze({ ...t }) : null, this.anchors = e.anchors ?? null, this.sync = e.sync ?? null;
+		let a = e.freezeMs ?? 300;
+		if (!(a >= 0) || !Number.isFinite(a)) throw new i("INVALID_ARGUMENT", "freezeMs must be a finite number ≥ 0");
 		this.opts = {
-			mapId: r,
-			mapRevision: i,
-			frameId: n?.frameId ?? r,
-			worldTracking: t.worldTracking,
+			mapId: n,
+			mapRevision: r,
+			frameId: t?.frameId ?? n,
+			worldTracking: e.worldTracking,
 			freezeMs: a,
-			source: t.source ?? "marker-core",
-			sessionId: t.sessionId ?? `s-${S()}`,
-			schedule: t.schedule ?? ((e) => queueMicrotask(e))
+			source: e.source ?? "marker-core",
+			sessionId: e.sessionId ?? `s-${E()}`,
+			schedule: e.schedule ?? ((e) => queueMicrotask(e))
 		};
 	}
 	get trackingState() {
@@ -200,7 +201,7 @@ var C = class {
 	}
 	capabilities() {
 		let e = {};
-		for (let t of x) e[t] = {
+		for (let t of T) e[t] = {
 			status: "unavailable",
 			reason: "not provided by the marker adapter"
 		};
@@ -237,7 +238,7 @@ var C = class {
 	push(e) {
 		if (this.stopped) return !1;
 		let t = e.captureMonotonicMs;
-		return !Number.isFinite(t) || t <= this.lastCaptureMs || e.fix.kind === "ok" && !i(e.fix.sessionFromRoom) ? !1 : (this.lastCaptureMs = t, this.opts.worldTracking ? this.stepStandard(e) : this.stepLight(e), !0);
+		return !Number.isFinite(t) || t <= this.lastCaptureMs || e.fix.kind === "ok" && !c(e.fix.sessionFromRoom) ? !1 : (this.lastCaptureMs = t, this.opts.worldTracking ? this.stepStandard(e) : this.stepLight(e), !0);
 	}
 	tick(e) {
 		this.stopped || this.opts.worldTracking || !Number.isFinite(e) || this.room && e - this.lastSeenMs > this.opts.freezeMs && this.loseRoom();
@@ -260,7 +261,7 @@ var C = class {
 	emit(e, t) {
 		if (!this.room) return;
 		this.fresh &&= (this.epoch += 1, !1);
-		let n = h, r = {
+		let n = y, r = {
 			kind: "session",
 			id: this.opts.sessionId,
 			revision: String(this.epoch),
@@ -326,101 +327,101 @@ var C = class {
 			}
 		}
 	}
-	localize(t = {}, n) {
-		return this.stopped ? Promise.reject(new e("CANCELLED", "session stopped")) : t.spaceId !== void 0 && t.spaceId !== this.context?.spaceId ? Promise.reject(new e("INVALID_ARGUMENT", "space is not the one this session is bound to")) : t.mapId !== void 0 && t.mapId !== this.opts.mapId ? Promise.reject(new e("INVALID_ARGUMENT", "map is not the one this session tracks")) : n?.aborted ? Promise.reject(new e("CANCELLED", "aborted")) : new Promise((t, r) => {
-			let i = {
-				resolve: (e) => {
-					n?.removeEventListener("abort", a), t(e);
+	localize(e = {}, t) {
+		return this.stopped ? Promise.reject(new i("CANCELLED", "session stopped")) : e.spaceId !== void 0 && e.spaceId !== this.context?.spaceId ? Promise.reject(new i("INVALID_ARGUMENT", "space is not the one this session is bound to")) : e.mapId !== void 0 && e.mapId !== this.opts.mapId ? Promise.reject(new i("INVALID_ARGUMENT", "map is not the one this session tracks")) : t?.aborted ? Promise.reject(new i("CANCELLED", "aborted")) : new Promise((e, n) => {
+			let r = {
+				resolve: (n) => {
+					t?.removeEventListener("abort", a), e(n);
 				},
 				reject: (e) => {
-					n?.removeEventListener("abort", a), r(e);
+					t?.removeEventListener("abort", a), n(e);
 				}
 			}, a = () => {
-				this.waiters.delete(i), i.reject(new e("CANCELLED", "aborted"));
+				this.waiters.delete(r), r.reject(new i("CANCELLED", "aborted"));
 			};
-			n?.addEventListener("abort", a, { once: !0 }), this.waiters.add(i);
+			t?.addEventListener("abort", a, { once: !0 }), this.waiters.add(r);
 		});
 	}
-	async createAnchor(t, n) {
-		let r = this.requireAnchors("createAnchor");
-		if (!t || typeof t.idempotencyKey != "string" || !g.test(t.idempotencyKey) || !i({
+	async createAnchor(e, t) {
+		let n = this.requireAnchors("createAnchor");
+		if (!e || typeof e.idempotencyKey != "string" || !b.test(e.idempotencyKey) || !c({
+			t: e.t,
+			q: e.q
+		})) throw new i("INVALID_ARGUMENT", "createAnchor: idempotencyKey and a rigid T_map_from_anchor are required");
+		let r = await this.call((t) => n.create({
+			idempotencyKey: e.idempotencyKey,
+			t: [...e.t],
+			q: [...e.q]
+		}, t), t);
+		return this.resolveAnchor(r.anchorId, t);
+	}
+	async resolveAnchor(e, t) {
+		let n = this.requireAnchors("resolveAnchor");
+		if (typeof e != "string" || !b.test(e)) throw new i("INVALID_ARGUMENT", "invalid anchor id");
+		let r = await this.call((t) => n.resolve(e, t), t), a = this.context;
+		if (r.mapRevision !== a.mapRevision || r.generation !== a.generation || r.pose.parent.kind !== "map" || r.pose.parent.id !== a.frameId) throw new i("REVISION_MISMATCH", "anchor does not belong to the session map context");
+		if (r.id !== e || r.pose.child.kind !== "anchor" || !c(r.pose)) throw new i("INTERNAL", "malformed anchor record");
+		return r;
+	}
+	async updateAnchor(e, t, n) {
+		let r = this.requireAnchors("updateAnchor");
+		if (!r.update) throw new i("UNSUPPORTED", "updateAnchor: the anchor transport has no update");
+		if (typeof e != "string" || !b.test(e) || !t || typeof t.anchorVersion != "string" || !x.test(t.anchorVersion) || !c({
 			t: t.t,
 			q: t.q
-		})) throw new e("INVALID_ARGUMENT", "createAnchor: idempotencyKey and a rigid T_map_from_anchor are required");
-		let a = await this.call((e) => r.create({
-			idempotencyKey: t.idempotencyKey,
+		})) throw new i("INVALID_ARGUMENT", "updateAnchor: anchor id, anchorVersion and a rigid T_map_from_anchor are required");
+		let a = r.update.bind(r), o = await this.call((n) => a({
+			anchorId: e,
+			anchorVersion: t.anchorVersion,
 			t: [...t.t],
 			q: [...t.q]
-		}, e), n);
-		return this.resolveAnchor(a.anchorId, n);
+		}, n), n);
+		if (o.anchorId !== e || o.deleted !== !1 || !x.test(o.anchorVersion)) throw new i("INTERNAL", "malformed update receipt");
+		return this.requestAnchorSync(), this.resolveAnchor(e, n);
 	}
-	async resolveAnchor(t, n) {
-		let r = this.requireAnchors("resolveAnchor");
-		if (typeof t != "string" || !g.test(t)) throw new e("INVALID_ARGUMENT", "invalid anchor id");
-		let a = await this.call((e) => r.resolve(t, e), n), o = this.context;
-		if (a.mapRevision !== o.mapRevision || a.generation !== o.generation || a.pose.parent.kind !== "map" || a.pose.parent.id !== o.frameId) throw new e("REVISION_MISMATCH", "anchor does not belong to the session map context");
-		if (a.id !== t || a.pose.child.kind !== "anchor" || !i(a.pose)) throw new e("INTERNAL", "malformed anchor record");
-		return a;
-	}
-	async updateAnchor(t, n, r) {
-		let a = this.requireAnchors("updateAnchor");
-		if (!a.update) throw new e("UNSUPPORTED", "updateAnchor: the anchor transport has no update");
-		if (typeof t != "string" || !g.test(t) || !n || typeof n.anchorVersion != "string" || !_.test(n.anchorVersion) || !i({
-			t: n.t,
-			q: n.q
-		})) throw new e("INVALID_ARGUMENT", "updateAnchor: anchor id, anchorVersion and a rigid T_map_from_anchor are required");
-		let o = a.update.bind(a), s = await this.call((e) => o({
-			anchorId: t,
-			anchorVersion: n.anchorVersion,
-			t: [...n.t],
-			q: [...n.q]
-		}, e), r);
-		if (s.anchorId !== t || s.deleted !== !1 || !_.test(s.anchorVersion)) throw new e("INTERNAL", "malformed update receipt");
-		return this.requestAnchorSync(), this.resolveAnchor(t, r);
-	}
-	async deleteAnchor(t, n, r) {
-		let i = this.requireAnchors("deleteAnchor");
-		if (!i.remove) throw new e("UNSUPPORTED", "deleteAnchor: the anchor transport has no remove");
-		if (typeof t != "string" || !g.test(t) || typeof n != "string" || !_.test(n)) throw new e("INVALID_ARGUMENT", "deleteAnchor: anchor id and anchorVersion are required");
-		let a = i.remove.bind(i), o = await this.call((e) => a({
-			anchorId: t,
-			anchorVersion: n
-		}, e), r);
-		if (o.anchorId !== t || o.deleted !== !0 || !_.test(o.anchorVersion)) throw new e("INTERNAL", "malformed delete receipt");
+	async deleteAnchor(e, t, n) {
+		let r = this.requireAnchors("deleteAnchor");
+		if (!r.remove) throw new i("UNSUPPORTED", "deleteAnchor: the anchor transport has no remove");
+		if (typeof e != "string" || !b.test(e) || typeof t != "string" || !x.test(t)) throw new i("INVALID_ARGUMENT", "deleteAnchor: anchor id and anchorVersion are required");
+		let a = r.remove.bind(r), o = await this.call((n) => a({
+			anchorId: e,
+			anchorVersion: t
+		}, n), n);
+		if (o.anchorId !== e || o.deleted !== !0 || !x.test(o.anchorVersion)) throw new i("INTERNAL", "malformed delete receipt");
 		return this.requestAnchorSync(), {
-			anchorId: t,
+			anchorId: e,
 			anchorVersion: o.anchorVersion
 		};
 	}
 	anchorSnapshot() {
-		if (!this.sync) throw new e("UNSUPPORTED", "anchorSnapshot: no sync transport configured for this session");
+		if (!this.sync) throw new i("UNSUPPORTED", "anchorSnapshot: no sync transport configured for this session");
 		return this.checkSnapshot(this.sync.snapshot());
 	}
-	syncAnchors(t) {
-		if (this.stopped) return Promise.reject(new e("CANCELLED", "session stopped"));
-		let n = this.sync;
-		if (!n) return Promise.reject(new e("UNSUPPORTED", "syncAnchors: no sync transport configured for this session"));
+	syncAnchors(e) {
+		if (this.stopped) return Promise.reject(new i("CANCELLED", "session stopped"));
+		let t = this.sync;
+		if (!t) return Promise.reject(new i("UNSUPPORTED", "syncAnchors: no sync transport configured for this session"));
 		if (!this.syncRun) {
-			let e = this.call((e) => n.refresh(e), t).then((e) => this.checkSnapshot(e));
-			this.syncRun = e;
+			let n = this.call((e) => t.refresh(e), e).then((e) => this.checkSnapshot(e));
+			this.syncRun = n;
 			let r = () => {
-				this.syncRun === e && (this.syncRun = null);
+				this.syncRun === n && (this.syncRun = null);
 			};
-			e.then(r, r);
+			n.then(r, r);
 		}
 		return this.syncRun;
 	}
-	startAnchorSync(t, n = {}) {
-		if (this.stopped) throw new e("CANCELLED", "session stopped");
-		if (!this.sync) throw new e("UNSUPPORTED", "startAnchorSync: no sync transport configured for this session");
-		if (this.syncLoop) throw new e("CONFLICT", "startAnchorSync: a sync loop is already running");
-		if (typeof t != "function") throw new e("INVALID_ARGUMENT", "startAnchorSync: handler is required");
-		let r = n.intervalMs ?? 3e3, i = n.jitter ?? .2, a = n.maxBackoffMs ?? 6e4;
-		if (!Number.isInteger(r) || r < 1e3 || r > 6e4 || !(i >= 0 && i <= .5) || !Number.isInteger(a) || a < r || a > 6e5) throw new e("INVALID_ARGUMENT", "startAnchorSync: intervalMs 1000–60000, jitter 0–0.5, maxBackoffMs intervalMs–600000");
-		let o = n.random ?? Math.random, s = n.setTimer ?? ((e, t) => setTimeout(e, t)), c = n.clearTimer ?? ((e) => clearTimeout(e)), l = !1, u = !1, d = !1, f = {
-			handler: t,
+	startAnchorSync(e, t = {}) {
+		if (this.stopped) throw new i("CANCELLED", "session stopped");
+		if (!this.sync) throw new i("UNSUPPORTED", "startAnchorSync: no sync transport configured for this session");
+		if (this.syncLoop) throw new i("CONFLICT", "startAnchorSync: a sync loop is already running");
+		if (typeof e != "function") throw new i("INVALID_ARGUMENT", "startAnchorSync: handler is required");
+		let n = t.intervalMs ?? 3e3, r = t.jitter ?? .2, a = t.maxBackoffMs ?? 6e4;
+		if (!Number.isInteger(n) || n < 1e3 || n > 6e4 || !(r >= 0 && r <= .5) || !Number.isInteger(a) || a < n || a > 6e5) throw new i("INVALID_ARGUMENT", "startAnchorSync: intervalMs 1000–60000, jitter 0–0.5, maxBackoffMs intervalMs–600000");
+		let o = t.random ?? Math.random, s = t.setTimer ?? ((e, t) => setTimeout(e, t)), c = t.clearTimer ?? ((e) => clearTimeout(e)), l = !1, u = !1, d = !1, f = {
+			handler: e,
 			timer: void 0,
-			delay: r,
+			delay: n,
 			wake: () => {
 				this.syncLoop === f && (l ? u = !0 : (f.timer !== void 0 && c(f.timer), f.timer = s(_, 0)));
 			},
@@ -429,36 +430,36 @@ var C = class {
 			}
 		}, p = () => {
 			this.syncLoop === f && (this.syncLoop = null, f.timer !== void 0 && c(f.timer), f.timer = void 0);
-		}, m = () => this.syncLoop === f && !this.stopped, h = (e) => {
-			!d && !this.stopped && this.opts.schedule(() => !d && !this.stopped && t(e));
+		}, m = () => this.syncLoop === f && !this.stopped, h = (t) => {
+			!d && !this.stopped && this.opts.schedule(() => !d && !this.stopped && e(t));
 		}, g = (e) => {
-			let t = e * i * (2 * o() - 1);
+			let t = e * r * (2 * o() - 1);
 			f.timer = s(_, Math.max(0, Math.round(e + t)));
 		}, _ = () => {
 			f.timer = void 0, m() && (l = !0, this.syncAnchors().then((e) => {
-				l = !1, m() && (f.delay = r, h({
+				l = !1, m() && (f.delay = n, h({
 					kind: "snapshot",
 					snapshot: e
-				}), u ? (u = !1, g(0)) : g(r));
-			}, (t) => {
+				}), u ? (u = !1, g(0)) : g(n));
+			}, (e) => {
 				if (l = !1, u = !1, !m()) return;
-				let n = t instanceof e ? t : new e("INTERNAL", "sync failed");
-				if (n.code === "CANCELLED") return;
-				let i = n.reason ? {
-					code: n.code,
-					retryable: n.retryable,
-					reason: n.reason
+				let t = e instanceof i ? e : new i("INTERNAL", "sync failed");
+				if (t.code === "CANCELLED") return;
+				let r = t.reason ? {
+					code: t.code,
+					retryable: t.retryable,
+					reason: t.reason
 				} : {
-					code: n.code,
-					retryable: n.retryable
+					code: t.code,
+					retryable: t.retryable
 				};
-				n.retryable ? (h({
+				t.retryable ? (h({
 					kind: "error",
-					error: i,
+					error: r,
 					final: !1
-				}), f.delay = n.code === "RATE_LIMITED" ? Math.max(6e4, r) : Math.min(a, f.delay * 2), g(f.delay)) : (h({
+				}), f.delay = t.code === "RATE_LIMITED" ? Math.max(6e4, n) : Math.min(a, f.delay * 2), g(f.delay)) : (h({
 					kind: "error",
-					error: i,
+					error: r,
 					final: !0
 				}), p());
 			}));
@@ -468,49 +469,49 @@ var C = class {
 	requestAnchorSync() {
 		this.syncLoop?.wake();
 	}
-	checkSnapshot(t) {
-		if (!t || !v.has(t.status) || !Array.isArray(t.anchors) || t.cursor !== null && typeof t.cursor != "string") throw new e("INTERNAL", "malformed sync snapshot");
-		let n = t.status;
-		if (n !== "ready") return Object.freeze({
-			status: n,
+	checkSnapshot(e) {
+		if (!e || !S.has(e.status) || !Array.isArray(e.anchors) || e.cursor !== null && typeof e.cursor != "string") throw new i("INTERNAL", "malformed sync snapshot");
+		let t = e.status;
+		if (t !== "ready") return Object.freeze({
+			status: t,
 			cursor: null,
 			anchors: Object.freeze([])
 		});
-		let r = this.context;
-		for (let n of t.anchors) {
-			if (n.mapRevision !== r.mapRevision || n.generation !== r.generation || n.pose.parent.kind !== "map" || n.pose.parent.id !== r.frameId) throw new e("REVISION_MISMATCH", "synced anchor does not belong to the session map context");
-			if (typeof n.id != "string" || !g.test(n.id) || n.pose.child.kind !== "anchor" || n.pose.child.id !== n.id || !i(n.pose)) throw new e("INTERNAL", "malformed synced anchor");
+		let n = this.context;
+		for (let t of e.anchors) {
+			if (t.mapRevision !== n.mapRevision || t.generation !== n.generation || t.pose.parent.kind !== "map" || t.pose.parent.id !== n.frameId) throw new i("REVISION_MISMATCH", "synced anchor does not belong to the session map context");
+			if (typeof t.id != "string" || !b.test(t.id) || t.pose.child.kind !== "anchor" || t.pose.child.id !== t.id || !c(t.pose)) throw new i("INTERNAL", "malformed synced anchor");
 		}
 		return Object.freeze({
-			status: n,
-			cursor: t.cursor,
-			anchors: t.anchors
+			status: t,
+			cursor: e.cursor,
+			anchors: e.anchors
 		});
 	}
-	requireAnchors(t) {
-		if (this.stopped) throw new e("CANCELLED", "session stopped");
-		if (!this.anchors) throw new e("UNSUPPORTED", `${t}: no anchor server configured for this session`);
+	requireAnchors(e) {
+		if (this.stopped) throw new i("CANCELLED", "session stopped");
+		if (!this.anchors) throw new i("UNSUPPORTED", `${e}: no anchor server configured for this session`);
 		return this.anchors;
 	}
-	async call(t, n) {
-		if (n?.aborted) throw new e("CANCELLED", "aborted");
-		let r = new AbortController(), i = () => r.abort();
-		n?.addEventListener("abort", i, { once: !0 }), this.inflight.add(r);
+	async call(e, t) {
+		if (t?.aborted) throw new i("CANCELLED", "aborted");
+		let n = new AbortController(), r = () => n.abort();
+		t?.addEventListener("abort", r, { once: !0 }), this.inflight.add(n);
 		try {
-			let n = await t(r.signal);
-			if (r.signal.aborted) throw new e("CANCELLED", this.stopped ? "session stopped" : "aborted");
-			return n;
-		} catch (t) {
-			if (r.signal.aborted) throw new e("CANCELLED", this.stopped ? "session stopped" : "aborted");
-			if (t instanceof e) throw t;
-			let n = t?.code;
-			if (typeof n == "string" && y.has(n)) {
-				let r = t.reason;
-				throw new e(n, `anchor transport: ${n}`, t.retryable === !0, n === "CONFLICT" && (r === "STALE_VERSION" || r === "IDEMPOTENCY_CONFLICT") ? r : void 0);
+			let t = await e(n.signal);
+			if (n.signal.aborted) throw new i("CANCELLED", this.stopped ? "session stopped" : "aborted");
+			return t;
+		} catch (e) {
+			if (n.signal.aborted) throw new i("CANCELLED", this.stopped ? "session stopped" : "aborted");
+			if (e instanceof i) throw e;
+			let t = e?.code;
+			if (typeof t == "string" && C.has(t)) {
+				let n = e.reason;
+				throw new i(t, `anchor transport: ${t}`, e.retryable === !0, t === "CONFLICT" && (n === "STALE_VERSION" || n === "IDEMPOTENCY_CONFLICT") ? n : void 0);
 			}
-			throw n === "BUSY" ? new e("CONFLICT", "sync transport busy", !0) : n === "CAPACITY" ? new e("INTERNAL", "sync transport: map exceeds the client capacity") : new e("INTERNAL", "anchor transport failed");
+			throw t === "BUSY" ? new i("CONFLICT", "sync transport busy", !0) : t === "CAPACITY" ? new i("INTERNAL", "sync transport: map exceeds the client capacity") : new i("INTERNAL", "anchor transport failed");
 		} finally {
-			n?.removeEventListener("abort", i), this.inflight.delete(r);
+			t?.removeEventListener("abort", r), this.inflight.delete(n);
 		}
 	}
 	nearbyAnchors(e, t) {
@@ -519,32 +520,32 @@ var C = class {
 	checkScene(e) {
 		return this.unsupported("checkScene");
 	}
-	unsupported(t) {
-		return Promise.reject(new e(this.stopped ? "CANCELLED" : "UNSUPPORTED", `${t}: not implemented by the server yet (sdk-server-v1)`));
+	unsupported(e) {
+		return Promise.reject(new i(this.stopped ? "CANCELLED" : "UNSUPPORTED", `${e}: not implemented by the server yet (sdk-server-v1)`));
 	}
 	stop() {
 		if (!this.stopped) {
 			this.stopped = !0, this.state = "stopped", this.pending = null;
-			let t = [...this.stateHandlers];
+			let e = [...this.stateHandlers];
 			this.poseHandlers.clear(), this.stateHandlers.clear();
-			for (let e of t) e("stopped");
-			for (let t of [...this.waiters]) t.reject(new e("CANCELLED", "session stopped"));
+			for (let t of e) t("stopped");
+			for (let e of [...this.waiters]) e.reject(new i("CANCELLED", "session stopped"));
 			this.waiters.clear();
 			for (let e of [...this.inflight]) e.abort();
 			this.inflight.clear(), this.syncLoop?.stop(), this.sync?.close();
 		}
 		return Promise.resolve();
 	}
-}, w = {
+}, O = {
 	tracking: "tracking",
 	limited: "limited",
 	initializing: "limited",
 	lost: "lost"
 };
-function T(e, t = {}) {
-	let n = t.roomInVo ?? o;
-	if (!i(n)) throw RangeError("roomInVo is not rigid");
-	let r = w[e.state], a = e.pose === null || e.state !== "tracking" && e.state !== "limited" ? { kind: "none" } : e.consistency === "conflict" ? { kind: "conflict" } : {
+function k(e, t = {}) {
+	let n = t.roomInVo ?? u;
+	if (!c(n)) throw RangeError("roomInVo is not rigid");
+	let r = O[e.state], i = e.pose === null || e.state !== "tracking" && e.state !== "limited" ? { kind: "none" } : e.consistency === "conflict" ? { kind: "conflict" } : {
 		kind: "ok",
 		sessionFromRoom: {
 			t: [...n.t],
@@ -555,23 +556,23 @@ function T(e, t = {}) {
 	return {
 		captureMonotonicMs: e.tMs,
 		world: r,
-		fix: a
+		fix: i
 	};
 }
-function E(e) {
-	return e.pose && i(e.pose) ? {
+function A(e) {
+	return e.pose && c(e.pose) ? {
 		t: [...e.pose.t],
 		q: [...e.pose.q]
 	} : null;
 }
 // src/render-pose.ts
-var D = (e) => [
+var j = (e) => [
 	-e[0],
 	-e[1],
 	-e[2],
 	e[3]
 ];
-function O(e) {
+function M(e) {
 	let t = Math.hypot(e[0], e[1], e[2], e[3]) || 1, n = e[3] < 0 ? -1 / t : 1 / t;
 	return [
 		e[0] * n,
@@ -580,8 +581,8 @@ function O(e) {
 		e[3] * n
 	];
 }
-function k(e) {
-	let t = O(e), n = Math.hypot(t[0], t[1], t[2]);
+function N(e) {
+	let t = M(e), n = Math.hypot(t[0], t[1], t[2]);
 	if (n < 1e-12) return [
 		2 * t[0],
 		2 * t[1],
@@ -594,9 +595,9 @@ function k(e) {
 		t[2] / n * r
 	];
 }
-function A(e) {
+function P(e) {
 	let t = Math.hypot(e[0], e[1], e[2]);
-	if (t < 1e-12) return O([
+	if (t < 1e-12) return M([
 		e[0] / 2,
 		e[1] / 2,
 		e[2] / 2,
@@ -610,27 +611,27 @@ function A(e) {
 		Math.cos(t / 2)
 	];
 }
-function j(e, t, r) {
-	let i = k(n(D(e), t));
-	return O(n(e, A([
-		i[0] * r,
-		i[1] * r,
-		i[2] * r
+function F(e, t, n) {
+	let r = N(o(j(e), t));
+	return M(o(e, P([
+		r[0] * n,
+		r[1] * n,
+		r[2] * n
 	])));
 }
-var M = (e, t) => [
+var I = (e, t) => [
 	e[0] * t,
 	e[1] * t,
 	e[2] * t
-], N = (e, t) => [
+], L = (e, t) => [
 	e[0] + t[0],
 	e[1] + t[1],
 	e[2] + t[2]
-], P = (e, t) => [
+], R = (e, t) => [
 	e[0] - t[0],
 	e[1] - t[1],
 	e[2] - t[2]
-], F = (e) => Math.hypot(e[0], e[1], e[2]), I = class {
+], z = (e) => Math.hypot(e[0], e[1], e[2]), B = class {
 	o;
 	last = null;
 	prev = null;
@@ -689,22 +690,22 @@ var M = (e, t) => [
 			0
 		];
 	}
-	push(e, t, r = e) {
+	push(e, t, n = e) {
 		if (!t) {
 			this.reset();
 			return;
 		}
 		if (this.last && e <= this.last.tMs) return;
-		let i = {
+		let r = {
 			tMs: e,
 			pose: {
 				t: [...t.t],
-				q: O(t.q)
+				q: M(t.q)
 			}
-		}, a = this.o.mode === "predict" && this.shown ? this.poseAt(r) : null, o = this.last;
-		if (o && e - o.tMs <= this.o.gapMs) {
-			let t = e - o.tMs, r = this.o.velocityAlpha, a = M(P(i.pose.t, o.pose.t), 1 / t), s = M(k(n(i.pose.q, D(o.pose.q))), 1 / t);
-			this.v = N(M(a, r), M(this.v, 1 - r)), this.w = N(M(s, r), M(this.w, 1 - r));
+		}, i = this.o.mode === "predict" && this.shown ? this.poseAt(n) : null, a = this.last;
+		if (a && e - a.tMs <= this.o.gapMs) {
+			let t = e - a.tMs, n = this.o.velocityAlpha, i = I(R(r.pose.t, a.pose.t), 1 / t), s = I(N(o(r.pose.q, j(a.pose.q))), 1 / t);
+			this.v = L(I(i, n), I(this.v, 1 - n)), this.w = L(I(s, n), I(this.w, 1 - n));
 		} else this.v = [
 			0,
 			0,
@@ -714,7 +715,7 @@ var M = (e, t) => [
 			0,
 			0
 		];
-		if (this.prev = o, this.last = i, this.offT = [
+		if (this.prev = a, this.last = r, this.offT = [
 			0,
 			0,
 			0
@@ -722,9 +723,9 @@ var M = (e, t) => [
 			0,
 			0,
 			0
-		], a) {
-			let e = this.base(r), t = P(a.t, e.t), i = k(n(a.q, D(e.q))), o = F(i) * 180 / Math.PI;
-			F(t) <= this.o.snapM && o <= this.o.snapDeg && (this.offT = t, this.offR = i, this.offAtMs = r);
+		], i) {
+			let e = this.base(n), t = R(i.t, e.t), r = N(o(i.q, j(e.q))), a = z(r) * 180 / Math.PI;
+			z(t) <= this.o.snapM && a <= this.o.snapDeg && (this.offT = t, this.offR = r, this.offAtMs = n);
 		}
 	}
 	pushGyro(e, t) {
@@ -732,23 +733,23 @@ var M = (e, t) => [
 		let n = this.gyro;
 		if (!(n.length && e <= n[n.length - 1].tMs)) for (n.push({
 			tMs: e,
-			w: M(t, .001)
+			w: I(t, .001)
 		}); n.length > 2 && n[0].tMs < e - 1e3;) n.shift();
 	}
-	gyroDelta(e, t, r) {
-		let i = this.gyro;
-		if (!i.length || r - i[i.length - 1].tMs > this.o.gyroMaxAgeMs || i[0].tMs > e) return null;
-		let a = [
+	gyroDelta(e, t, n) {
+		let r = this.gyro;
+		if (!r.length || n - r[r.length - 1].tMs > this.o.gyroMaxAgeMs || r[0].tMs > e) return null;
+		let i = [
 			0,
 			0,
 			0,
 			1
 		];
-		for (let r = 0; r < i.length; r++) {
-			let o = Math.max(e, i[r].tMs), s = Math.min(t, r + 1 < i.length ? i[r + 1].tMs : 1e400);
-			s > o && (a = n(a, A(M(i[r].w, s - o))));
+		for (let n = 0; n < r.length; n++) {
+			let a = Math.max(e, r[n].tMs), s = Math.min(t, n + 1 < r.length ? r[n + 1].tMs : 1e400);
+			s > a && (i = o(i, P(I(r[n].w, s - a))));
 		}
-		return k(a);
+		return N(i);
 	}
 	at(e) {
 		let t = this.poseAt(e);
@@ -760,10 +761,10 @@ var M = (e, t) => [
 	poseAt(e) {
 		let t = this.base(e);
 		if (!t || this.o.mode !== "predict") return t;
-		let r = Math.exp(-Math.max(0, e - this.offAtMs) / this.o.correctionMs);
-		return r < .001 ? t : {
-			t: N(t.t, M(this.offT, r)),
-			q: O(n(A(M(this.offR, r)), t.q))
+		let n = Math.exp(-Math.max(0, e - this.offAtMs) / this.o.correctionMs);
+		return n < .001 ? t : {
+			t: L(t.t, I(this.offT, n)),
+			q: M(o(P(I(this.offR, n)), t.q))
 		};
 	}
 	base(e) {
@@ -775,26 +776,26 @@ var M = (e, t) => [
 			if (!n) return t.pose;
 			let r = t.tMs - n.tMs, i = Math.min(1, Math.max(0, (e - r - n.tMs) / r));
 			return {
-				t: N(n.pose.t, M(P(t.pose.t, n.pose.t), i)),
-				q: j(n.pose.q, t.pose.q, i)
+				t: L(n.pose.t, I(R(t.pose.t, n.pose.t), i)),
+				q: F(n.pose.q, t.pose.q, i)
 			};
 		}
-		let r = Math.min(this.o.maxHorizonMs, Math.max(0, e - t.tMs)), i = N(t.pose.t, M(this.v, r)), a = r > 0 ? this.gyroDelta(t.tMs, t.tMs + r, e) : null;
-		return a ? {
-			t: i,
-			q: O(n(t.pose.q, A(a)))
+		let n = Math.min(this.o.maxHorizonMs, Math.max(0, e - t.tMs)), r = L(t.pose.t, I(this.v, n)), i = n > 0 ? this.gyroDelta(t.tMs, t.tMs + n, e) : null;
+		return i ? {
+			t: r,
+			q: M(o(t.pose.q, P(i)))
 		} : {
-			t: i,
-			q: O(n(A(M(this.w, r)), t.pose.q))
+			t: r,
+			q: M(o(P(I(this.w, n)), t.pose.q))
 		};
 	}
-}, L = (e, t) => [
+}, V = (e, t) => [
 	e[0] * t[0] + e[1] * t[1] + e[2] * t[2],
 	e[3] * t[0] + e[4] * t[1] + e[5] * t[2],
 	e[6] * t[0] + e[7] * t[1] + e[8] * t[2]
 ];
 // ../../prototypes/visual-tracking/src/imu.ts
-function R(e = 0) {
+function H(e = 0) {
 	let t = e * Math.PI / 180, n = Math.round(Math.cos(t) * 1e9) / 1e9, r = Math.round(Math.sin(t) * 1e9) / 1e9;
 	return [
 		n,
@@ -809,16 +810,16 @@ function R(e = 0) {
 	];
 }
 // ../../prototypes/visual-tracking/src/sensors.ts
-async function z(e) {
+async function U(e) {
 	try {
 		return (await navigator.permissions.query({ name: e })).state !== "denied";
 	} catch {
 		return !0;
 	}
 }
-function B(e, t, n) {
+function W(e, t, n) {
 	let r = globalThis.Gyroscope, i = globalThis.Accelerometer;
-	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([z("gyroscope"), z("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
+	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([U("gyroscope"), U("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
 		let o, s;
 		try {
 			o = new r({
@@ -863,7 +864,7 @@ function B(e, t, n) {
 		}, 1500);
 	}));
 }
-async function V(e, t, n) {
+async function G(e, t, n) {
 	if (typeof DeviceMotionEvent > "u") return t.push("DeviceMotionEvent недоступен"), null;
 	let r = DeviceMotionEvent;
 	if (r.requestPermission && await r.requestPermission().catch(() => "denied") !== "granted") return t.push("devicemotion: нет разрешения"), null;
@@ -892,9 +893,9 @@ async function V(e, t, n) {
 		stop: () => window.removeEventListener("devicemotion", a)
 	};
 }
-async function H(e, t = 60) {
+async function K(e, t = 60) {
 	let n = [];
-	return await B(t, e, n) || await V(e, n, t) || {
+	return await W(t, e, n) || await G(e, n, t) || {
 		info: {
 			api: "none",
 			requestedHz: t,
@@ -904,12 +905,12 @@ async function H(e, t = 60) {
 	};
 }
 // ../../prototypes/visual-tracking/src/frame-loop.ts
-function U(e, t) {
+function q(e, t) {
 	if (!e.length) return NaN;
 	let n = [...e].sort((e, t) => e - t);
 	return n[Math.min(n.length - 1, Math.max(0, Math.ceil(t / 100 * n.length) - 1))];
 }
-var W = class {
+var J = class {
 	send;
 	now;
 	busy = !1;
@@ -952,19 +953,19 @@ var W = class {
 			dropped: this.dropped,
 			done: this.doneN,
 			errors: this.errors,
-			workerMsP50: U(this.ms, 50),
-			workerMsP95: U(this.ms, 95),
+			workerMsP50: q(this.ms, 50),
+			workerMsP95: q(this.ms, 95),
 			fps: this.fps
 		};
 	}
 };
 // ../../prototypes/visual-tracking/src/runtime.ts
-function G(e, t, n, r) {
+function Y(e, t, n, r) {
 	let i = r ?? [
 		0,
 		0,
 		0
-	], a = L(t, [
+	], a = V(t, [
 		e.gyro[0] - i[0],
 		e.gyro[1] - i[1],
 		e.gyro[2] - i[2]
@@ -978,14 +979,14 @@ function G(e, t, n, r) {
 		]
 	};
 }
-async function K(e) {
+async function X(e) {
 	let { id: t, sizeM: n } = e.marker;
 	if (!(Number.isInteger(t) && t >= 0 && t < 250)) throw RangeError("marker id must be 0..249");
 	if (!(n > .02 && n < 2)) throw RangeError("marker size must be 0.02..2 m");
 	if (!e.stream && !navigator.mediaDevices?.getUserMedia) throw Error("camera API unavailable (https or localhost needed)");
-	let r = [], i = /* @__PURE__ */ new Set(), a = R(screen.orientation?.angle ?? 0), o = null, s = null, c = e.imu === !1 ? null : await H((e) => {
+	let r = [], i = /* @__PURE__ */ new Set(), a = H(screen.orientation?.angle ?? 0), o = null, s = null, c = e.imu === !1 ? null : await K((e) => {
 		if (r.push(e), r.length > 600 && r.shift(), o === null || !i.size) return;
-		let t = G(e, a, o, s);
+		let t = Y(e, a, o, s);
 		for (let e of i) e(t.tMs, t.omega);
 	}), l = !e.stream, u;
 	try {
@@ -1013,7 +1014,7 @@ async function K(e) {
 	}), g = /* @__PURE__ */ new Set(), _ = /* @__PURE__ */ new Set(), v = (typeof OffscreenCanvas < "u" ? new OffscreenCanvas(f, p) : Object.assign(document.createElement("canvas"), {
 		width: f,
 		height: p
-	})).getContext("2d", { willReadFrequently: !0 }), y = null, b = 0, x = (e, t = []) => h.postMessage(e, t), S = new W((e) => {
+	})).getContext("2d", { willReadFrequently: !0 }), y = null, b = 0, x = (e, t = []) => h.postMessage(e, t), S = new J((e) => {
 		v.drawImage(d, 0, 0, f, p);
 		let t = v.getImageData(0, 0, f, p), n = t.data.buffer;
 		y && y.byteLength === n.byteLength && (new Uint8ClampedArray(y).set(t.data), n = y, y = null);
@@ -1107,7 +1108,7 @@ async function K(e) {
 	};
 }
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/cv.js
-var q = {};
+var Z = {};
 (function() {
 	var e = e || {};
 	this.CV = e, e.Image = function(e, t, n) {
@@ -1338,11 +1339,11 @@ var q = {};
 		for (c = -2; c < i; ++c) t[o++] = 0;
 		return t;
 	};
-}).call(q);
+}).call(Z);
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/aruco.js
-var J = {};
+var Q = {};
 (function() {
-	var e = {}, t = q.CV;
+	var e = {}, t = Z.CV;
 	this.AR = e, e.DICTIONARIES = {
 		ARUCO: {
 			nBits: 25,
@@ -2775,13 +2776,13 @@ var J = {};
 		for (var n = [], r = e.length, i = 0; i < r; ++i) n[i] = e[(t + i) % r];
 		return n;
 	};
-}).call(J);
+}).call(Q);
 // ../../prototypes/marker-core/src/detector.ts
-var Y = "ARUCO_MIP_36h12", X = J.AR;
-function Z(e) {
-	return new X.Dictionary(Y).generateSVG(e);
+var $ = "ARUCO_MIP_36h12", ee = Q.AR;
+function te(e) {
+	return new ee.Dictionary($).generateSVG(e);
 }
 // bundle/index.ts
-var Q = "0.1.0";
-export { Q as AR_MAP_WEB_BUNDLE, e as ArMapSdkError, o as IDENTITY_POSE, h as LOCAL_CONVENTION, C as MarkerSpatialSession, I as RenderPoseFilter, b as anchorPoseFromSession, s as composePose, r as finite, c as invertPose, i as isRigid, Z as markerSvg, a as normalizeAngle, m as poseFromEngine, p as poseToEngine, n as qMul, t as qRotate, A as quatExp, f as quatFromEngine, k as quatLog, d as quatToEngine, j as slerp, K as startVoTracking, u as vecFromEngine, l as vecToEngine, E as voCameraPose, T as voFrameSample };
+var ne = "0.1.0";
+export { ne as AR_MAP_WEB_BUNDLE, i as ArMapSdkError, u as IDENTITY_POSE, y as LOCAL_CONVENTION, D as MarkerSpatialSession, B as RenderPoseFilter, e as WorldTrackingMonitor, w as anchorPoseFromSession, d as composePose, t as eighthWallWorldTracking, s as finite, f as invertPose, c as isRigid, te as markerSvg, l as normalizeAngle, v as poseFromEngine, _ as poseToEngine, o as qMul, a as qRotate, P as quatExp, g as quatFromEngine, N as quatLog, h as quatToEngine, F as slerp, X as startVoTracking, m as vecFromEngine, p as vecToEngine, A as voCameraPose, k as voFrameSample, n as voWorldTracking, r as xrWorldTracking };
 

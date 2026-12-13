@@ -2080,14 +2080,18 @@ export class Game {
     const m = this.mode;
     const scanning = !!m && (m.kind === 'ar' || m.kind === 'slam' || m.kind === 'armap') && !(m as unknown as { floorFound(): boolean }).floorFound();
     const tip = scanning && this.floorSearchSeconds() > 3.5;
-    if (scanning !== this.wasScanning || tip !== this.wasTip || (scanning && m?.kind === 'armap' && this.armapHint !== this.armapShown)) {
+    const lost = !scanning && m?.worldTracking?.() === 'lost';
+    if (scanning !== this.wasScanning || tip !== this.wasTip || lost !== this.wasLost || (scanning && m?.kind === 'armap' && this.armapHint !== this.armapShown)) {
       this.wasScanning = scanning;
       this.wasTip = tip;
+      this.wasLost = lost;
       this.renderGuide();
     }
   }
   private wasScanning = false;
   private wasTip = false;
+  /** The phone lost the room after tracking it (any AR mode, ar-map's one tracking state). */
+  private wasLost = false;
   /** AR Map: what the player is asked to do now, and what the guide shows. */
   private armapHint: ArMapHint = null;
   private armapShown: ArMapHint = null;
@@ -2149,6 +2153,12 @@ export class Game {
       text = t('scan.floor');
       if (this.wasTip) sub = t('scan.floorTip');
       step = 1;
+    } else if (this.wasLost) {
+      // Tracking dropped (dark, blank wall, fast move): placing would put things in the wrong spot.
+      ico = 'phone';
+      text = t(m.kind === 'armap' ? 'armap.lost' : 'track.lost');
+      sub = t('track.lostTip');
+      tone = 'bad';
     } else if (rs) {
       ico = rs.spec.kind === 'lights' ? 'bulb' : 'sparkles';
       const left = Math.max(0, rs.left).toFixed(1);

@@ -28,7 +28,7 @@ import {
 import { ItemRenderer } from '../render/itemRenderer';
 import type { ViewMode } from '../modes/types';
 
-export type PlacingHint = PlaceFailure | 'aim_floor' | 'aim_tree' | 'aim_surface' | 'aim_wall' | 'wall_ar_only' | 'no_free_slot' | null;
+export type PlacingHint = PlaceFailure | 'aim_floor' | 'aim_tree' | 'aim_surface' | 'aim_wall' | 'wall_ar_only' | 'no_free_slot' | 'tracking_lost' | null;
 
 export interface PlacingState {
   def: ItemDef;
@@ -165,7 +165,7 @@ export class PlacementController {
   private updateReticle(): void {
     const mode = this.ctx.mode();
     const st = this.placing;
-    const show = !!mode?.needsAnchor && mode.aimsWithCentre && (!st || st.def.placement === 'floor');
+    const show = !!mode?.needsAnchor && mode.aimsWithCentre && (!st || st.def.placement === 'floor') && mode.worldTracking?.() !== 'lost';
     const p = show ? mode!.floorPoint() : null;
     if (!p) {
       this.reticle.setEnabled(false);
@@ -234,6 +234,8 @@ export class PlacementController {
       ...(st.moving ? { movingId: st.moving.id } : {}),
     };
     const rot = quatFromYaw(def.placement === 'hang' ? 0 : st.yaw);
+    // The phone lost the room: wherever the aim points now is not where the item would end up.
+    if (mode.worldTracking?.() === 'lost') return { candidate: null, valid: false, hint: 'tracking_lost', display: null };
 
     if (def.placement === 'wall') return this.onWall(st, mode, base);
 

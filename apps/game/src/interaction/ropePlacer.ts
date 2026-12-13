@@ -172,6 +172,8 @@ export class RopePlacer {
    * otherwise the floor. In space coordinates.
    */
   private aimPoint(mode: ViewMode): RopePoint | null {
+    // Without tracking the aim points nowhere real.
+    if (mode.worldTracking?.() === 'lost') return null;
     const ray = mode.aimRay();
     let hitId: string | null = null;
     const hit = this.ctx.scene.pickWithRay(ray, (m) => {

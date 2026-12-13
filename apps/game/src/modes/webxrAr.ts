@@ -22,6 +22,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { rayFloorIntersection, type CameraFrame, type LightReading, type ViewMode } from './types';
 import { DepthAim, pickSurface } from './arDepth';
 import { track } from '../telemetry';
+import { WorldTrackingMonitor, xrWorldTracking, type WorldTrackingState } from '@ar-map/sdk-web/world-tracking';
 import type { HandOccluder } from './handOccluder';
 
 export { isArSupported } from './arSupport';
@@ -42,6 +43,8 @@ export class WebXrArMode implements ViewMode {
   private lastNormal: Vector3 | null = null;
   private floor: number | null = null;
   private startedAt = performance.now();
+  /** Tracking state of the phone's AR, debounced (ar-map SDK). */
+  private readonly world = new WorldTrackingMonitor(performance.now());
   /** Recent heights of surfaces hit, to find the floor among tables and noise. */
   private heights: number[] = [];
   private ended = false;
@@ -227,6 +230,11 @@ export class WebXrArMode implements ViewMode {
     // The hand network loads a few seconds in: the camera and tracking come first.
     if (mode.camAccess) window.setTimeout(() => void mode.startHand(scene), HAND_DELAY_MS);
     mode.startedAt = performance.now();
+    mode.world.reset(mode.startedAt);
+    {
+      const sm = xr.baseExperience.sessionManager;
+      sm.onXRFrameObservable.add((frame) => mode.world.update(performance.now(), xrWorldTracking(frame.getViewerPose(sm.referenceSpace))));
+    }
     const session = xr.baseExperience.sessionManager.session;
     // AR glasses (Quest's browser) start AR but can't show the page's buttons
     // over it: without the shop and menu the game can't be played there.
@@ -332,6 +340,10 @@ export class WebXrArMode implements ViewMode {
    */
   floorFound(): boolean {
     return this.floor !== null || performance.now() - this.startedAt > FLOOR_WAIT_MS;
+  }
+
+  worldTracking(): WorldTrackingState {
+    return this.world.state(performance.now());
   }
 
   /** True only when the floor was actually measured, not estimated. */

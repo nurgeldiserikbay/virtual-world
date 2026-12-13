@@ -2,6 +2,7 @@ import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import type { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { WorldTrackingState } from '@ar-map/sdk-web/world-tracking';
 
 export type ModeKind = 'ar' | 'slam' | 'armap' | 'camera' | '3d' | 'room';
 
@@ -30,6 +31,12 @@ export interface ViewMode {
   surfaceHit?(): { point: Vector3; normal: Vector3 } | null;
   /** How the real surroundings are lit, so items match them (AR and camera modes). */
   light?(): LightReading | null;
+  /**
+   * Real-world tracking now, in the ar-map platform's one vocabulary
+   * (WorldTrackingMonitor): initializing, tracking, limited, lost. Modes
+   * without world tracking (plain camera, 3D) don't have it.
+   */
+  worldTracking?(): WorldTrackingState;
   /** Called on a tap that is not on the UI. */
   onTap: (() => void) | null;
   dispose(): void;
