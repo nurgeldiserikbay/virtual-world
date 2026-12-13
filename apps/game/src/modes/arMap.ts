@@ -9,6 +9,8 @@ import { EYE_HEIGHT } from './cameraGyro';
 import { cameraInWorld, hintFor, realFloorAt, screenFovY, type ArMapHint } from './arMapPose';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
 import { VideoLight } from './videoLight';
+import { roomOcclusionWanted } from './roomOcclusion';
+import { RoomOccluder } from './roomOccluder';
 
 /**
  * World tracking from the ar-map platform (github.com/nurgeldiserikbay/ar-map)
@@ -67,6 +69,9 @@ export class ArMapMode implements ViewMode {
   private geometry: RoomGeometry | null = null;
   private geometryBusy = false;
   private geometryTimer = 0;
+  /** Invisible depth-only mesh of the real walls and furniture (see roomOcclusion.ts). */
+  private occluder: RoomOccluder | null = null;
+  private occluderInfo = '';
 
   private constructor(
     private readonly scene: Scene,
@@ -140,12 +145,21 @@ export class ArMapMode implements ViewMode {
     this.geometryBusy = true;
     try {
       const g = await this.tracking.roomGeometry();
-      if (!this.disposed && g) this.geometry = g;
+      if (!this.disposed && g) {
+        this.geometry = g;
+        if (roomOcclusionWanted()) this.updateOccluder(g);
+      }
     } catch (e) {
       console.warn('ar-map room geometry:', e);
     } finally {
       this.geometryBusy = false;
     }
+  }
+
+  private updateOccluder(g: RoomGeometry): void {
+    this.occluder ??= new RoomOccluder(this.scene);
+    this.occluder.update(g);
+    this.occluderInfo = ` occl w${this.occluder.walls} b${this.occluder.boxes}`;
   }
 
   realFloor(p: Vector3, radiusM: number): 'free' | 'blocked' | 'unknown' {
@@ -194,7 +208,7 @@ export class ArMapMode implements ViewMode {
       `ar-map ${o.state}/${o.source ?? '-'} map ${o.stats.landmarks} inl ${o.stats.inliers} ` +
       `${s.fps.toFixed(0)}fps p95 ${s.workerMsP95.toFixed(0)}ms drop ${s.dropped}/${s.sent + s.dropped} ` +
       `K ${f.intrinsics} core ${f.core.vision}${f.perf ? ` lvl ${f.perf.level}` : ''}` +
-      (this.geometry ? ` room w${this.geometry.walls.length} o${this.geometry.obstacles.length}` : '')
+      (this.geometry ? ` room w${this.geometry.walls.length} o${this.geometry.obstacles.length}${this.occluderInfo}` : '')
     );
   }
 
@@ -209,6 +223,8 @@ export class ArMapMode implements ViewMode {
     this.session = null;
     this.scene.onPointerObservable.remove(this.obs);
     this.scene.onBeforeRenderObservable.remove(this.renderObs);
+    this.occluder?.dispose();
+    this.occluder = null;
     this.video.srcObject = null;
     this.video.hidden = true;
     this.camera.dispose();
