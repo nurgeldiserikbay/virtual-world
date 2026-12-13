@@ -41,6 +41,14 @@ export interface TrackerConfig {
     kltRadius: number;
     /** Inliers needed for `tracking` / `limited`. */
     minInliers: number;
+    /** Image scales searched by global relocalisation in a session (1 = as is; 0.67 enlarges, 1.5 shrinks). */
+    relocScales: number[];
+    /**
+     * Scales searched while finding a loaded prior map before the first pose of
+     * the session: the second visit may stand 1–2 m from where the map was made,
+     * and BRIEF does not survive a 1.5× change of distance (bench/print-run.ts).
+     */
+    priorRelocScales: number[];
     limitedInliers: number;
     /** Assumed image noise of tracked points, px (uncalibrated). */
     assumedSigmaPx: number;
@@ -306,6 +314,9 @@ export declare class VisualTracker {
     private keyframes;
     private nextId;
     private state;
+    /** A prior map was loaded and this session has not yet had a pose. */
+    private priorLoaded;
+    private everPosed;
     private lastT;
     private prevT;
     private lastTMs;

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { RoomGeometry } from '@ar-map/sdk-web';
-import { OBSTACLE_SHRINK_M, WALL_BACKOFF_M, occluderMesh, roomOcclusionWanted } from '../src/modes/roomOcclusion';
+import { roomOccluderMesh, type RoomGeometry } from '@ar-map/sdk-web';
+import { roomOcclusionWanted } from '../src/modes/roomOcclusion';
+
+// Platform defaults (ar-map roomOccluderMesh): walls 6 cm back, boxes 3 cm in.
+const WALL_BACKOFF_M = 0.06;
+const OBSTACLE_SHRINK_M = 0.03;
+const occluderMesh = (g: RoomGeometry) => roomOccluderMesh(g, { handedness: 'lh' });
 
 const geometry: RoomGeometry = {
   version: 'room-geometry-v0',
@@ -14,9 +19,9 @@ const geometry: RoomGeometry = {
   grid: null,
 };
 
-describe('room occlusion mesh', () => {
+describe('room occlusion mesh from the platform, in this game\'s frame', () => {
   const m = occluderMesh(geometry);
-  const pts = Array.from({ length: m.positions.length / 3 }, (_, i) => m.positions.slice(i * 3, i * 3 + 3) as [number, number, number]);
+  const pts = Array.from({ length: m.positions.length / 3 }, (_, i) => Array.from(m.positions.slice(i * 3, i * 3 + 3)) as [number, number, number]);
 
   it('has one wall quad and one box (top and four sides)', () => {
     expect(m.walls).toBe(1);
