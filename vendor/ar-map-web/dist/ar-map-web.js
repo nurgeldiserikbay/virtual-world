@@ -631,7 +631,7 @@ var I = (e, t) => [
 	e[0] - t[0],
 	e[1] - t[1],
 	e[2] - t[2]
-], z = (e) => Math.hypot(e[0], e[1], e[2]), B = class {
+], z = (e) => Math.hypot(e[0], e[1], e[2]), ee = class {
 	o;
 	last = null;
 	prev = null;
@@ -789,13 +789,13 @@ var I = (e, t) => [
 			q: M(o(P(I(this.w, n)), t.pose.q))
 		};
 	}
-}, V = (e, t) => [
+}, B = (e, t) => [
 	e[0] * t[0] + e[1] * t[1] + e[2] * t[2],
 	e[3] * t[0] + e[4] * t[1] + e[5] * t[2],
 	e[6] * t[0] + e[7] * t[1] + e[8] * t[2]
 ];
 // ../../prototypes/visual-tracking/src/imu.ts
-function H(e = 0) {
+function te(e = 0) {
 	let t = e * Math.PI / 180, n = Math.round(Math.cos(t) * 1e9) / 1e9, r = Math.round(Math.sin(t) * 1e9) / 1e9;
 	return [
 		n,
@@ -810,16 +810,16 @@ function H(e = 0) {
 	];
 }
 // ../../prototypes/visual-tracking/src/sensors.ts
-async function U(e) {
+async function V(e) {
 	try {
 		return (await navigator.permissions.query({ name: e })).state !== "denied";
 	} catch {
 		return !0;
 	}
 }
-function W(e, t, n) {
+function ne(e, t, n) {
 	let r = globalThis.Gyroscope, i = globalThis.Accelerometer;
-	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([U("gyroscope"), U("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
+	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([V("gyroscope"), V("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
 		let o, s;
 		try {
 			o = new r({
@@ -864,7 +864,7 @@ function W(e, t, n) {
 		}, 1500);
 	}));
 }
-async function G(e, t, n) {
+async function re(e, t, n) {
 	if (typeof DeviceMotionEvent > "u") return t.push("DeviceMotionEvent недоступен"), null;
 	let r = DeviceMotionEvent;
 	if (r.requestPermission && await r.requestPermission().catch(() => "denied") !== "granted") return t.push("devicemotion: нет разрешения"), null;
@@ -893,9 +893,9 @@ async function G(e, t, n) {
 		stop: () => window.removeEventListener("devicemotion", a)
 	};
 }
-async function K(e, t = 60) {
+async function ie(e, t = 60) {
 	let n = [];
-	return await W(t, e, n) || await G(e, n, t) || {
+	return await ne(t, e, n) || await re(e, n, t) || {
 		info: {
 			api: "none",
 			requestedHz: t,
@@ -905,12 +905,12 @@ async function K(e, t = 60) {
 	};
 }
 // ../../prototypes/visual-tracking/src/frame-loop.ts
-function q(e, t) {
+function H(e, t) {
 	if (!e.length) return NaN;
 	let n = [...e].sort((e, t) => e - t);
 	return n[Math.min(n.length - 1, Math.max(0, Math.ceil(t / 100 * n.length) - 1))];
 }
-var J = class {
+var U = class {
 	send;
 	now;
 	busy = !1;
@@ -953,19 +953,19 @@ var J = class {
 			dropped: this.dropped,
 			done: this.doneN,
 			errors: this.errors,
-			workerMsP50: q(this.ms, 50),
-			workerMsP95: q(this.ms, 95),
+			workerMsP50: H(this.ms, 50),
+			workerMsP95: H(this.ms, 95),
 			fps: this.fps
 		};
 	}
 };
 // ../../prototypes/visual-tracking/src/runtime.ts
-function Y(e, t, n, r) {
+function W(e, t, n, r) {
 	let i = r ?? [
 		0,
 		0,
 		0
-	], a = V(t, [
+	], a = B(t, [
 		e.gyro[0] - i[0],
 		e.gyro[1] - i[1],
 		e.gyro[2] - i[2]
@@ -979,14 +979,14 @@ function Y(e, t, n, r) {
 		]
 	};
 }
-async function X(e) {
+async function G(e) {
 	let { id: t, sizeM: n } = e.marker;
 	if (!(Number.isInteger(t) && t >= 0 && t < 250)) throw RangeError("marker id must be 0..249");
 	if (!(n > .02 && n < 2)) throw RangeError("marker size must be 0.02..2 m");
 	if (!e.stream && !navigator.mediaDevices?.getUserMedia) throw Error("camera API unavailable (https or localhost needed)");
-	let r = [], i = /* @__PURE__ */ new Set(), a = H(screen.orientation?.angle ?? 0), o = null, s = null, c = e.imu === !1 ? null : await K((e) => {
+	let r = [], i = /* @__PURE__ */ new Set(), a = te(screen.orientation?.angle ?? 0), o = null, s = null, c = e.imu === !1 ? null : await ie((e) => {
 		if (r.push(e), r.length > 600 && r.shift(), o === null || !i.size) return;
-		let t = Y(e, a, o, s);
+		let t = W(e, a, o, s);
 		for (let e of i) e(t.tMs, t.omega);
 	}), l = !e.stream, u;
 	try {
@@ -1006,7 +1006,7 @@ async function X(e) {
 	d.srcObject !== u && (d.srcObject = u), d.muted = !0, d.playsInline = !0, await d.play(), d.videoWidth || await new Promise((e) => d.addEventListener("loadedmetadata", () => e(), { once: !0 }));
 	let f = Math.round(e.width ?? 480), p = Math.round(f * d.videoHeight / d.videoWidth / 2) * 2, m = u.getVideoTracks()[0]?.getSettings(), h = e.createWorker ? e.createWorker() : new Worker(new URL(
 		/* @vite-ignore */
-		new URL("assets/worker-BQzmqEHR.js", import.meta.url).href,
+		new URL("assets/worker-CzyThuU7.js", import.meta.url).href,
 		"" + import.meta.url
 	), {
 		type: "module",
@@ -1014,14 +1014,14 @@ async function X(e) {
 	}), g = /* @__PURE__ */ new Set(), _ = /* @__PURE__ */ new Set(), v = (typeof OffscreenCanvas < "u" ? new OffscreenCanvas(f, p) : Object.assign(document.createElement("canvas"), {
 		width: f,
 		height: p
-	})).getContext("2d", { willReadFrequently: !0 }), y = null, b = 0, x = (e, t = []) => h.postMessage(e, t), S = new J((e) => {
+	})).getContext("2d", { willReadFrequently: !0 }), y = null, b = /* @__PURE__ */ new Map(), x = 0, S = 0, C = (e, t = []) => h.postMessage(e, t), w = new U((e) => {
 		v.drawImage(d, 0, 0, f, p);
 		let t = v.getImageData(0, 0, f, p), n = t.data.buffer;
 		y && y.byteLength === n.byteLength && (new Uint8ClampedArray(y).set(t.data), n = y, y = null);
 		let i = r;
-		r = [], x({
+		r = [], C({
 			type: "frame",
-			seq: ++b,
+			seq: ++S,
 			tMs: e,
 			width: f,
 			height: p,
@@ -1032,12 +1032,17 @@ async function X(e) {
 	h.onmessage = (e) => {
 		let t = e.data;
 		if (t.type === "snapshot") return;
+		if (t.type === "geometry") {
+			let e = b.get(t.id);
+			b.delete(t.id), e?.(t.geometry);
+			return;
+		}
 		if (t.buffer && (y = t.buffer), t.type === "error") {
-			S.done(null);
+			w.done(null);
 			for (let e of _) e(t.message);
 			return;
 		}
-		S.done(t.workerMs), o = t.out.imu?.offsetMs ?? o, s = t.out.imu?.gyroBias ?? s;
+		w.done(t.workerMs), o = t.out.imu?.offsetMs ?? o, s = t.out.imu?.gyroBias ?? s;
 		let n = {
 			out: t.out,
 			K: t.K,
@@ -1052,7 +1057,7 @@ async function X(e) {
 		for (let e of g) e(n);
 	}, h.onerror = (e) => {
 		for (let t of _) t(e.message || "worker error");
-	}, x({
+	}, C({
 		type: "start",
 		cfg: {
 			markerId: t,
@@ -1071,16 +1076,16 @@ async function X(e) {
 		ba: e.core === "ts" ? "ts" : "wasm",
 		vision: e.core === "ts" ? "ts" : "wasm"
 	});
-	let C = !0, w = () => {
-		if (!C) return;
+	let T = !0, E = () => {
+		if (!T) return;
 		let e = d;
-		e.requestVideoFrameCallback ? e.requestVideoFrameCallback((e, t) => T(t?.captureTime ?? e)) : requestAnimationFrame(() => T(performance.now()));
-	}, T = (e) => {
-		if (!C) return;
+		e.requestVideoFrameCallback ? e.requestVideoFrameCallback((e, t) => D(t?.captureTime ?? e)) : requestAnimationFrame(() => D(performance.now()));
+	}, D = (e) => {
+		if (!T) return;
 		let t = performance.now();
-		S.offer(e > 0 && e <= t + 1 ? e : t), w();
+		w.offer(e > 0 && e <= t + 1 ? e : t), E();
 	};
-	return w(), {
+	return E(), {
 		info: {
 			width: f,
 			height: p,
@@ -1094,21 +1099,261 @@ async function X(e) {
 		onFrame(e) {
 			return g.add(e), () => g.delete(e);
 		},
+		roomGeometry(e) {
+			if (!T) return Promise.resolve(null);
+			let t = ++x;
+			return new Promise((n) => {
+				b.set(t, n), C({
+					type: "geometry",
+					id: t,
+					...e && "floorY" in e ? { floorY: e.floorY } : {}
+				});
+			});
+		},
 		onGyro(e) {
 			return i.add(e), () => i.delete(e);
 		},
 		onError(e) {
 			return _.add(e), () => _.delete(e);
 		},
-		stats: () => S.stats(),
-		reset: () => x({ type: "reset" }),
+		stats: () => w.stats(),
+		reset: () => C({ type: "reset" }),
 		stop() {
-			C && (C = !1, g.clear(), i.clear(), _.clear(), h.terminate(), c?.stop(), l && u.getTracks().forEach((e) => e.stop()));
+			if (T) {
+				T = !1, g.clear(), i.clear();
+				for (let e of b.values()) e(null);
+				b.clear(), _.clear(), h.terminate(), c?.stop(), l && u.getTracks().forEach((e) => e.stop());
+			}
 		}
 	};
 }
+// ../../prototypes/visual-tracking/src/room-geometry.ts
+var K = 1, q = 2, J = 3;
+function ae(e) {
+	let t = e >>> 0;
+	return () => {
+		t = t + 0x6d2b79f5 >>> 0;
+		let e = t;
+		return e = Math.imul(e ^ e >>> 15, e | 1), e ^= e + Math.imul(e ^ e >>> 7, e | 61), ((e ^ e >>> 14) >>> 0) / 4294967296;
+	};
+}
+var Y = (e, t) => {
+	if (!e.length) return NaN;
+	let n = [...e].sort((e, t) => e - t);
+	return n[Math.min(n.length - 1, Math.max(0, Math.round(t * (n.length - 1))))];
+};
+function X(e, t) {
+	if (!e.length) return [];
+	let n = .02, r = Math.min(...e), i = Math.floor((Math.max(...e) - r) / n) + 1, a = new Float64Array(i);
+	for (let t of e) a[Math.floor((t - r) / n)] += 1;
+	let o = new Float64Array(i);
+	for (let e = 0; e < i; e++) o[e] = (a[e - 1] ?? 0) + a[e] + (a[e + 1] ?? 0);
+	let s = [];
+	for (let e = 0; e < i; e++) o[e] < t || o[e] < (o[e - 1] ?? 0) || o[e] < (o[e + 1] ?? 0) || s.length && e - Math.round((s[s.length - 1].y - r) / n) < 3 || s.push({
+		y: r + (e + .5) * n,
+		count: o[e]
+	});
+	return s;
+}
+function oe(e, t, n) {
+	let r = .5, i = e.filter((e) => e[1] > t - .2 && e[1] < t + .35), a = /* @__PURE__ */ new Map();
+	return (e, o) => {
+		let s = Math.floor(e / r), c = Math.floor(o / r), l = `${s},${c}`, u = a.get(l);
+		if (u !== void 0) return u;
+		let d = (s + .5) * r, f = (c + .5) * r, p = i.filter((e) => Math.hypot(e[0] - d, e[2] - f) < .75).map((e) => e[1]), m = t;
+		if (p.length >= 3) {
+			let e = t - .2, r = /* @__PURE__ */ new Uint16Array(28);
+			for (let t of p) r[Math.min(27, Math.max(0, Math.floor((t - e) / .02)))] += 1;
+			for (let t = 0; t < 28; t++) if ((r[t - 1] ?? 0) + r[t] + (r[t + 1] ?? 0) >= 3) {
+				let r = p.filter((r) => Math.abs(r - (e + (t + .5) * .02)) < Math.max(n, .03));
+				m = r.length ? Y(r, .5) : e + (t + .5) * .02;
+				break;
+			}
+		}
+		return a.set(l, m), m;
+	};
+}
+function Z(e, t, n) {
+	let r = e.filter((e) => Math.abs(e - t) < n);
+	return r.length ? {
+		y: Y(r, .5),
+		points: r.length
+	} : null;
+}
+function se(e, t = {}) {
+	let n = {
+		floorY: t.floorY ?? null,
+		minSeen: t.minSeen ?? 3,
+		cellM: t.cellM ?? .1,
+		planeTolM: t.planeTolM ?? .03,
+		wallMinSpanM: t.wallMinSpanM ?? .6,
+		wallMinPoints: t.wallMinPoints ?? 15,
+		wallMinTopM: t.wallMinTopM ?? 1.2,
+		obstacleMinH: t.obstacleMinH ?? .2,
+		obstacleMaxH: t.obstacleMaxH ?? 1.9,
+		obstacleCellPoints: t.obstacleCellPoints ?? 1,
+		obstacleLinkM: t.obstacleLinkM ?? .25,
+		obstacleMinPoints: t.obstacleMinPoints ?? 8,
+		floorReachM: t.floorReachM ?? .3,
+		wallBandM: t.wallBandM ?? .12,
+		obstacleMinTopM: t.obstacleMinTopM ?? .25,
+		seed: t.seed ?? 1
+	}, r = e.filter((e) => (e.seen ?? n.minSeen) >= n.minSeen && e.X.every(Number.isFinite)).map((e) => e.X), i = {
+		version: "room-geometry-v0",
+		points: {
+			used: r.length,
+			total: e.length
+		},
+		floor: null,
+		ceiling: null,
+		walls: [],
+		obstacles: [],
+		grid: null
+	};
+	if (r.length < 10) return i;
+	let a = r.map((e) => e[1]), o = X(a, Math.max(12, .04 * r.length)), s = n.floorY ?? o[0]?.y ?? null;
+	i.floor = s === null ? null : Z(a, s, n.floorY === null ? n.planeTolM : .06), i.floor && i.floor.points < 5 && (i.floor = null);
+	let c = i.floor?.y ?? Y(a, .02), l = o.filter((e) => e.y > c + 1.8).pop();
+	i.ceiling = l ? Z(a, l.y, n.planeTolM) : null;
+	let u = i.ceiling?.y ?? 1e400, d = oe(r, c, n.planeTolM), f = (e, t) => d(e, t), p = (e) => Math.abs(e[1] - f(e[0], e[2])) < n.planeTolM * 1.5, m = (e) => Math.abs(e[1] - u) < n.planeTolM * 1.5, h = ae(n.seed), g = r.filter((e) => !p(e) && !m(e));
+	for (let e = 0; e < 8 && g.length >= n.wallMinPoints; e++) {
+		let e = null, t = g.length, r = new Float64Array(t), a = new Float64Array(t);
+		for (let e = 0; e < t; e++) r[e] = g[e][0], a[e] = g[e][2];
+		let o = n.planeTolM;
+		for (let n = 0; n < 300; n++) {
+			let n = Math.floor(h() * t), i = Math.floor(h() * t), s = r[i] - r[n], c = a[i] - a[n], l = Math.hypot(s, c);
+			if (l < .2) continue;
+			let u = -c / l, d = s / l, f = u * r[n] + d * a[n], p = 0;
+			for (let e = 0; e < t; e++) Math.abs(u * r[e] + d * a[e] - f) < o && p++;
+			(!e || p > e.count) && (e = {
+				n: [u, d],
+				d: f,
+				count: p
+			});
+		}
+		let s = e ? g.filter((t) => Math.abs(e.n[0] * t[0] + e.n[1] * t[2] - e.d) < n.planeTolM) : [];
+		if (!e || s.length < n.wallMinPoints) break;
+		let l = s, u = l.reduce((e, t) => e + t[0], 0) / l.length, d = l.reduce((e, t) => e + t[2], 0) / l.length, f = 0, p = 0, m = 0;
+		for (let e of l) f += (e[0] - u) ** 2, p += (e[0] - u) * (e[2] - d), m += (e[2] - d) ** 2;
+		let _ = .5 * Math.atan2(2 * p, f - m), v = [Math.cos(_), Math.sin(_)], y = [-v[1], v[0]], b = y[0] * u + y[1] * d;
+		b > 0 && (y = [-y[0], -y[1]], b = -b);
+		let x = l.map((e) => v[0] * (e[0] - u) + v[1] * (e[2] - d)), S = Y(x, .02), C = Y(x, .98), w = l.map((e) => e[1]), T = Y(w, .98), E = new Set(l);
+		if (g = g.filter((e) => !E.has(e)), C - S < n.wallMinSpanM || T - c < n.wallMinTopM) continue;
+		let D = Math.sqrt(l.reduce((e, t) => e + (y[0] * t[0] + y[1] * t[2] - b) ** 2, 0) / l.length);
+		i.walls.push({
+			normal: y,
+			d: b,
+			from: [u + v[0] * S, d + v[1] * S],
+			to: [u + v[0] * C, d + v[1] * C],
+			yMin: Y(w, .02),
+			yMax: T,
+			points: l.length,
+			rmsM: D
+		});
+	}
+	i.walls.sort((e, t) => t.points - e.points);
+	for (let e = 0; e < i.walls.length; e++) for (let t = i.walls.length - 1; t > e; t--) {
+		let n = i.walls[e], r = i.walls[t];
+		if (n.normal[0] * r.normal[0] + n.normal[1] * r.normal[1] < Math.cos(6 * Math.PI / 180) || Math.abs(n.d - r.d) > .15) continue;
+		let a = [n.normal[1], -n.normal[0]], o = (e) => a[0] * e[0] + a[1] * e[1], s = [
+			n.from,
+			n.to,
+			r.from,
+			r.to
+		].sort((e, t) => o(e) - o(t)), c = (e) => {
+			let t = n.normal[0] * e[0] + n.normal[1] * e[1] - n.d;
+			return [e[0] - n.normal[0] * t, e[1] - n.normal[1] * t];
+		};
+		n.from = c(s[0]), n.to = c(s[3]), n.yMin = Math.min(n.yMin, r.yMin), n.yMax = Math.max(n.yMax, r.yMax), n.points += r.points, i.walls.splice(t, 1);
+	}
+	let _ = (e, t, n) => i.walls.some((r) => r.normal[0] * e + r.normal[1] * t - r.d < -n), v = (e) => i.walls.some((t) => t.normal[0] * e[0] + t.normal[1] * e[2] - t.d < n.wallBandM), y = r.map((e) => e[0]), b = r.map((e) => e[2]), x = n.cellM, S = Math.floor(Y(y, 0) / x) * x, C = Math.floor(Y(b, 0) / x) * x, w = Math.min(400, Math.ceil((Math.max(...y) - S) / x) + 1), T = Math.min(400, Math.ceil((Math.max(...b) - C) / x) + 1), E = (e, t) => {
+		let n = Math.floor((e - S) / x), r = Math.floor((t - C) / x);
+		return n >= 0 && r >= 0 && n < w && r < T ? r * w + n : -1;
+	}, D = new Uint8Array(w * T), O = new Uint16Array(w * T), k = new Float32Array(w * T).fill(-1e400), A = Array.from({ length: w * T }, () => []);
+	for (let e of r) {
+		let t = E(e[0], e[2]);
+		if (t < 0) continue;
+		let r = e[1] - f(e[0], e[2]);
+		p(e) ? D[t] = 1 : r > n.obstacleMinH && r < n.obstacleMaxH && !v(e) && !_(e[0], e[2], n.planeTolM) && (O[t] += 1, k[t] = Math.max(k[t], e[1]), A[t].push(e));
+	}
+	let j = (e) => O[e] >= n.obstacleCellPoints, M = Math.max(1, Math.round(n.obstacleLinkM / x)), N = new Int32Array(w * T).fill(-1);
+	for (let e = 0; e < w * T; e++) {
+		if (!j(e) || N[e] >= 0) continue;
+		let t = [], r = [e];
+		for (N[e] = e; r.length;) {
+			let n = r.pop();
+			t.push(n);
+			let i = n % w, a = (n - i) / w;
+			for (let t = -M; t <= M; t++) for (let n = -M; n <= M; n++) {
+				let o = i + n, s = a + t;
+				if (o < 0 || s < 0 || o >= w || s >= T || n * n + t * t > M * M) continue;
+				let c = s * w + o;
+				N[c] < 0 && j(c) && (N[c] = e, r.push(c));
+			}
+		}
+		let a = t.flatMap((e) => A[e]), o = a.map((e) => e[1] - f(e[0], e[2]));
+		if (a.length < n.obstacleMinPoints || Y(o, .95) < n.obstacleMinTopM) {
+			for (let e of t) O[e] = 0;
+			continue;
+		}
+		let s = Math.min(...a.map((e) => e[0])), c = Math.max(...a.map((e) => e[0])), l = Math.min(...a.map((e) => e[2])), u = Math.max(...a.map((e) => e[2])), d = f((s + c) / 2, (l + u) / 2);
+		i.obstacles.push({
+			min: [
+				s,
+				d,
+				l
+			],
+			max: [
+				c,
+				d + Y(o, .95),
+				u
+			],
+			points: a.length
+		});
+	}
+	{
+		let e = Math.round(n.floorReachM / x), t = D.slice();
+		for (let n = 0; n < T; n++) for (let r = 0; r < w; r++) if (t[n * w + r]) for (let t = -e; t <= e; t++) for (let i = -e; i <= e; i++) {
+			let a = r + i, o = n + t;
+			a >= 0 && o >= 0 && a < w && o < T && i * i + t * t <= e * e && (D[o * w + a] = 1);
+		}
+	}
+	let P = new Uint8Array(w * T);
+	for (let e = 0; e < T; e++) for (let t = 0; t < w; t++) {
+		let n = e * w + t, r = S + (t + .5) * x, i = C + (e + .5) * x;
+		j(n) ? P[n] = 2 : _(r, i, 0) ? P[n] = 3 : D[n] && (P[n] = 1);
+	}
+	for (let e of i.obstacles) for (let t = e.min[2]; t <= e.max[2] + 1e-9; t += x) for (let n = e.min[0]; n <= e.max[0] + 1e-9; n += x) {
+		let e = E(n, t);
+		e >= 0 && (P[e] = 2);
+	}
+	return i.grid = {
+		cellM: x,
+		x0: S,
+		z0: C,
+		cols: w,
+		rows: T,
+		cells: P
+	}, i;
+}
+function ce(e, t, n, r) {
+	let i = e.grid;
+	if (!i) return "unknown";
+	if (e.walls.some((e) => e.normal[0] * t + e.normal[1] * n - e.d < r)) return "blocked";
+	let a = Math.ceil(r / i.cellM), o = Math.floor((t - i.x0) / i.cellM), s = Math.floor((n - i.z0) / i.cellM), c = 0, l = 0;
+	for (let e = -a; e <= a; e++) for (let u = -a; u <= a; u++) {
+		let a = i.x0 + (o + u + .5) * i.cellM, d = i.z0 + (s + e + .5) * i.cellM;
+		if (Math.hypot(a - t, d - n) > r + i.cellM * .5) continue;
+		let f = o + u, p = s + e;
+		l++;
+		let m = f >= 0 && p >= 0 && f < i.cols && p < i.rows ? i.cells[p * i.cols + f] : 0;
+		if (m === 2 || m === 3) return "blocked";
+		m !== 1 && c++;
+	}
+	return l && c / l <= .5 ? "free" : "unknown";
+}
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/cv.js
-var Z = {};
+var Q = {};
 (function() {
 	var e = e || {};
 	this.CV = e, e.Image = function(e, t, n) {
@@ -1339,11 +1584,11 @@ var Z = {};
 		for (c = -2; c < i; ++c) t[o++] = 0;
 		return t;
 	};
-}).call(Z);
+}).call(Q);
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/aruco.js
-var Q = {};
+var $ = {};
 (function() {
-	var e = {}, t = Z.CV;
+	var e = {}, t = Q.CV;
 	this.AR = e, e.DICTIONARIES = {
 		ARUCO: {
 			nBits: 25,
@@ -2776,13 +3021,13 @@ var Q = {};
 		for (var n = [], r = e.length, i = 0; i < r; ++i) n[i] = e[(t + i) % r];
 		return n;
 	};
-}).call(Q);
+}).call($);
 // ../../prototypes/marker-core/src/detector.ts
-var $ = "ARUCO_MIP_36h12", ee = Q.AR;
-function te(e) {
-	return new ee.Dictionary($).generateSVG(e);
+var le = "ARUCO_MIP_36h12", ue = $.AR;
+function de(e) {
+	return new ue.Dictionary(le).generateSVG(e);
 }
 // bundle/index.ts
-var ne = "0.1.0";
-export { ne as AR_MAP_WEB_BUNDLE, i as ArMapSdkError, u as IDENTITY_POSE, y as LOCAL_CONVENTION, D as MarkerSpatialSession, B as RenderPoseFilter, e as WorldTrackingMonitor, w as anchorPoseFromSession, d as composePose, t as eighthWallWorldTracking, s as finite, f as invertPose, c as isRigid, te as markerSvg, l as normalizeAngle, v as poseFromEngine, _ as poseToEngine, o as qMul, a as qRotate, P as quatExp, g as quatFromEngine, N as quatLog, h as quatToEngine, F as slerp, X as startVoTracking, m as vecFromEngine, p as vecToEngine, A as voCameraPose, k as voFrameSample, n as voWorldTracking, r as xrWorldTracking };
+var fe = "0.1.0";
+export { fe as AR_MAP_WEB_BUNDLE, i as ArMapSdkError, K as FREE, u as IDENTITY_POSE, y as LOCAL_CONVENTION, D as MarkerSpatialSession, q as OBSTACLE, J as OUTSIDE, ee as RenderPoseFilter, e as WorldTrackingMonitor, w as anchorPoseFromSession, se as buildRoomGeometry, d as composePose, t as eighthWallWorldTracking, s as finite, ce as floorSpot, f as invertPose, c as isRigid, de as markerSvg, l as normalizeAngle, v as poseFromEngine, _ as poseToEngine, o as qMul, a as qRotate, P as quatExp, g as quatFromEngine, N as quatLog, h as quatToEngine, F as slerp, G as startVoTracking, m as vecFromEngine, p as vecToEngine, A as voCameraPose, k as voFrameSample, n as voWorldTracking, r as xrWorldTracking };
 

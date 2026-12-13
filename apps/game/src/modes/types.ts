@@ -37,6 +37,12 @@ export interface ViewMode {
    * without world tracking (plain camera, 3D) don't have it.
    */
   worldTracking?(): WorldTrackingState;
+  /**
+   * The real floor at a world point within `radiusM`, as the platform's room
+   * geometry sees it: free, blocked by a real thing (a sofa, a wall), or not
+   * seen well enough to tell. Modes without room geometry don't have it.
+   */
+  realFloor?(p: Vector3, radiusM: number): 'free' | 'blocked' | 'unknown';
   /** Called on a tap that is not on the UI. */
   onTap: (() => void) | null;
   dispose(): void;

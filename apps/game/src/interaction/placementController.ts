@@ -28,7 +28,7 @@ import {
 import { ItemRenderer } from '../render/itemRenderer';
 import type { ViewMode } from '../modes/types';
 
-export type PlacingHint = PlaceFailure | 'aim_floor' | 'aim_tree' | 'aim_surface' | 'aim_wall' | 'wall_ar_only' | 'no_free_slot' | 'tracking_lost' | null;
+export type PlacingHint = PlaceFailure | 'aim_floor' | 'aim_tree' | 'aim_surface' | 'aim_wall' | 'wall_ar_only' | 'no_free_slot' | 'tracking_lost' | 'real_obstacle' | null;
 
 export interface PlacingState {
   def: ItemDef;
@@ -258,6 +258,14 @@ export class PlacementController {
         }
       }
       const pos = new Vector3(candidate.pos.x, 0, candidate.pos.z);
+      // A real sofa or wall stands there (the platform's room geometry): the item would sink into it.
+      // An unseen spot is allowed, so a room the phone has barely looked at stays playable.
+      if (check.ok && mode.realFloor) {
+        const world = Vector3.TransformCoordinates(pos, this.ctx.root.getWorldMatrix());
+        if (mode.realFloor(world, footprintRadius(def)) === 'blocked') {
+          return { candidate, valid: false, hint: 'real_obstacle', display: { parent: this.ctx.root, pos } };
+        }
+      }
       return { candidate, valid: check.ok, hint: check.ok ? null : check.reason, display: { parent: this.ctx.root, pos } };
     }
 
@@ -465,4 +473,11 @@ function toLocal(node: TransformNode, world: Vector3): Vector3 {
 /** Millimetres are plenty, and the server gets a short number. */
 function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
+}
+
+/** How far an item standing on the floor reaches sideways from its origin (metres). */
+function footprintRadius(def: ItemDef): number {
+  const c = def.collider;
+  const r = c.shape === 'cylinder' ? c.radius : Math.hypot(c.size.x, c.size.z) / 2;
+  return Math.min(0.5, Math.max(0.1, r));
 }

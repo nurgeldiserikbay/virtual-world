@@ -273,6 +273,7 @@ const en = {
   'track.lost': "The phone lost track of the room",
   'track.lostTip': "Slowly move the phone over well-lit, patterned things, not a blank wall",
   'hint.tracking_lost': "Tracking lost, wait a moment",
+  'hint.real_obstacle': "A real object stands here, aim at free floor",
   'armap.find': "Point the camera at the AR Map marker on the floor",
   'armap.calibrate': "Slowly move the phone around the marker: the camera is being measured",
   'armap.lost': "Tracking lost: point the camera at the marker again",
