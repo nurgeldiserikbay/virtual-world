@@ -1,0 +1,133 @@
+import type { Intrinsics } from './camera.ts';
+import { type FrameOutput, type TrackerConfig } from './tracker.ts';
+import type { ImuSample } from './imu.ts';
+import type { BaSolve } from './ba-wasm.ts';
+import type { VisionKernels } from './vision.ts';
+export interface StartMsg {
+    type: 'start';
+    cfg: Partial<TrackerConfig>;
+    /** Fixed horizontal FOV, degrees; null = estimate from marker views, prior after `focalTimeoutMs`. */
+    hfovDeg: number | null;
+    focalTimeoutMs: number;
+    /** Run the marker detector every N frames while tracking (every frame otherwise). */
+    detectEvery: number;
+    /** Send a grey copy of every frame back for the local recording (explicit user consent only). */
+    recordGray: boolean;
+    /** Adaptive performance (adaptive.ts): target frame rate and start level; null = fixed settings. */
+    adaptive?: {
+        targetFps: number;
+        startLevel: number;
+    } | null;
+    /** Local BA implementation: 'wasm' (C++ core, when the worker loaded it; default) or 'ts' (src/ba.ts, A/B runs). */
+    ba?: 'ts' | 'wasm';
+    /** KLT, templates, detector, PnP refine: 'wasm' (C++ core, when loaded; default) or 'ts' (src/vision.ts, A/B runs). */
+    vision?: 'ts' | 'wasm';
+}
+export interface FrameMsg {
+    type: 'frame';
+    seq: number;
+    tMs: number;
+    width: number;
+    height: number;
+    /** RGBA, transferred; handed back in the reply. */
+    buffer: ArrayBuffer;
+    /** IMU samples received by the page since the previous frame message (imu.ts conventions). */
+    imu?: ImuSample[];
+}
+export interface ResetMsg {
+    type: 'reset';
+}
+/** Ask for the current map (landmark positions + descriptors) — kept in the page, for the relocalisation test. */
+export interface SnapshotMsg {
+    type: 'snapshot';
+}
+/** Restart the tracker from a prior map (relocalisation test, no marker needed). */
+export interface PriorMsg {
+    type: 'prior';
+    landmarks: {
+        X: [number, number, number];
+        desc: Uint32Array;
+    }[];
+}
+export type ToWorker = StartMsg | FrameMsg | ResetMsg | SnapshotMsg | PriorMsg;
+export type LiteOutput = Omit<FrameOutput, 'camFromMap'>;
+export interface FrameReply {
+    type: 'frame';
+    seq: number;
+    out: LiteOutput;
+    K: Intrinsics;
+    intrinsics: 'fixed' | 'estimated' | 'prior' | 'calibrating';
+    detectorRan: boolean;
+    detectMs: number;
+    workerMs: number;
+    /** Adaptive performance state (null when off). */
+    perf: {
+        level: number;
+        avgMs: number | null;
+        budgetMs: number;
+        changes: number;
+    } | null;
+    /** Local BA: implementation in use, calls so far, time of a call made on this frame (ms, null if none). */
+    ba: {
+        impl: 'ts' | 'wasm';
+        runs: number;
+        ms: number | null;
+    };
+    /** Per-frame vision kernels in use (stage times are in out.timings). */
+    vision: {
+        impl: 'ts' | 'wasm';
+    };
+    buffer: ArrayBuffer;
+    /** Grey copy for the optional recording (only when requested by the page). */
+    gray?: Uint8Array;
+}
+export interface ErrorReply {
+    type: 'error';
+    seq: number;
+    message: string;
+    buffer?: ArrayBuffer;
+}
+export interface SnapshotReply {
+    type: 'snapshot';
+    landmarks: {
+        X: [number, number, number];
+        desc: Uint32Array;
+    }[];
+}
+export type FromWorker = FrameReply | ErrorReply | SnapshotReply;
+export declare class WorkerCore {
+    private readonly now;
+    private tracker;
+    private start;
+    private readonly det;
+    private focal;
+    private K;
+    private Ksource;
+    private firstMs;
+    private gray;
+    private n;
+    private adaptive;
+    private detectEvery;
+    wantGray: boolean;
+    private wasmBa;
+    private wasmVision;
+    /** Source of the last pose: the detector may be skipped only while the map carries the pose. */
+    private lastSource;
+    constructor(now: () => number);
+    /** The C++/WASM local BA (src/ba-wasm.ts), once the worker has loaded it. */
+    setWasmBa(solve: BaSolve | null): void;
+    /** The C++/WASM vision kernels (src/vision-wasm.ts): a factory per tracker over one workspace, and its largest frame. */
+    setWasmVision(v: {
+        make: () => VisionKernels;
+        maxPixels: number;
+    } | null): void;
+    private visionImpl;
+    private baImpl;
+    handle(msg: ToWorker): {
+        reply: FromWorker | null;
+        transfer: ArrayBuffer[];
+    };
+    private reset;
+    private intrinsics;
+    private frame;
+}

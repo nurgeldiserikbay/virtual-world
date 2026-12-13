@@ -1,0 +1,186 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
+import type { Ray } from '@babylonjs/core/Culling/ray';
+import '@babylonjs/core/Culling/ray';
+import type { Scene } from '@babylonjs/core/scene';
+import { MarkerSpatialSession, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking } from '@ar-map/sdk-web';
+import { EYE_HEIGHT } from './cameraGyro';
+import { cameraInWorld, hintFor, screenFovY, type ArMapHint } from './arMapPose';
+import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
+import { VideoLight } from './videoLight';
+
+/**
+ * World tracking from the ar-map platform (github.com/nurgeldiserikbay/ar-map)
+ * for phones without native WebXR AR: the platform's visual odometry with the
+ * IMU runs on the camera picture in a worker, started by a printed ArUco
+ * marker that lies on the floor. 6 DoF: the player can walk around the tree.
+ *
+ * The game only consumes the public SDK (@ar-map/sdk-web, a pinned build):
+ * startVoTracking for the camera pose, MarkerSpatialSession for the
+ * platform's tracking state, poseToEngine for the axes. No tracking, marker
+ * or axis code of its own here.
+ *
+ * The marker is the floor: its centre is the world origin of this mode and
+ * the floor is at y = 0, the same convention as the other modes.
+ */
+
+/** The printed marker of this game: ArUco 36h12 id 0, 15 cm side (A4 sheet from printArMapMarker). */
+export const ARMAP_MARKER = { id: 0, sizeM: 0.15 } as const;
+
+/** Another printed marker for tests and field checks: ?armapMarker=<id>:<side in cm>. */
+function markerFromUrl(): { id: number; sizeM: number } | null {
+  const m = /^(\d{1,3}):(\d+(?:\.\d+)?)$/.exec(new URLSearchParams(location.search).get('armapMarker') ?? '');
+  return m ? { id: Number(m[1]), sizeM: Number(m[2]) / 100 } : null;
+}
+
+/** Farthest floor point (metres) the crosshair can pick. */
+const MAX_FLOOR_M = 8;
+
+export class ArMapMode implements ViewMode {
+  readonly kind = 'armap' as const;
+  readonly aimsWithCentre = true;
+  readonly needsAnchor = true;
+  readonly camera: FreeCamera;
+  onTap: (() => void) | null = null;
+  /** Called when the player should do something (find the marker, …) and when that is done (null). */
+  onHint: ((hint: ArMapHint) => void) | null = null;
+  private readonly obs;
+  private readonly lightProbe: VideoLight;
+  private tracking: VoTracking | null = null;
+  private session: MarkerSpatialSession | null = null;
+  private last: VoFrame | null = null;
+  private hint: ArMapHint = null;
+  private tracked = false;
+  private disposed = false;
+  private readonly offs: (() => void)[] = [];
+
+  private constructor(
+    private readonly scene: Scene,
+    private readonly video: HTMLVideoElement,
+  ) {
+    const cam = new FreeCamera('camArMap', new Vector3(0, EYE_HEIGHT, -1), scene);
+    cam.inputs.clear();
+    cam.minZ = 0.05;
+    cam.fov = 1.05;
+    cam.rotationQuaternion = Quaternion.Identity();
+    scene.activeCamera = cam;
+    this.camera = cam;
+    this.lightProbe = new VideoLight(video);
+    this.obs = scene.onPointerObservable.add((info) => {
+      if (info.type === PointerEventTypes.POINTERTAP) this.onTap?.();
+    });
+  }
+
+  static async create(scene: Scene, video: HTMLVideoElement): Promise<ArMapMode> {
+    const mode = new ArMapMode(scene, video);
+    try {
+      // This module (with the SDK) and the tracking worker are downloaded only when the mode starts.
+      video.hidden = false;
+      mode.tracking = await startVoTracking({ video, marker: markerFromUrl() ?? ARMAP_MARKER });
+      mode.session = new MarkerSpatialSession({ mapId: 'vw-armap', mapRevision: '1', worldTracking: true, source: 'ar-map-vo' });
+      mode.offs.push(mode.session.subscribeState((s) => (mode.tracked = s === 'tracking' || s === 'limited')));
+      mode.offs.push(mode.tracking.onFrame((f) => mode.onFrame(f)));
+      mode.offs.push(mode.tracking.onError((m) => console.warn('ar-map tracking:', m)));
+    } catch (e) {
+      mode.dispose();
+      throw new Error('camera unavailable', { cause: e });
+    }
+    mode.setHint('armap.find');
+    return mode;
+  }
+
+  private onFrame(f: VoFrame): void {
+    if (this.disposed) return;
+    this.last = f;
+    this.session?.push(voFrameSample(f.out));
+    const cam = cameraInWorld(voCameraPose(f.out));
+    if (cam) {
+      this.camera.position.set(...cam.position);
+      this.camera.rotationQuaternion!.set(...cam.rotation);
+      const v = this.video;
+      this.camera.fov = screenFovY(f.K.fy, f.K.height, { w: v.videoWidth, h: v.videoHeight }, { w: v.clientWidth || innerWidth, h: v.clientHeight || innerHeight });
+    }
+    this.setHint(hintFor(f.out.state, f.intrinsics));
+  }
+
+  private setHint(h: ArMapHint): void {
+    if (h === this.hint) return;
+    this.hint = h;
+    this.onHint?.(h);
+  }
+
+  /** The platform tracks the phone in the room (the marker started the map). */
+  floorFound(): boolean {
+    return this.tracked;
+  }
+
+  aimRay(): Ray {
+    return this.camera.getForwardRay(60);
+  }
+
+  floorPoint(): Vector3 | null {
+    if (!this.tracked) return null;
+    const p = rayFloorIntersection(this.aimRay(), 0);
+    return p && Vector3.DistanceSquared(p, this.camera.globalPosition) < MAX_FLOOR_M * MAX_FLOOR_M ? p : null;
+  }
+
+  floorY(): number {
+    return 0;
+  }
+
+  surfaceHit(): { point: Vector3; normal: Vector3 } | null {
+    const p = this.floorPoint();
+    return p ? { point: p, normal: Vector3.Up() } : null;
+  }
+
+  light(): LightReading | null {
+    return this.lightProbe.read();
+  }
+
+  /** One line for the on-screen diagnostics (?debug=1). */
+  debugInfo(): string {
+    const f = this.last;
+    const s = this.tracking?.stats();
+    if (!f || !s) return 'ar-map: starting';
+    const o = f.out;
+    return (
+      `ar-map ${o.state}/${o.source ?? '-'} map ${o.stats.landmarks} inl ${o.stats.inliers} ` +
+      `${s.fps.toFixed(0)}fps p95 ${s.workerMsP95.toFixed(0)}ms drop ${s.dropped}/${s.sent + s.dropped} ` +
+      `K ${f.intrinsics} core ${f.core.vision}${f.perf ? ` lvl ${f.perf.level}` : ''}`
+    );
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const off of this.offs.splice(0)) off();
+    this.tracking?.stop();
+    this.tracking = null;
+    void this.session?.stop();
+    this.session = null;
+    this.scene.onPointerObservable.remove(this.obs);
+    this.video.srcObject = null;
+    this.video.hidden = true;
+    this.camera.dispose();
+  }
+}
+
+/** Opens a printable A4 sheet with the marker at its exact size (15 cm). */
+export async function printArMapMarker(title: string, lines: string[]): Promise<void> {
+  // The SVG has a one-module white margin around the black square; the square is the marker size.
+  const raw = markerSvg(ARMAP_MARKER.id);
+  const vb = Number(/viewBox="0 0 (\d+)/.exec(raw)?.[1] ?? 0);
+  if (!(vb > 2)) throw new Error('unexpected marker SVG');
+  const mm = (ARMAP_MARKER.sizeM * 1000 * vb) / (vb - 2);
+  const svg = raw.replace(/<svg\b/, `<svg width="${mm.toFixed(2)}mm" height="${mm.toFixed(2)}mm"`);
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const html =
+    `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title>` +
+    `<style>@page{size:A4;margin:15mm}body{font-family:sans-serif;text-align:center}svg{display:block;margin:20mm auto 10mm}p{margin:4mm 0;font-size:13pt}</style>` +
+    `<h1>${esc(title)}</h1>${svg}${lines.map((l) => `<p>${esc(l)}</p>`).join('')}`;
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  const w = window.open(url, '_blank');
+  if (w) w.addEventListener('load', () => w.print(), { once: true });
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

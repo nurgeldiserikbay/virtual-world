@@ -2,6 +2,8 @@ packages:
   - "apps/*"
   - "packages/*"
   - "modules/*"
+  # Pinned builds of outside SDKs (ar-map): built artifacts, updated by scripts/update-ar-map.mjs.
+  - "vendor/*"
   # The Cloudflare Worker has its own install (npm, apps/edge/package-lock.json):
   # Render's server build shouldn't download Wrangler.
   - "!apps/edge"

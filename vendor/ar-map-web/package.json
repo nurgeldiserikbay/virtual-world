@@ -1,0 +1,16 @@
+{
+  "name": "@ar-map/sdk-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pinned build of the ar-map web SDK bundle (github.com/nurgeldiserikbay/ar-map, sdk/web: npm run build:bundle). Do not edit: update with scripts/update-ar-map.mjs.",
+  "type": "module",
+  "main": "./dist/ar-map-web.js",
+  "types": "./dist/ar-map-web.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/ar-map-web.d.ts",
+      "default": "./dist/ar-map-web.js"
+    }
+  },
+  "sideEffects": false
+}
