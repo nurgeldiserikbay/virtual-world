@@ -16,6 +16,7 @@ import type { Intrinsics } from './camera.ts';
 import type { FrameReply, LiteOutput } from './protocol.ts';
 import { type ImuSample } from './imu.ts';
 import { type Mat3, type Vec3 } from './geometry.ts';
+import type { RoomGeometry } from './room-geometry.ts';
 import { type ImuSource } from './sensors.ts';
 import { type FrameLoopStats } from './frame-loop.ts';
 export interface VoTrackingOptions {
@@ -80,6 +81,15 @@ export interface VoTracking {
      * measured the IMU time offset, and without a gyroscope.
      */
     onGyro(cb: (tMs: number, omega: Vec3) => void): () => void;
+    /**
+     * Room geometry from the current map (room-geometry.ts): floor, walls,
+     * obstacles, free floor, in the map frame (marker frame, floor y = 0 with
+     * the marker on the floor). Built in the worker (tens of ms on a laptop,
+     * more on a phone: ask every few seconds, not every frame). Null before a map.
+     */
+    roomGeometry(o?: {
+        floorY?: number | null;
+    }): Promise<RoomGeometry | null>;
     /** Worker errors (the loop keeps running). */
     onError(cb: (message: string) => void): () => void;
     /** Frame timing and drop counters since start. */

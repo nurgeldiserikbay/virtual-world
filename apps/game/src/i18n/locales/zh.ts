@@ -274,6 +274,7 @@ const zh: Dict = {
   'track.lost': "手机丢失了房间跟踪",
   'track.lostTip': "请缓慢移动手机，对准光线充足、有纹理的物体，不要对着空白墙面",
   'hint.tracking_lost': "跟踪丢失，请稍候",
+  'hint.real_obstacle': "这里有真实物体，请对准空地",
   'armap.find': "将相机对准地板上的 AR Map 标记",
   'armap.calibrate': "围绕标记缓慢移动手机：正在测量相机",
   'armap.lost': "跟踪丢失：请再次将相机对准标记",

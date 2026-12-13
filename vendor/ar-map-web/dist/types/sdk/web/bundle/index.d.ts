@@ -7,6 +7,7 @@
  */
 export * from '../src/index.ts';
 export { startVoTracking, type VoFrame, type VoTracking, type VoTrackingInfo, type VoTrackingOptions, } from '../../../prototypes/visual-tracking/src/runtime.ts';
+export { buildRoomGeometry, floorSpot, FREE, OBSTACLE, OUTSIDE, type FloorGrid, type MapPoint, type Obstacle, type RoomGeometry, type RoomGeometryOptions, type Wall, } from '../../../prototypes/visual-tracking/src/room-geometry.ts';
 export type { FrameLoopStats } from '../../../prototypes/visual-tracking/src/frame-loop.ts';
 export { markerSvg } from '../../../prototypes/marker-core/src/detector.ts';
 /** Version of this bundle's public surface (bumped on breaking changes). */

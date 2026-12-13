@@ -4,9 +4,9 @@ import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
-import { MarkerSpatialSession, RenderPoseFilter, WorldTrackingMonitor, voWorldTracking, type WorldTrackingState, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking } from '@ar-map/sdk-web';
+import { MarkerSpatialSession, RenderPoseFilter, WorldTrackingMonitor, voWorldTracking, type WorldTrackingState, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking, type RoomGeometry } from '@ar-map/sdk-web';
 import { EYE_HEIGHT } from './cameraGyro';
-import { cameraInWorld, hintFor, screenFovY, type ArMapHint } from './arMapPose';
+import { cameraInWorld, hintFor, realFloorAt, screenFovY, type ArMapHint } from './arMapPose';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
 import { VideoLight } from './videoLight';
 
@@ -41,6 +41,8 @@ function markerFromUrl(): { id: number; sizeM: number } | null {
 
 /** Farthest floor point (metres) the crosshair can pick. */
 const MAX_FLOOR_M = 8;
+/** How often the room geometry (floor, walls, real obstacles) is rebuilt from the tracking map. */
+const GEOMETRY_EVERY_MS = 3000;
 
 export class ArMapMode implements ViewMode {
   readonly kind = 'armap' as const;
@@ -62,6 +64,9 @@ export class ArMapMode implements ViewMode {
   private readonly smooth = new RenderPoseFilter();
   private readonly world = new WorldTrackingMonitor(performance.now());
   private readonly renderObs;
+  private geometry: RoomGeometry | null = null;
+  private geometryBusy = false;
+  private geometryTimer = 0;
 
   private constructor(
     private readonly scene: Scene,
@@ -97,6 +102,7 @@ export class ArMapMode implements ViewMode {
       throw new Error('camera unavailable', { cause: e });
     }
     mode.setHint('armap.find');
+    mode.geometryTimer = window.setInterval(() => void mode.refreshGeometry(), GEOMETRY_EVERY_MS);
     return mode;
   }
 
@@ -126,6 +132,24 @@ export class ArMapMode implements ViewMode {
     if (h === this.hint) return;
     this.hint = h;
     this.onHint?.(h);
+  }
+
+  /** Rebuilds the room geometry in the tracking worker (off the render thread). */
+  private async refreshGeometry(): Promise<void> {
+    if (this.disposed || this.geometryBusy || !this.tracked || !this.tracking) return;
+    this.geometryBusy = true;
+    try {
+      const g = await this.tracking.roomGeometry();
+      if (!this.disposed && g) this.geometry = g;
+    } catch (e) {
+      console.warn('ar-map room geometry:', e);
+    } finally {
+      this.geometryBusy = false;
+    }
+  }
+
+  realFloor(p: Vector3, radiusM: number): 'free' | 'blocked' | 'unknown' {
+    return realFloorAt(this.geometry, p.x, p.z, radiusM);
   }
 
   worldTracking(): WorldTrackingState {
@@ -169,13 +193,15 @@ export class ArMapMode implements ViewMode {
     return (
       `ar-map ${o.state}/${o.source ?? '-'} map ${o.stats.landmarks} inl ${o.stats.inliers} ` +
       `${s.fps.toFixed(0)}fps p95 ${s.workerMsP95.toFixed(0)}ms drop ${s.dropped}/${s.sent + s.dropped} ` +
-      `K ${f.intrinsics} core ${f.core.vision}${f.perf ? ` lvl ${f.perf.level}` : ''}`
+      `K ${f.intrinsics} core ${f.core.vision}${f.perf ? ` lvl ${f.perf.level}` : ''}` +
+      (this.geometry ? ` room w${this.geometry.walls.length} o${this.geometry.obstacles.length}` : '')
     );
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    window.clearInterval(this.geometryTimer);
     for (const off of this.offs.splice(0)) off();
     this.tracking?.stop();
     this.tracking = null;

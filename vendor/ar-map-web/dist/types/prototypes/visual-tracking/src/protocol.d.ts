@@ -3,6 +3,7 @@ import { type FrameOutput, type TrackerConfig } from './tracker.ts';
 import type { ImuSample } from './imu.ts';
 import type { BaSolve } from './ba-wasm.ts';
 import type { VisionKernels } from './vision.ts';
+import { type RoomGeometry } from './room-geometry.ts';
 export interface StartMsg {
     type: 'start';
     cfg: Partial<TrackerConfig>;
@@ -41,6 +42,13 @@ export interface ResetMsg {
 export interface SnapshotMsg {
     type: 'snapshot';
 }
+/** Room geometry (floor, walls, obstacles, free floor) from the current map: room-geometry.ts. */
+export interface GeometryMsg {
+    type: 'geometry';
+    id: number;
+    /** Floor height in the map frame: 0 when the marker lies on the floor (default), null = estimate. */
+    floorY?: number | null;
+}
 /** Restart the tracker from a prior map (relocalisation test, no marker needed). */
 export interface PriorMsg {
     type: 'prior';
@@ -49,7 +57,7 @@ export interface PriorMsg {
         desc: Uint32Array;
     }[];
 }
-export type ToWorker = StartMsg | FrameMsg | ResetMsg | SnapshotMsg | PriorMsg;
+export type ToWorker = StartMsg | FrameMsg | ResetMsg | SnapshotMsg | PriorMsg | GeometryMsg;
 export type LiteOutput = Omit<FrameOutput, 'camFromMap'>;
 export interface FrameReply {
     type: 'frame';
@@ -94,7 +102,15 @@ export interface SnapshotReply {
         desc: Uint32Array;
     }[];
 }
-export type FromWorker = FrameReply | ErrorReply | SnapshotReply;
+export interface GeometryReply {
+    type: 'geometry';
+    id: number;
+    /** Null before a map exists. */
+    geometry: RoomGeometry | null;
+    /** Time to build it in the worker, ms. */
+    ms: number;
+}
+export type FromWorker = FrameReply | ErrorReply | SnapshotReply | GeometryReply;
 export declare class WorkerCore {
     private readonly now;
     private tracker;

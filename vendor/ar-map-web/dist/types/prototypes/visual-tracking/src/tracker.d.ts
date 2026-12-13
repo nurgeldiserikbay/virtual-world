@@ -387,6 +387,11 @@ export declare class VisualTracker {
      * Copy of the current map for the map builder. Drains the list of rejected
      * ids, so call it from one consumer only.
      */
+    /** Map point positions and how often each was seen (room geometry); cheap, no descriptors. */
+    mapPoints(): {
+        X: Vec3;
+        seen: number;
+    }[];
     mapSnapshot(): MapSnapshot;
     /**
      * Start a session from a prior map instead of the marker: the landmarks are

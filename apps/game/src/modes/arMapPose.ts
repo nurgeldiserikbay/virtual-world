@@ -10,7 +10,7 @@
  * conversion is the SDK's poseToEngine (S = diag(1,1,−1) on both sides):
  * no axis code of its own here (contract spatial-frames-v1).
  */
-import { poseToEngine, type RigidPose } from '@ar-map/sdk-web';
+import { floorSpot, poseToEngine, type RigidPose, type RoomGeometry } from '@ar-map/sdk-web';
 
 export interface EnginePose {
   position: [number, number, number];
@@ -47,4 +47,17 @@ export function hintFor(state: 'initializing' | 'tracking' | 'limited' | 'lost',
   if (state === 'initializing') return intrinsics === 'calibrating' ? 'armap.calibrate' : 'armap.find';
   if (state === 'lost') return 'armap.lost';
   return null;
+}
+
+/** What the platform's room geometry says about the real floor at a spot. */
+export type RealFloor = 'free' | 'blocked' | 'unknown';
+
+/**
+ * The real floor at a world point (this game's axes) within `radiusM`, from
+ * the room geometry ar-map built from its tracking map. The map and the
+ * world differ only by the z flip of poseToEngine. No geometry yet: unknown.
+ */
+export function realFloorAt(g: RoomGeometry | null, worldX: number, worldZ: number, radiusM: number): RealFloor {
+  if (!g) return 'unknown';
+  return floorSpot(g, worldX, -worldZ, radiusM);
 }

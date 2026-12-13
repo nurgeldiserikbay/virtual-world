@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { cameraInWorld, hintFor, screenFovY } from '../src/modes/arMapPose';
+import { buildRoomGeometry } from '@ar-map/sdk-web';
+import { cameraInWorld, hintFor, realFloorAt, screenFovY } from '../src/modes/arMapPose';
 
 describe('AR Map mode: camera pose in the game world', () => {
   it('a camera above the marker looking straight down sees the floor centre', () => {
@@ -70,5 +71,27 @@ describe('AR Map mode: hints', () => {
     expect(hintFor('lost', 'estimated')).toBe('armap.lost');
     expect(hintFor('tracking', 'estimated')).toBeNull();
     expect(hintFor('limited', 'estimated')).toBeNull();
+  });
+});
+
+describe('realFloorAt', () => {
+  // A floor seen all over (map frame), a box 0.4 × 0.5 × 0.4 m standing at map (1, ·, −1).
+  const points: { X: [number, number, number]; seen: number }[] = [];
+  for (let x = -2; x <= 2.001; x += 0.1) for (let z = -2; z <= 2.001; z += 0.1) points.push({ X: [x, 0, z], seen: 5 });
+  for (let y = 0.05; y <= 0.5; y += 0.05)
+    for (let a = -0.2; a <= 0.2001; a += 0.05) {
+      points.push({ X: [1 + a, y, -1.2], seen: 5 }, { X: [1 + a, y, -0.8], seen: 5 });
+      points.push({ X: [0.8, y, -1 + a], seen: 5 }, { X: [1.2, y, -1 + a], seen: 5 });
+    }
+  const g = buildRoomGeometry(points);
+
+  it('is unknown without geometry', () => {
+    expect(realFloorAt(null, 0, 0, 0.2)).toBe('unknown');
+  });
+
+  it('finds the real box at the world point with the z flip of poseToEngine', () => {
+    expect(realFloorAt(g, 1, 1, 0.15)).toBe('blocked');
+    expect(realFloorAt(g, 1, -1, 0.15)).toBe('free');
+    expect(realFloorAt(g, -1, 0, 0.15)).toBe('free');
   });
 });

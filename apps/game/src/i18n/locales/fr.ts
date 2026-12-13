@@ -274,6 +274,7 @@ const fr: Dict = {
   'track.lost': "Le téléphone a perdu la pièce",
   'track.lostTip': "Déplace lentement le téléphone vers des objets éclairés et texturés, pas un mur nu",
   'hint.tracking_lost': "Suivi perdu, patiente un instant",
+  'hint.real_obstacle': "Un vrai objet est ici, vise le sol libre",
   'armap.find': "Pointez la caméra vers le marqueur AR Map au sol",
   'armap.calibrate': "Déplacez lentement le téléphone autour du marqueur : la caméra est mesurée",
   'armap.lost': "Suivi perdu : pointez à nouveau la caméra vers le marqueur",
