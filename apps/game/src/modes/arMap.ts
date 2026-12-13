@@ -4,7 +4,7 @@ import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
-import { MarkerSpatialSession, RenderPoseFilter, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking } from '@ar-map/sdk-web';
+import { MarkerSpatialSession, RenderPoseFilter, WorldTrackingMonitor, voWorldTracking, type WorldTrackingState, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking } from '@ar-map/sdk-web';
 import { EYE_HEIGHT } from './cameraGyro';
 import { cameraInWorld, hintFor, screenFovY, type ArMapHint } from './arMapPose';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
@@ -60,6 +60,7 @@ export class ArMapMode implements ViewMode {
   private disposed = false;
   private readonly offs: (() => void)[] = [];
   private readonly smooth = new RenderPoseFilter();
+  private readonly world = new WorldTrackingMonitor(performance.now());
   private readonly renderObs;
 
   private constructor(
@@ -103,6 +104,7 @@ export class ArMapMode implements ViewMode {
     if (this.disposed) return;
     this.last = f;
     this.session?.push(voFrameSample(f.out));
+    this.world.update(performance.now(), voWorldTracking(f.out.state));
     const pose = voCameraPose(f.out);
     this.smooth.push(f.out.tMs, pose, performance.now());
     if (pose) {
@@ -124,6 +126,10 @@ export class ArMapMode implements ViewMode {
     if (h === this.hint) return;
     this.hint = h;
     this.onHint?.(h);
+  }
+
+  worldTracking(): WorldTrackingState {
+    return this.world.state(performance.now());
   }
 
   /** The platform tracks the phone in the room (the marker started the map). */

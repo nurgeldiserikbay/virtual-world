@@ -2,6 +2,7 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Observable } from '@babylonjs/core/Misc/observable';
+import { WorldTrackingMonitor, eighthWallWorldTracking, type WorldTrackingState } from '@ar-map/sdk-web/world-tracking';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
 import type { Ray } from '@babylonjs/core/Culling/ray';
@@ -108,6 +109,8 @@ export class SlamMode implements ViewMode {
   onTap: (() => void) | null = null;
   private readonly obs;
   private tracking = false;
+  /** Tracking state of the SLAM, debounced (ar-map SDK). */
+  private readonly world = new WorldTrackingMonitor(performance.now());
   /** What the engine reports, for the on-screen diagnostics (?debug). */
   private status = { camera: '-', tracking: '-', reason: '-', frames: 0, poses: 0 };
   /** The camera frame the scene was last drawn on, and when the engine last gave one. */
@@ -231,6 +234,7 @@ export class SlamMode implements ViewMode {
               this.status.tracking = detail.status;
               this.status.reason = detail.reason ?? '-';
               this.tracking = detail.status === 'NORMAL';
+              this.world.update(performance.now(), eighthWallWorldTracking(detail.status));
             },
           },
         ],
@@ -351,6 +355,10 @@ export class SlamMode implements ViewMode {
   }
 
   /** True once the engine tracks the surroundings; until then the player looks around. */
+  worldTracking(): WorldTrackingState {
+    return this.world.state(performance.now());
+  }
+
   floorFound(): boolean {
     return this.tracking;
   }

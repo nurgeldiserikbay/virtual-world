@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/ar-map-web.d.ts",
       "default": "./dist/ar-map-web.js"
+    },
+    "./world-tracking": {
+      "types": "./dist/world-tracking.d.ts",
+      "default": "./dist/world-tracking.js"
     }
   },
   "sideEffects": false
