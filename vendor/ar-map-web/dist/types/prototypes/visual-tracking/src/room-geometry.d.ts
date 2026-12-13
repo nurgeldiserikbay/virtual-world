@@ -35,7 +35,9 @@ export interface RoomGeometryOptions {
     /** A wall needs this much horizontal extent and this many points. Defaults 0.6 m, 15. */
     wallMinSpanM?: number;
     wallMinPoints?: number;
-    /** A wall must reach this high above the floor (furniture sides don't). Default 1.2 m. */
+    /** Inliers further apart than this along the line split it; only the longest run can be a wall. Default 0.6 m. */
+    wallMaxGapM?: number;
+    /** A wall must reach this high above the floor (furniture sides don't). Default 1.0 m. */
     wallMinTopM?: number;
     /** Points lower than this above the floor are floor texture or map noise (the sparse map floor is not flat to ±15 cm far from the marker), not obstacles. Default 0.2 m. */
     obstacleMinH?: number;

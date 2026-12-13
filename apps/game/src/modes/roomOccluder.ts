@@ -9,8 +9,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
-import type { RoomGeometry } from '@ar-map/sdk-web';
-import { occluderMesh } from './roomOcclusion';
+import { roomOccluderMesh, type RoomGeometry } from '@ar-map/sdk-web';
 
 export class RoomOccluder {
   readonly mesh: Mesh;
@@ -40,7 +39,8 @@ export class RoomOccluder {
   }
 
   update(g: RoomGeometry): void {
-    const m = occluderMesh(g);
+    // The game's world is left-handed: the map's z is flipped (poseToEngine).
+    const m = roomOccluderMesh(g, { handedness: 'lh' });
     this.walls = m.walls;
     this.boxes = m.boxes;
     if (!m.indices.length) {

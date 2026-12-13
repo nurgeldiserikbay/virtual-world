@@ -17,6 +17,8 @@ export declare function downsample(src: Gray, out?: Gray): Gray;
 export declare function blur121(src: Gray, passes?: number, out?: Gray): Gray;
 /** Bilinear sample; caller guarantees 0 ≤ x ≤ w−1, 0 ≤ y ≤ h−1 (clamped otherwise). */
 export declare function sample(g: Gray, x: number, y: number): number;
+/** Image scaled by 1/s (bilinear): s > 1 shrinks, s < 1 enlarges. For scale pyramids of descriptors. */
+export declare function resize(g: Gray, s: number): Gray;
 export declare class Pyramid {
     readonly nLevels: number;
     readonly levels: Gray[];
