@@ -28,3 +28,15 @@ for (const minZ of [0.05, 1]) {
     expect(right![3]).toBe(255);
   });
 }
+
+test('a real sofa from the ar-map room geometry hides what is behind it; a wall behind does not', async ({ page }) => {
+  await page.goto('/e2e/roomOccluder.html');
+  await page.waitForFunction(() => (window as unknown as { done?: boolean }).done === true);
+  const [left, right] = await pixels(page, [
+    [100, 150],
+    [300, 150],
+  ]);
+  expect(left![3]).toBe(0);
+  expect(right![0]).toBeGreaterThan(200);
+  expect(right![3]).toBe(255);
+});
