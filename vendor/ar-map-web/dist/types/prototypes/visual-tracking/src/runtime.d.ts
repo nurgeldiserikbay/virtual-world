@@ -14,6 +14,8 @@
  */
 import type { Intrinsics } from './camera.ts';
 import type { FrameReply, LiteOutput } from './protocol.ts';
+import { type ImuSample } from './imu.ts';
+import { type Mat3, type Vec3 } from './geometry.ts';
 import { type ImuSource } from './sensors.ts';
 import { type FrameLoopStats } from './frame-loop.ts';
 export interface VoTrackingOptions {
@@ -70,6 +72,14 @@ export interface VoTracking {
     readonly info: VoTrackingInfo;
     /** Subscribe to processed frames; returns the unsubscribe function. */
     onFrame(cb: (f: VoFrame) => void): () => void;
+    /**
+     * Gyroscope readings for render-rate prediction (RenderPoseFilter.pushGyro):
+     * time on the camera clock (ms, the tracker's IMU time offset applied),
+     * angular velocity in rad/s in the camera's graphics frame (the frame of
+     * voCameraPose), gyroscope bias removed. Silent until the tracker has
+     * measured the IMU time offset, and without a gyroscope.
+     */
+    onGyro(cb: (tMs: number, omega: Vec3) => void): () => void;
     /** Worker errors (the loop keeps running). */
     onError(cb: (message: string) => void): () => void;
     /** Frame timing and drop counters since start. */
@@ -79,4 +89,14 @@ export interface VoTracking {
     /** Stops the loop, the worker, the IMU and (when the runtime opened it) the camera. Idempotent. */
     stop(): void;
 }
+/**
+ * One gyroscope reading as the render filter wants it: camera clock and
+ * camera graphics axes (x right, y up, z back), bias removed.
+ * `Rcd` = cameraFromDevice(screen angle); offsetMs = IMU − camera clock;
+ * biasDevice in rad/s, device frame.
+ */
+export declare function cameraGyro(x: ImuSample, Rcd: Mat3, offsetMs: number, biasDevice: Vec3 | null): {
+    tMs: number;
+    omega: Vec3;
+};
 export declare function startVoTracking(o: VoTrackingOptions): Promise<VoTracking>;

@@ -4,7 +4,7 @@ import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
-import { MarkerSpatialSession, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking } from '@ar-map/sdk-web';
+import { MarkerSpatialSession, RenderPoseFilter, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking } from '@ar-map/sdk-web';
 import { EYE_HEIGHT } from './cameraGyro';
 import { cameraInWorld, hintFor, screenFovY, type ArMapHint } from './arMapPose';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
@@ -20,6 +20,11 @@ import { VideoLight } from './videoLight';
  * startVoTracking for the camera pose, MarkerSpatialSession for the
  * platform's tracking state, poseToEngine for the axes. No tracking, marker
  * or axis code of its own here.
+ *
+ * The camera pose is drawn at the screen's frame rate from the platform's
+ * RenderPoseFilter (prediction between tracking frames, the turn from the
+ * gyroscope when the phone has one), not only when a
+ * tracking frame arrives: tracking runs at 15–24 Hz, the game at 60.
  *
  * The marker is the floor: its centre is the world origin of this mode and
  * the floor is at y = 0, the same convention as the other modes.
@@ -54,6 +59,8 @@ export class ArMapMode implements ViewMode {
   private tracked = false;
   private disposed = false;
   private readonly offs: (() => void)[] = [];
+  private readonly smooth = new RenderPoseFilter();
+  private readonly renderObs;
 
   private constructor(
     private readonly scene: Scene,
@@ -70,6 +77,7 @@ export class ArMapMode implements ViewMode {
     this.obs = scene.onPointerObservable.add((info) => {
       if (info.type === PointerEventTypes.POINTERTAP) this.onTap?.();
     });
+    this.renderObs = scene.onBeforeRenderObservable.add(() => this.applyPose(performance.now()));
   }
 
   static async create(scene: Scene, video: HTMLVideoElement): Promise<ArMapMode> {
@@ -81,6 +89,7 @@ export class ArMapMode implements ViewMode {
       mode.session = new MarkerSpatialSession({ mapId: 'vw-armap', mapRevision: '1', worldTracking: true, source: 'ar-map-vo' });
       mode.offs.push(mode.session.subscribeState((s) => (mode.tracked = s === 'tracking' || s === 'limited')));
       mode.offs.push(mode.tracking.onFrame((f) => mode.onFrame(f)));
+      mode.offs.push(mode.tracking.onGyro((t, w) => mode.smooth.pushGyro(t, w)));
       mode.offs.push(mode.tracking.onError((m) => console.warn('ar-map tracking:', m)));
     } catch (e) {
       mode.dispose();
@@ -94,14 +103,21 @@ export class ArMapMode implements ViewMode {
     if (this.disposed) return;
     this.last = f;
     this.session?.push(voFrameSample(f.out));
-    const cam = cameraInWorld(voCameraPose(f.out));
-    if (cam) {
-      this.camera.position.set(...cam.position);
-      this.camera.rotationQuaternion!.set(...cam.rotation);
+    const pose = voCameraPose(f.out);
+    this.smooth.push(f.out.tMs, pose, performance.now());
+    if (pose) {
       const v = this.video;
       this.camera.fov = screenFovY(f.K.fy, f.K.height, { w: v.videoWidth, h: v.videoHeight }, { w: v.clientWidth || innerWidth, h: v.clientHeight || innerHeight });
     }
     this.setHint(hintFor(f.out.state, f.intrinsics));
+  }
+
+  /** Before each rendered frame: the camera pose for this moment. */
+  private applyPose(nowMs: number): void {
+    const cam = cameraInWorld(this.smooth.at(nowMs));
+    if (!cam) return;
+    this.camera.position.set(...cam.position);
+    this.camera.rotationQuaternion!.set(...cam.rotation);
   }
 
   private setHint(h: ArMapHint): void {
@@ -160,6 +176,7 @@ export class ArMapMode implements ViewMode {
     void this.session?.stop();
     this.session = null;
     this.scene.onPointerObservable.remove(this.obs);
+    this.scene.onBeforeRenderObservable.remove(this.renderObs);
     this.video.srcObject = null;
     this.video.hidden = true;
     this.camera.dispose();
