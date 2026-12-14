@@ -60,6 +60,21 @@ export interface TrackerConfig {
     reprojPx: number;
     /** Rotation-compensated ray angle needed to triangulate, degrees. */
     minParallaxDeg: number;
+    /** New landmarks farther than this from the camera are not created (bad depth from a short baseline). */
+    maxTriDepthM: number;
+    /**
+     * Far scene (outdoors, halls): when the median depth of the tracked map
+     * points exceeds `farSceneDepthM`, mapping switches to the far values below.
+     * Walking towards points 5–40 m away gives little ray angle, and the pose's
+     * relative std (a fraction of depth) is larger, so the room thresholds stop
+     * mapping and the tracks die out. Hysteresis: back to room values below 0.7×.
+     */
+    farSceneDepthM: number;
+    /** In a far scene, a new point at least this far away may be made with farMinParallaxDeg. */
+    farPointDepthM: number;
+    farMinParallaxDeg: number;
+    farMaxTriDepthM: number;
+    farLimitedMapFactor: number;
     maxLandmarks: number;
     maxKeyframes: number;
     /** Weight of each marker corner in the fused pose. */
@@ -98,6 +113,12 @@ export interface TrackerConfig {
     bridgeMaxSigmaM: number;
     /** Guided re-acquisition: search radius around the predicted landmark projection, px. */
     guidedRadiusPx: number;
+    /**
+     * Plane-rectified descriptors (src/plane-desc.ts) for landmarks on a locally flat surface,
+     * used by guided matching (loop closure, re-acquisition): re-finding points from another
+     * side or angle.
+     */
+    planeDescriptors: boolean;
     vio: Partial<VioConfig>;
     /** Loop closure against older parts of the map (no marker needed). */
     loopClosure: boolean;
@@ -124,6 +145,13 @@ export interface TrackerConfig {
     loopAgreeDeg: number;
     /** Corrections smaller than this are not applied (the map already agrees), m. */
     loopMinCorrectionM: number;
+    /**
+     * Corrections smaller than this many predicted position σ of the loop pose
+     * itself (relStd × σpx × mean depth of the matched points) are not applied:
+     * a far-away loop pose is noisier than the drift it would fix (synthetic
+     * room-scan: a 4.6 cm "correction" at σ 16 cm made the true error 1.3 → 5.4 cm).
+     */
+    loopMinCorrectionSigma: number;
     /**
      * Gyroscope attitude check: the camera rotation integrated from the gyroscope
      * since the last reference (marker / loop) is fused with the visual rotation,
@@ -286,6 +314,10 @@ export interface LandmarkSnapshot {
     /** Σ w (I − d dᵀ), row-major 3×3, w = 1/range². */
     A: Float64Array;
     nObs: number;
+    /** Extra isotropic 1σ (metres) left by a drift correction; 0 or absent for points made with the marker in view. */
+    driftM?: number;
+    /** Camera path without the marker when the point was made, m. */
+    sinceMarkerM?: number;
 }
 export interface KeyframeSnapshot {
     tMs: number;
@@ -345,6 +377,11 @@ export declare class VisualTracker {
     private loopTick;
     private loopCands;
     private lastLoopMs;
+    /** Median depth of the tracked map points (EMA) and the far-scene switch (see farSceneDepthM). */
+    private sceneDepthM;
+    private farScene;
+    private planePts;
+    private planePtsFor;
     /** Why loop attempts stopped (diagnostics for the bench). */
     readonly loopStats: Record<string, number>;
     private loopWhy;
@@ -399,6 +436,8 @@ export declare class VisualTracker {
      * ids, so call it from one consumer only.
      */
     /** Map point positions and how often each was seen (room geometry); cheap, no descriptors. */
+    /** Current keyframe poses (camFromMap), for scan coverage (scan-coverage.ts); cheap, no landmarks. */
+    keyframePoses(): Rt[];
     mapPoints(): {
         X: Vec3;
         seen: number;
@@ -422,6 +461,10 @@ export declare class VisualTracker {
     private blurred;
     private blurredFor;
     private blurredImage;
+    /** Plane-rectified descriptor of a landmark, when its neighbours show a flat surface. */
+    private describePlane;
+    /** Median camera depth of the tracked map points, smoothed; switches the far-scene mapping values. */
+    private updateSceneDepth;
     /** Triangulate unmapped tracks with enough parallax; returns the number of new landmarks. */
     private extendMap;
     /**
@@ -437,6 +480,13 @@ export declare class VisualTracker {
      * Spread the observed correction over the landmarks created since the marker
      * was last seen, linearly in creation time (drift grows with time/path).
      */
+    /**
+     * The marker came back within the drift gate: the whole trip is now checked
+     * against it. Points made on the trip before the correction's reference
+     * keyframe (already moved by a markerless loop closure, so applyCorrection
+     * does not touch them) count as anchored too, with the drift-level σ.
+     */
+    private anchorVerifiedLandmarks;
     private correctDriftingLandmarks;
     private dropDriftingLandmarks;
     private startSmoothing;

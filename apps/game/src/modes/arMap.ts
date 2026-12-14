@@ -8,7 +8,7 @@ import { MarkerSpatialSession, RenderPoseFilter, WorldTrackingMonitor, voWorldTr
 import { EYE_HEIGHT } from './cameraGyro';
 import { cameraInWorld, hintFor, realFloorAt, screenFovY, type ArMapHint } from './arMapPose';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
-import { VideoLight } from './videoLight';
+import { VideoLight, type MapCameraPose } from './videoLight';
 import { roomOcclusionWanted } from './roomOcclusion';
 import { RoomOccluder } from './roomOccluder';
 
@@ -84,7 +84,8 @@ export class ArMapMode implements ViewMode {
     cam.rotationQuaternion = Quaternion.Identity();
     scene.activeCamera = cam;
     this.camera = cam;
-    this.lightProbe = new VideoLight(video);
+    // The camera pose lets the light estimate find where the window or lamp is.
+    this.lightProbe = new VideoLight(video, () => this.smooth.at(performance.now()) as MapCameraPose | null);
     this.obs = scene.onPointerObservable.add((info) => {
       if (info.type === PointerEventTypes.POINTERTAP) this.onTap?.();
     });

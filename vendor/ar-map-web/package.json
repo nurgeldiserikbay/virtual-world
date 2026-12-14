@@ -14,6 +14,14 @@
     "./world-tracking": {
       "types": "./dist/world-tracking.d.ts",
       "default": "./dist/world-tracking.js"
+    },
+    "./light": {
+      "types": "./dist/light.d.ts",
+      "default": "./dist/light.js"
+    },
+    "./hand-occlusion": {
+      "types": "./dist/hand-occlusion.d.ts",
+      "default": "./dist/hand-occlusion.js"
     }
   },
   "sideEffects": false

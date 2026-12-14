@@ -4,6 +4,7 @@ import type { ImuSample } from './imu.ts';
 import type { BaSolve } from './ba-wasm.ts';
 import type { VisionKernels } from './vision.ts';
 import { type RoomGeometry } from './room-geometry.ts';
+import { type ScanCoverage, type ScanHint } from './scan-coverage.ts';
 export interface StartMsg {
     type: 'start';
     cfg: Partial<TrackerConfig>;
@@ -49,6 +50,11 @@ export interface GeometryMsg {
     /** Floor height in the map frame: 0 when the marker lies on the floor (default), null = estimate. */
     floorY?: number | null;
 }
+/** Scan coverage of the current map and a hint from the last posed frame: scan-coverage.ts. */
+export interface CoverageMsg {
+    type: 'coverage';
+    id: number;
+}
 /** Restart the tracker from a prior map (relocalisation test, no marker needed). */
 export interface PriorMsg {
     type: 'prior';
@@ -57,7 +63,7 @@ export interface PriorMsg {
         desc: Uint32Array;
     }[];
 }
-export type ToWorker = StartMsg | FrameMsg | ResetMsg | SnapshotMsg | PriorMsg | GeometryMsg;
+export type ToWorker = StartMsg | FrameMsg | ResetMsg | SnapshotMsg | PriorMsg | GeometryMsg | CoverageMsg;
 export type LiteOutput = Omit<FrameOutput, 'camFromMap'>;
 export interface FrameReply {
     type: 'frame';
@@ -110,7 +116,15 @@ export interface GeometryReply {
     /** Time to build it in the worker, ms. */
     ms: number;
 }
-export type FromWorker = FrameReply | ErrorReply | SnapshotReply | GeometryReply;
+export interface CoverageReply {
+    type: 'coverage';
+    id: number;
+    /** Null before a map exists. */
+    coverage: ScanCoverage | null;
+    /** Null without a pose in the last frame. */
+    hint: ScanHint | null;
+}
+export type FromWorker = FrameReply | ErrorReply | SnapshotReply | GeometryReply | CoverageReply;
 export declare class WorkerCore {
     private readonly now;
     private tracker;
@@ -129,6 +143,8 @@ export declare class WorkerCore {
     private wasmVision;
     /** Source of the last pose: the detector may be skipped only while the map carries the pose. */
     private lastSource;
+    /** camFromMap of the last processed frame (null when not posed), for the scan hint. */
+    private lastT;
     constructor(now: () => number);
     /** The C++/WASM local BA (src/ba-wasm.ts), once the worker has loaded it. */
     setWasmBa(solve: BaSolve | null): void;
