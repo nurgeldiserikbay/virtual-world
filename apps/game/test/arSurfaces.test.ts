@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { normalFrom, pickSurface, sameSurface, type DepthHit } from '../src/modes/arDepth';
-import { blobsOf, HAND_GUESS_M, median, occluders, paint } from '../src/modes/handMask';
+import { blobDepths, maskBlobs as blobsOf, paintMask as paint, pickOccluders } from '@ar-map/sdk-web/hand-occlusion';
+
+const HAND_GUESS_M = 0.45;
+const occluders = (b: Parameters<typeof pickOccluders>[0], d: number[] | null) => {
+  const r = pickOccluders(b, d);
+  return { keep: r.keep, distance: r.distanceM };
+};
 
 describe('depth under the aim', () => {
   const cam = new Vector3(0, 1.5, 0);
@@ -80,9 +86,11 @@ describe('hand mask', () => {
     expect(out[0]).toBe(0);
   });
 
-  it('takes the middle value', () => {
-    expect(median([3, 1, 2])).toBe(2);
-    expect(Number.isNaN(median([]))).toBe(true);
+  it('reads blob depth as the middle probe, NaN when too few', () => {
+    const blobs = blobsOf(mask, w, h);
+    const d = blobDepths(blobs, w, h, (u) => (u < 0.5 ? 0.4 : 0));
+    expect(d[0]).toBeCloseTo(0.4);
+    expect(Number.isNaN(d[1]!)).toBe(true);
   });
 });
 

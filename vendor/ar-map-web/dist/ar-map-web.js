@@ -1,6 +1,8 @@
 import { WorldTrackingMonitor as e, eighthWallWorldTracking as t, voWorldTracking as n, xrWorldTracking as r } from "./world-tracking.js";
+import { _ as i, a, b as o, c as s, d as c, f as l, g as u, h as d, i as f, l as p, m, n as h, o as g, p as _, r as v, s as y, t as b, u as x, v as S, y as C } from "./light-shadow-C4eBfC5-.js";
+import { a as w, c as T, i as E, n as D, o as O, r as k, s as A, t as j } from "./hand-occluder-B_wb52x8.js";
 // src/sdk-types.ts
-var i = class extends Error {
+var M = class extends Error {
 	code;
 	retryable;
 	constructor(e, t, n = !1, r) {
@@ -8,7 +10,7 @@ var i = class extends Error {
 	}
 };
 // src/math.ts
-function a(e, t) {
+function N(e, t) {
 	let [n, r, i, a] = e, o = 2 * (r * t[2] - i * t[1]), s = 2 * (i * t[0] - n * t[2]), c = 2 * (n * t[1] - r * t[0]);
 	return [
 		t[0] + a * o + (r * c - i * s),
@@ -16,7 +18,7 @@ function a(e, t) {
 		t[2] + a * c + (n * s - r * o)
 	];
 }
-function o(e, t) {
+function P(e, t) {
 	let [n, r, i, a] = e, [o, s, c, l] = t;
 	return [
 		a * o + n * l + r * c - i * s,
@@ -25,14 +27,14 @@ function o(e, t) {
 		a * l - n * o - r * s - i * c
 	];
 }
-var s = (e) => e.every(Number.isFinite);
-function c(e, t = 1e-6) {
-	return !e || e.t?.length !== 3 || e.q?.length !== 4 || !s(e.t) || !s(e.q) ? !1 : Math.abs(Math.hypot(...e.q) - 1) <= t;
+var F = (e) => e.every(Number.isFinite);
+function I(e, t = 1e-6) {
+	return !e || e.t?.length !== 3 || e.q?.length !== 4 || !F(e.t) || !F(e.q) ? !1 : Math.abs(Math.hypot(...e.q) - 1) <= t;
 }
-function l(e) {
+function ee(e) {
 	return e %= 2 * Math.PI, e <= -Math.PI ? e += 2 * Math.PI : e > Math.PI && (e -= 2 * Math.PI), e;
 }
-var u = {
+var te = {
 	t: [
 		0,
 		0,
@@ -45,24 +47,24 @@ var u = {
 		1
 	]
 };
-function d(e, t) {
-	let n = a(e.q, t.t);
+function ne(e, t) {
+	let n = N(e.q, t.t);
 	return {
 		t: [
 			e.t[0] + n[0],
 			e.t[1] + n[1],
 			e.t[2] + n[2]
 		],
-		q: o(e.q, t.q)
+		q: P(e.q, t.q)
 	};
 }
-function f(e) {
+function re(e) {
 	let t = [
 		-e.q[0],
 		-e.q[1],
 		-e.q[2],
 		e.q[3]
-	], n = a(t, e.t);
+	], n = N(t, e.t);
 	return {
 		t: [
 			-n[0],
@@ -73,7 +75,7 @@ function f(e) {
 	};
 }
 // src/engine-frames.ts
-var p = (e, t = "lh") => t === "rh" ? [
+var L = (e, t = "lh") => t === "rh" ? [
 	e[0],
 	e[1],
 	e[2]
@@ -81,7 +83,7 @@ var p = (e, t = "lh") => t === "rh" ? [
 	e[0],
 	e[1],
 	-e[2]
-], m = p, h = (e, t = "lh") => t === "rh" ? [
+], ie = L, R = (e, t = "lh") => t === "rh" ? [
 	e[0],
 	e[1],
 	e[2],
@@ -91,15 +93,15 @@ var p = (e, t = "lh") => t === "rh" ? [
 	-e[1],
 	e[2],
 	e[3]
-], g = h;
-function _(e, t = "lh") {
-	if (!c(e)) throw RangeError("pose is not rigid (non-finite or non-unit quaternion)");
+], ae = R;
+function oe(e, t = "lh") {
+	if (!I(e)) throw RangeError("pose is not rigid (non-finite or non-unit quaternion)");
 	return {
-		t: p(e.t, t),
-		q: h(e.q, t)
+		t: L(e.t, t),
+		q: R(e.q, t)
 	};
 }
-var v = _, y = "ar-map/local-rh-y-up/v1", b = /^[A-Za-z0-9_-]{1,80}$/, x = /^[1-9][0-9]{0,18}$/, S = /* @__PURE__ */ new Set([
+var se = oe, ce = "ar-map/local-rh-y-up/v1", z = /^[A-Za-z0-9_-]{1,80}$/, B = /^[1-9][0-9]{0,18}$/, le = /* @__PURE__ */ new Set([
 	"idle",
 	"syncing",
 	"ready",
@@ -107,7 +109,7 @@ var v = _, y = "ar-map/local-rh-y-up/v1", b = /^[A-Za-z0-9_-]{1,80}$/, x = /^[1-
 	"reset",
 	"unauthorized",
 	"closed"
-]), C = /* @__PURE__ */ new Set([
+]), ue = /* @__PURE__ */ new Set([
 	"UNSUPPORTED",
 	"PERMISSION_DENIED",
 	"TRACKING_LOST",
@@ -121,12 +123,12 @@ var v = _, y = "ar-map/local-rh-y-up/v1", b = /^[A-Za-z0-9_-]{1,80}$/, x = /^[1-
 	"CANCELLED",
 	"INTERNAL"
 ]);
-function w(e, t) {
-	if (e.tracking !== "tracking" && e.tracking !== "limited") throw new i("TRACKING_LOST", "no current map pose");
-	if (!c(t) || !c(e.pose)) throw new i("INVALID_ARGUMENT", "pose is not rigid");
-	return d(f(e.pose), t);
+function de(e, t) {
+	if (e.tracking !== "tracking" && e.tracking !== "limited") throw new M("TRACKING_LOST", "no current map pose");
+	if (!I(t) || !I(e.pose)) throw new M("INVALID_ARGUMENT", "pose is not rigid");
+	return ne(re(e.pose), t);
 }
-var T = [
+var fe = [
 	"camera",
 	"orientation",
 	"metric6dof",
@@ -139,11 +141,11 @@ var T = [
 	"geoPosition",
 	"sharedAnchors"
 ];
-function E() {
+function pe() {
 	let e = /* @__PURE__ */ new Uint8Array(8);
 	return globalThis.crypto.getRandomValues(e), [...e].map((e) => e.toString(16).padStart(2, "0")).join("");
 }
-var D = class {
+var me = class {
 	opts;
 	context;
 	anchors;
@@ -173,23 +175,23 @@ var D = class {
 				t.mapId,
 				t.frameId,
 				t.mapRevision
-			].every((e) => typeof e == "string" && b.test(e)) || !Number.isSafeInteger(t.generation) || t.generation < 0) throw new i("INVALID_ARGUMENT", "invalid map context");
-			if (e.mapId !== void 0 && e.mapId !== t.mapId || e.mapRevision !== void 0 && e.mapRevision !== t.mapRevision) throw new i("INVALID_ARGUMENT", "mapId / mapRevision disagree with the context");
+			].every((e) => typeof e == "string" && z.test(e)) || !Number.isSafeInteger(t.generation) || t.generation < 0) throw new M("INVALID_ARGUMENT", "invalid map context");
+			if (e.mapId !== void 0 && e.mapId !== t.mapId || e.mapRevision !== void 0 && e.mapRevision !== t.mapRevision) throw new M("INVALID_ARGUMENT", "mapId / mapRevision disagree with the context");
 		}
 		let n = t?.mapId ?? e.mapId, r = t?.mapRevision ?? e.mapRevision;
-		if (!n || !r) throw new i("INVALID_ARGUMENT", "mapId and mapRevision (or a context) are required");
-		if ((e.anchors || e.sync) && !t) throw new i("INVALID_ARGUMENT", "an anchor or sync transport needs a map context");
+		if (!n || !r) throw new M("INVALID_ARGUMENT", "mapId and mapRevision (or a context) are required");
+		if ((e.anchors || e.sync) && !t) throw new M("INVALID_ARGUMENT", "an anchor or sync transport needs a map context");
 		this.context = t ? Object.freeze({ ...t }) : null, this.anchors = e.anchors ?? null, this.sync = e.sync ?? null;
-		let a = e.freezeMs ?? 300;
-		if (!(a >= 0) || !Number.isFinite(a)) throw new i("INVALID_ARGUMENT", "freezeMs must be a finite number ≥ 0");
+		let i = e.freezeMs ?? 300;
+		if (!(i >= 0) || !Number.isFinite(i)) throw new M("INVALID_ARGUMENT", "freezeMs must be a finite number ≥ 0");
 		this.opts = {
 			mapId: n,
 			mapRevision: r,
 			frameId: t?.frameId ?? n,
 			worldTracking: e.worldTracking,
-			freezeMs: a,
+			freezeMs: i,
 			source: e.source ?? "marker-core",
-			sessionId: e.sessionId ?? `s-${E()}`,
+			sessionId: e.sessionId ?? `s-${pe()}`,
 			schedule: e.schedule ?? ((e) => queueMicrotask(e))
 		};
 	}
@@ -201,7 +203,7 @@ var D = class {
 	}
 	capabilities() {
 		let e = {};
-		for (let t of T) e[t] = {
+		for (let t of fe) e[t] = {
 			status: "unavailable",
 			reason: "not provided by the marker adapter"
 		};
@@ -238,7 +240,7 @@ var D = class {
 	push(e) {
 		if (this.stopped) return !1;
 		let t = e.captureMonotonicMs;
-		return !Number.isFinite(t) || t <= this.lastCaptureMs || e.fix.kind === "ok" && !c(e.fix.sessionFromRoom) ? !1 : (this.lastCaptureMs = t, this.opts.worldTracking ? this.stepStandard(e) : this.stepLight(e), !0);
+		return !Number.isFinite(t) || t <= this.lastCaptureMs || e.fix.kind === "ok" && !I(e.fix.sessionFromRoom) ? !1 : (this.lastCaptureMs = t, this.opts.worldTracking ? this.stepStandard(e) : this.stepLight(e), !0);
 	}
 	tick(e) {
 		this.stopped || this.opts.worldTracking || !Number.isFinite(e) || this.room && e - this.lastSeenMs > this.opts.freezeMs && this.loseRoom();
@@ -261,7 +263,7 @@ var D = class {
 	emit(e, t) {
 		if (!this.room) return;
 		this.fresh &&= (this.epoch += 1, !1);
-		let n = y, r = {
+		let n = ce, r = {
 			kind: "session",
 			id: this.opts.sessionId,
 			revision: String(this.epoch),
@@ -328,26 +330,26 @@ var D = class {
 		}
 	}
 	localize(e = {}, t) {
-		return this.stopped ? Promise.reject(new i("CANCELLED", "session stopped")) : e.spaceId !== void 0 && e.spaceId !== this.context?.spaceId ? Promise.reject(new i("INVALID_ARGUMENT", "space is not the one this session is bound to")) : e.mapId !== void 0 && e.mapId !== this.opts.mapId ? Promise.reject(new i("INVALID_ARGUMENT", "map is not the one this session tracks")) : t?.aborted ? Promise.reject(new i("CANCELLED", "aborted")) : new Promise((e, n) => {
+		return this.stopped ? Promise.reject(new M("CANCELLED", "session stopped")) : e.spaceId !== void 0 && e.spaceId !== this.context?.spaceId ? Promise.reject(new M("INVALID_ARGUMENT", "space is not the one this session is bound to")) : e.mapId !== void 0 && e.mapId !== this.opts.mapId ? Promise.reject(new M("INVALID_ARGUMENT", "map is not the one this session tracks")) : t?.aborted ? Promise.reject(new M("CANCELLED", "aborted")) : new Promise((e, n) => {
 			let r = {
 				resolve: (n) => {
-					t?.removeEventListener("abort", a), e(n);
+					t?.removeEventListener("abort", i), e(n);
 				},
 				reject: (e) => {
-					t?.removeEventListener("abort", a), n(e);
+					t?.removeEventListener("abort", i), n(e);
 				}
-			}, a = () => {
-				this.waiters.delete(r), r.reject(new i("CANCELLED", "aborted"));
+			}, i = () => {
+				this.waiters.delete(r), r.reject(new M("CANCELLED", "aborted"));
 			};
-			t?.addEventListener("abort", a, { once: !0 }), this.waiters.add(r);
+			t?.addEventListener("abort", i, { once: !0 }), this.waiters.add(r);
 		});
 	}
 	async createAnchor(e, t) {
 		let n = this.requireAnchors("createAnchor");
-		if (!e || typeof e.idempotencyKey != "string" || !b.test(e.idempotencyKey) || !c({
+		if (!e || typeof e.idempotencyKey != "string" || !z.test(e.idempotencyKey) || !I({
 			t: e.t,
 			q: e.q
-		})) throw new i("INVALID_ARGUMENT", "createAnchor: idempotencyKey and a rigid T_map_from_anchor are required");
+		})) throw new M("INVALID_ARGUMENT", "createAnchor: idempotencyKey and a rigid T_map_from_anchor are required");
 		let r = await this.call((t) => n.create({
 			idempotencyKey: e.idempotencyKey,
 			t: [...e.t],
@@ -357,50 +359,50 @@ var D = class {
 	}
 	async resolveAnchor(e, t) {
 		let n = this.requireAnchors("resolveAnchor");
-		if (typeof e != "string" || !b.test(e)) throw new i("INVALID_ARGUMENT", "invalid anchor id");
-		let r = await this.call((t) => n.resolve(e, t), t), a = this.context;
-		if (r.mapRevision !== a.mapRevision || r.generation !== a.generation || r.pose.parent.kind !== "map" || r.pose.parent.id !== a.frameId) throw new i("REVISION_MISMATCH", "anchor does not belong to the session map context");
-		if (r.id !== e || r.pose.child.kind !== "anchor" || !c(r.pose)) throw new i("INTERNAL", "malformed anchor record");
+		if (typeof e != "string" || !z.test(e)) throw new M("INVALID_ARGUMENT", "invalid anchor id");
+		let r = await this.call((t) => n.resolve(e, t), t), i = this.context;
+		if (r.mapRevision !== i.mapRevision || r.generation !== i.generation || r.pose.parent.kind !== "map" || r.pose.parent.id !== i.frameId) throw new M("REVISION_MISMATCH", "anchor does not belong to the session map context");
+		if (r.id !== e || r.pose.child.kind !== "anchor" || !I(r.pose)) throw new M("INTERNAL", "malformed anchor record");
 		return r;
 	}
 	async updateAnchor(e, t, n) {
 		let r = this.requireAnchors("updateAnchor");
-		if (!r.update) throw new i("UNSUPPORTED", "updateAnchor: the anchor transport has no update");
-		if (typeof e != "string" || !b.test(e) || !t || typeof t.anchorVersion != "string" || !x.test(t.anchorVersion) || !c({
+		if (!r.update) throw new M("UNSUPPORTED", "updateAnchor: the anchor transport has no update");
+		if (typeof e != "string" || !z.test(e) || !t || typeof t.anchorVersion != "string" || !B.test(t.anchorVersion) || !I({
 			t: t.t,
 			q: t.q
-		})) throw new i("INVALID_ARGUMENT", "updateAnchor: anchor id, anchorVersion and a rigid T_map_from_anchor are required");
-		let a = r.update.bind(r), o = await this.call((n) => a({
+		})) throw new M("INVALID_ARGUMENT", "updateAnchor: anchor id, anchorVersion and a rigid T_map_from_anchor are required");
+		let i = r.update.bind(r), a = await this.call((n) => i({
 			anchorId: e,
 			anchorVersion: t.anchorVersion,
 			t: [...t.t],
 			q: [...t.q]
 		}, n), n);
-		if (o.anchorId !== e || o.deleted !== !1 || !x.test(o.anchorVersion)) throw new i("INTERNAL", "malformed update receipt");
+		if (a.anchorId !== e || a.deleted !== !1 || !B.test(a.anchorVersion)) throw new M("INTERNAL", "malformed update receipt");
 		return this.requestAnchorSync(), this.resolveAnchor(e, n);
 	}
 	async deleteAnchor(e, t, n) {
 		let r = this.requireAnchors("deleteAnchor");
-		if (!r.remove) throw new i("UNSUPPORTED", "deleteAnchor: the anchor transport has no remove");
-		if (typeof e != "string" || !b.test(e) || typeof t != "string" || !x.test(t)) throw new i("INVALID_ARGUMENT", "deleteAnchor: anchor id and anchorVersion are required");
-		let a = r.remove.bind(r), o = await this.call((n) => a({
+		if (!r.remove) throw new M("UNSUPPORTED", "deleteAnchor: the anchor transport has no remove");
+		if (typeof e != "string" || !z.test(e) || typeof t != "string" || !B.test(t)) throw new M("INVALID_ARGUMENT", "deleteAnchor: anchor id and anchorVersion are required");
+		let i = r.remove.bind(r), a = await this.call((n) => i({
 			anchorId: e,
 			anchorVersion: t
 		}, n), n);
-		if (o.anchorId !== e || o.deleted !== !0 || !x.test(o.anchorVersion)) throw new i("INTERNAL", "malformed delete receipt");
+		if (a.anchorId !== e || a.deleted !== !0 || !B.test(a.anchorVersion)) throw new M("INTERNAL", "malformed delete receipt");
 		return this.requestAnchorSync(), {
 			anchorId: e,
-			anchorVersion: o.anchorVersion
+			anchorVersion: a.anchorVersion
 		};
 	}
 	anchorSnapshot() {
-		if (!this.sync) throw new i("UNSUPPORTED", "anchorSnapshot: no sync transport configured for this session");
+		if (!this.sync) throw new M("UNSUPPORTED", "anchorSnapshot: no sync transport configured for this session");
 		return this.checkSnapshot(this.sync.snapshot());
 	}
 	syncAnchors(e) {
-		if (this.stopped) return Promise.reject(new i("CANCELLED", "session stopped"));
+		if (this.stopped) return Promise.reject(new M("CANCELLED", "session stopped"));
 		let t = this.sync;
-		if (!t) return Promise.reject(new i("UNSUPPORTED", "syncAnchors: no sync transport configured for this session"));
+		if (!t) return Promise.reject(new M("UNSUPPORTED", "syncAnchors: no sync transport configured for this session"));
 		if (!this.syncRun) {
 			let n = this.call((e) => t.refresh(e), e).then((e) => this.checkSnapshot(e));
 			this.syncRun = n;
@@ -412,38 +414,38 @@ var D = class {
 		return this.syncRun;
 	}
 	startAnchorSync(e, t = {}) {
-		if (this.stopped) throw new i("CANCELLED", "session stopped");
-		if (!this.sync) throw new i("UNSUPPORTED", "startAnchorSync: no sync transport configured for this session");
-		if (this.syncLoop) throw new i("CONFLICT", "startAnchorSync: a sync loop is already running");
-		if (typeof e != "function") throw new i("INVALID_ARGUMENT", "startAnchorSync: handler is required");
-		let n = t.intervalMs ?? 3e3, r = t.jitter ?? .2, a = t.maxBackoffMs ?? 6e4;
-		if (!Number.isInteger(n) || n < 1e3 || n > 6e4 || !(r >= 0 && r <= .5) || !Number.isInteger(a) || a < n || a > 6e5) throw new i("INVALID_ARGUMENT", "startAnchorSync: intervalMs 1000–60000, jitter 0–0.5, maxBackoffMs intervalMs–600000");
-		let o = t.random ?? Math.random, s = t.setTimer ?? ((e, t) => setTimeout(e, t)), c = t.clearTimer ?? ((e) => clearTimeout(e)), l = !1, u = !1, d = !1, f = {
+		if (this.stopped) throw new M("CANCELLED", "session stopped");
+		if (!this.sync) throw new M("UNSUPPORTED", "startAnchorSync: no sync transport configured for this session");
+		if (this.syncLoop) throw new M("CONFLICT", "startAnchorSync: a sync loop is already running");
+		if (typeof e != "function") throw new M("INVALID_ARGUMENT", "startAnchorSync: handler is required");
+		let n = t.intervalMs ?? 3e3, r = t.jitter ?? .2, i = t.maxBackoffMs ?? 6e4;
+		if (!Number.isInteger(n) || n < 1e3 || n > 6e4 || !(r >= 0 && r <= .5) || !Number.isInteger(i) || i < n || i > 6e5) throw new M("INVALID_ARGUMENT", "startAnchorSync: intervalMs 1000–60000, jitter 0–0.5, maxBackoffMs intervalMs–600000");
+		let a = t.random ?? Math.random, o = t.setTimer ?? ((e, t) => setTimeout(e, t)), s = t.clearTimer ?? ((e) => clearTimeout(e)), c = !1, l = !1, u = !1, d = {
 			handler: e,
 			timer: void 0,
 			delay: n,
 			wake: () => {
-				this.syncLoop === f && (l ? u = !0 : (f.timer !== void 0 && c(f.timer), f.timer = s(_, 0)));
+				this.syncLoop === d && (c ? l = !0 : (d.timer !== void 0 && s(d.timer), d.timer = o(g, 0)));
 			},
 			stop: () => {
-				d = !0, p();
+				u = !0, f();
 			}
-		}, p = () => {
-			this.syncLoop === f && (this.syncLoop = null, f.timer !== void 0 && c(f.timer), f.timer = void 0);
-		}, m = () => this.syncLoop === f && !this.stopped, h = (t) => {
-			!d && !this.stopped && this.opts.schedule(() => !d && !this.stopped && e(t));
-		}, g = (e) => {
-			let t = e * r * (2 * o() - 1);
-			f.timer = s(_, Math.max(0, Math.round(e + t)));
-		}, _ = () => {
-			f.timer = void 0, m() && (l = !0, this.syncAnchors().then((e) => {
-				l = !1, m() && (f.delay = n, h({
+		}, f = () => {
+			this.syncLoop === d && (this.syncLoop = null, d.timer !== void 0 && s(d.timer), d.timer = void 0);
+		}, p = () => this.syncLoop === d && !this.stopped, m = (t) => {
+			!u && !this.stopped && this.opts.schedule(() => !u && !this.stopped && e(t));
+		}, h = (e) => {
+			let t = e * r * (2 * a() - 1);
+			d.timer = o(g, Math.max(0, Math.round(e + t)));
+		}, g = () => {
+			d.timer = void 0, p() && (c = !0, this.syncAnchors().then((e) => {
+				c = !1, p() && (d.delay = n, m({
 					kind: "snapshot",
 					snapshot: e
-				}), u ? (u = !1, g(0)) : g(n));
+				}), l ? (l = !1, h(0)) : h(n));
 			}, (e) => {
-				if (l = !1, u = !1, !m()) return;
-				let t = e instanceof i ? e : new i("INTERNAL", "sync failed");
+				if (c = !1, l = !1, !p()) return;
+				let t = e instanceof M ? e : new M("INTERNAL", "sync failed");
 				if (t.code === "CANCELLED") return;
 				let r = t.reason ? {
 					code: t.code,
@@ -453,24 +455,24 @@ var D = class {
 					code: t.code,
 					retryable: t.retryable
 				};
-				t.retryable ? (h({
+				t.retryable ? (m({
 					kind: "error",
 					error: r,
 					final: !1
-				}), f.delay = t.code === "RATE_LIMITED" ? Math.max(6e4, n) : Math.min(a, f.delay * 2), g(f.delay)) : (h({
+				}), d.delay = t.code === "RATE_LIMITED" ? Math.max(6e4, n) : Math.min(i, d.delay * 2), h(d.delay)) : (m({
 					kind: "error",
 					error: r,
 					final: !0
-				}), p());
+				}), f());
 			}));
 		};
-		return this.syncLoop = f, f.timer = s(_, 0), f.stop;
+		return this.syncLoop = d, d.timer = o(g, 0), d.stop;
 	}
 	requestAnchorSync() {
 		this.syncLoop?.wake();
 	}
 	checkSnapshot(e) {
-		if (!e || !S.has(e.status) || !Array.isArray(e.anchors) || e.cursor !== null && typeof e.cursor != "string") throw new i("INTERNAL", "malformed sync snapshot");
+		if (!e || !le.has(e.status) || !Array.isArray(e.anchors) || e.cursor !== null && typeof e.cursor != "string") throw new M("INTERNAL", "malformed sync snapshot");
 		let t = e.status;
 		if (t !== "ready") return Object.freeze({
 			status: t,
@@ -479,8 +481,8 @@ var D = class {
 		});
 		let n = this.context;
 		for (let t of e.anchors) {
-			if (t.mapRevision !== n.mapRevision || t.generation !== n.generation || t.pose.parent.kind !== "map" || t.pose.parent.id !== n.frameId) throw new i("REVISION_MISMATCH", "synced anchor does not belong to the session map context");
-			if (typeof t.id != "string" || !b.test(t.id) || t.pose.child.kind !== "anchor" || t.pose.child.id !== t.id || !c(t.pose)) throw new i("INTERNAL", "malformed synced anchor");
+			if (t.mapRevision !== n.mapRevision || t.generation !== n.generation || t.pose.parent.kind !== "map" || t.pose.parent.id !== n.frameId) throw new M("REVISION_MISMATCH", "synced anchor does not belong to the session map context");
+			if (typeof t.id != "string" || !z.test(t.id) || t.pose.child.kind !== "anchor" || t.pose.child.id !== t.id || !I(t.pose)) throw new M("INTERNAL", "malformed synced anchor");
 		}
 		return Object.freeze({
 			status: t,
@@ -489,27 +491,27 @@ var D = class {
 		});
 	}
 	requireAnchors(e) {
-		if (this.stopped) throw new i("CANCELLED", "session stopped");
-		if (!this.anchors) throw new i("UNSUPPORTED", `${e}: no anchor server configured for this session`);
+		if (this.stopped) throw new M("CANCELLED", "session stopped");
+		if (!this.anchors) throw new M("UNSUPPORTED", `${e}: no anchor server configured for this session`);
 		return this.anchors;
 	}
 	async call(e, t) {
-		if (t?.aborted) throw new i("CANCELLED", "aborted");
+		if (t?.aborted) throw new M("CANCELLED", "aborted");
 		let n = new AbortController(), r = () => n.abort();
 		t?.addEventListener("abort", r, { once: !0 }), this.inflight.add(n);
 		try {
 			let t = await e(n.signal);
-			if (n.signal.aborted) throw new i("CANCELLED", this.stopped ? "session stopped" : "aborted");
+			if (n.signal.aborted) throw new M("CANCELLED", this.stopped ? "session stopped" : "aborted");
 			return t;
 		} catch (e) {
-			if (n.signal.aborted) throw new i("CANCELLED", this.stopped ? "session stopped" : "aborted");
-			if (e instanceof i) throw e;
+			if (n.signal.aborted) throw new M("CANCELLED", this.stopped ? "session stopped" : "aborted");
+			if (e instanceof M) throw e;
 			let t = e?.code;
-			if (typeof t == "string" && C.has(t)) {
+			if (typeof t == "string" && ue.has(t)) {
 				let n = e.reason;
-				throw new i(t, `anchor transport: ${t}`, e.retryable === !0, t === "CONFLICT" && (n === "STALE_VERSION" || n === "IDEMPOTENCY_CONFLICT") ? n : void 0);
+				throw new M(t, `anchor transport: ${t}`, e.retryable === !0, t === "CONFLICT" && (n === "STALE_VERSION" || n === "IDEMPOTENCY_CONFLICT") ? n : void 0);
 			}
-			throw t === "BUSY" ? new i("CONFLICT", "sync transport busy", !0) : t === "CAPACITY" ? new i("INTERNAL", "sync transport: map exceeds the client capacity") : new i("INTERNAL", "anchor transport failed");
+			throw t === "BUSY" ? new M("CONFLICT", "sync transport busy", !0) : t === "CAPACITY" ? new M("INTERNAL", "sync transport: map exceeds the client capacity") : new M("INTERNAL", "anchor transport failed");
 		} finally {
 			t?.removeEventListener("abort", r), this.inflight.delete(n);
 		}
@@ -521,7 +523,7 @@ var D = class {
 		return this.unsupported("checkScene");
 	}
 	unsupported(e) {
-		return Promise.reject(new i(this.stopped ? "CANCELLED" : "UNSUPPORTED", `${e}: not implemented by the server yet (sdk-server-v1)`));
+		return Promise.reject(new M(this.stopped ? "CANCELLED" : "UNSUPPORTED", `${e}: not implemented by the server yet (sdk-server-v1)`));
 	}
 	stop() {
 		if (!this.stopped) {
@@ -529,23 +531,23 @@ var D = class {
 			let e = [...this.stateHandlers];
 			this.poseHandlers.clear(), this.stateHandlers.clear();
 			for (let t of e) t("stopped");
-			for (let e of [...this.waiters]) e.reject(new i("CANCELLED", "session stopped"));
+			for (let e of [...this.waiters]) e.reject(new M("CANCELLED", "session stopped"));
 			this.waiters.clear();
 			for (let e of [...this.inflight]) e.abort();
 			this.inflight.clear(), this.syncLoop?.stop(), this.sync?.close();
 		}
 		return Promise.resolve();
 	}
-}, O = {
+}, he = {
 	tracking: "tracking",
 	limited: "limited",
 	initializing: "limited",
 	lost: "lost"
 };
-function k(e, t = {}) {
-	let n = t.roomInVo ?? u;
-	if (!c(n)) throw RangeError("roomInVo is not rigid");
-	let r = O[e.state], i = e.pose === null || e.state !== "tracking" && e.state !== "limited" ? { kind: "none" } : e.consistency === "conflict" ? { kind: "conflict" } : {
+function ge(e, t = {}) {
+	let n = t.roomInVo ?? te;
+	if (!I(n)) throw RangeError("roomInVo is not rigid");
+	let r = he[e.state], i = e.pose === null || e.state !== "tracking" && e.state !== "limited" ? { kind: "none" } : e.consistency === "conflict" ? { kind: "conflict" } : {
 		kind: "ok",
 		sessionFromRoom: {
 			t: [...n.t],
@@ -559,20 +561,20 @@ function k(e, t = {}) {
 		fix: i
 	};
 }
-function A(e) {
-	return e.pose && c(e.pose) ? {
+function _e(e) {
+	return e.pose && I(e.pose) ? {
 		t: [...e.pose.t],
 		q: [...e.pose.q]
 	} : null;
 }
 // src/render-pose.ts
-var j = (e) => [
+var V = (e) => [
 	-e[0],
 	-e[1],
 	-e[2],
 	e[3]
 ];
-function M(e) {
+function H(e) {
 	let t = Math.hypot(e[0], e[1], e[2], e[3]) || 1, n = e[3] < 0 ? -1 / t : 1 / t;
 	return [
 		e[0] * n,
@@ -581,8 +583,8 @@ function M(e) {
 		e[3] * n
 	];
 }
-function N(e) {
-	let t = M(e), n = Math.hypot(t[0], t[1], t[2]);
+function U(e) {
+	let t = H(e), n = Math.hypot(t[0], t[1], t[2]);
 	if (n < 1e-12) return [
 		2 * t[0],
 		2 * t[1],
@@ -595,9 +597,9 @@ function N(e) {
 		t[2] / n * r
 	];
 }
-function P(e) {
+function W(e) {
 	let t = Math.hypot(e[0], e[1], e[2]);
-	if (t < 1e-12) return M([
+	if (t < 1e-12) return H([
 		e[0] / 2,
 		e[1] / 2,
 		e[2] / 2,
@@ -611,27 +613,27 @@ function P(e) {
 		Math.cos(t / 2)
 	];
 }
-function ee(e, t, n) {
-	let r = N(o(j(e), t));
-	return M(o(e, P([
+function ve(e, t, n) {
+	let r = U(P(V(e), t));
+	return H(P(e, W([
 		r[0] * n,
 		r[1] * n,
 		r[2] * n
 	])));
 }
-var F = (e, t) => [
+var G = (e, t) => [
 	e[0] * t,
 	e[1] * t,
 	e[2] * t
-], I = (e, t) => [
+], K = (e, t) => [
 	e[0] + t[0],
 	e[1] + t[1],
 	e[2] + t[2]
-], L = (e, t) => [
+], q = (e, t) => [
 	e[0] - t[0],
 	e[1] - t[1],
 	e[2] - t[2]
-], te = (e) => Math.hypot(e[0], e[1], e[2]), ne = class {
+], ye = (e) => Math.hypot(e[0], e[1], e[2]), be = class {
 	o;
 	last = null;
 	prev = null;
@@ -700,12 +702,12 @@ var F = (e, t) => [
 			tMs: e,
 			pose: {
 				t: [...t.t],
-				q: M(t.q)
+				q: H(t.q)
 			}
 		}, i = this.o.mode === "predict" && this.shown ? this.poseAt(n) : null, a = this.last;
 		if (a && e - a.tMs <= this.o.gapMs) {
-			let t = e - a.tMs, n = this.o.velocityAlpha, i = F(L(r.pose.t, a.pose.t), 1 / t), s = F(N(o(r.pose.q, j(a.pose.q))), 1 / t);
-			this.v = I(F(i, n), F(this.v, 1 - n)), this.w = I(F(s, n), F(this.w, 1 - n));
+			let t = e - a.tMs, n = this.o.velocityAlpha, i = G(q(r.pose.t, a.pose.t), 1 / t), o = G(U(P(r.pose.q, V(a.pose.q))), 1 / t);
+			this.v = K(G(i, n), G(this.v, 1 - n)), this.w = K(G(o, n), G(this.w, 1 - n));
 		} else this.v = [
 			0,
 			0,
@@ -724,8 +726,8 @@ var F = (e, t) => [
 			0,
 			0
 		], i) {
-			let e = this.base(n), t = L(i.t, e.t), r = N(o(i.q, j(e.q))), a = te(r) * 180 / Math.PI;
-			te(t) <= this.o.snapM && a <= this.o.snapDeg && (this.offT = t, this.offR = r, this.offAtMs = n);
+			let e = this.base(n), t = q(i.t, e.t), r = U(P(i.q, V(e.q))), a = ye(r) * 180 / Math.PI;
+			ye(t) <= this.o.snapM && a <= this.o.snapDeg && (this.offT = t, this.offR = r, this.offAtMs = n);
 		}
 	}
 	pushGyro(e, t) {
@@ -733,7 +735,7 @@ var F = (e, t) => [
 		let n = this.gyro;
 		if (!(n.length && e <= n[n.length - 1].tMs)) for (n.push({
 			tMs: e,
-			w: F(t, .001)
+			w: G(t, .001)
 		}); n.length > 2 && n[0].tMs < e - 1e3;) n.shift();
 	}
 	gyroDelta(e, t, n) {
@@ -746,10 +748,10 @@ var F = (e, t) => [
 			1
 		];
 		for (let n = 0; n < r.length; n++) {
-			let a = Math.max(e, r[n].tMs), s = Math.min(t, n + 1 < r.length ? r[n + 1].tMs : 1e400);
-			s > a && (i = o(i, P(F(r[n].w, s - a))));
+			let a = Math.max(e, r[n].tMs), o = Math.min(t, n + 1 < r.length ? r[n + 1].tMs : 1e400);
+			o > a && (i = P(i, W(G(r[n].w, o - a))));
 		}
-		return N(i);
+		return U(i);
 	}
 	at(e) {
 		let t = this.poseAt(e);
@@ -763,8 +765,8 @@ var F = (e, t) => [
 		if (!t || this.o.mode !== "predict") return t;
 		let n = Math.exp(-Math.max(0, e - this.offAtMs) / this.o.correctionMs);
 		return n < .001 ? t : {
-			t: I(t.t, F(this.offT, n)),
-			q: M(o(P(F(this.offR, n)), t.q))
+			t: K(t.t, G(this.offT, n)),
+			q: H(P(W(G(this.offR, n)), t.q))
 		};
 	}
 	base(e) {
@@ -776,69 +778,22 @@ var F = (e, t) => [
 			if (!n) return t.pose;
 			let r = t.tMs - n.tMs, i = Math.min(1, Math.max(0, (e - r - n.tMs) / r));
 			return {
-				t: I(n.pose.t, F(L(t.pose.t, n.pose.t), i)),
-				q: ee(n.pose.q, t.pose.q, i)
+				t: K(n.pose.t, G(q(t.pose.t, n.pose.t), i)),
+				q: ve(n.pose.q, t.pose.q, i)
 			};
 		}
-		let n = Math.min(this.o.maxHorizonMs, Math.max(0, e - t.tMs)), r = I(t.pose.t, F(this.v, n)), i = n > 0 ? this.gyroDelta(t.tMs, t.tMs + n, e) : null;
+		let n = Math.min(this.o.maxHorizonMs, Math.max(0, e - t.tMs)), r = K(t.pose.t, G(this.v, n)), i = n > 0 ? this.gyroDelta(t.tMs, t.tMs + n, e) : null;
 		return i ? {
 			t: r,
-			q: M(o(t.pose.q, P(i)))
+			q: H(P(t.pose.q, W(i)))
 		} : {
 			t: r,
-			q: M(o(P(F(this.w, n)), t.pose.q))
+			q: H(P(W(G(this.w, n)), t.pose.q))
 		};
 	}
-}, re = (e, t) => [
-	e[0] + t[0],
-	e[1] + t[1],
-	e[2] + t[2]
-], R = (e, t) => [
-	e[0] - t[0],
-	e[1] - t[1],
-	e[2] - t[2]
-], z = (e, t) => [
-	e[0] * t,
-	e[1] * t,
-	e[2] * t
-], B = (e, t) => e[0] * t[0] + e[1] * t[1] + e[2] * t[2], ie = (e, t) => [
-	e[1] * t[2] - e[2] * t[1],
-	e[2] * t[0] - e[0] * t[2],
-	e[0] * t[1] - e[1] * t[0]
-], V = (e) => Math.hypot(e[0], e[1], e[2]), H = (e) => z(e, 1 / V(e));
-function ae(e, t) {
-	let n = Array(9);
-	for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) n[r * 3 + i] = e[r * 3] * t[i] + e[r * 3 + 1] * t[3 + i] + e[r * 3 + 2] * t[6 + i];
-	return n;
-}
-var U = (e, t) => [
-	e[0] * t[0] + e[1] * t[1] + e[2] * t[2],
-	e[3] * t[0] + e[4] * t[1] + e[5] * t[2],
-	e[6] * t[0] + e[7] * t[1] + e[8] * t[2]
-], W = (e) => [
-	e[0],
-	e[3],
-	e[6],
-	e[1],
-	e[4],
-	e[7],
-	e[2],
-	e[5],
-	e[8]
-], oe = (e, t) => ({
-	R: ae(e.R, t.R),
-	t: re(U(e.R, t.t), e.t)
-});
-function se(e) {
-	let t = W(e.R);
-	return {
-		R: t,
-		t: z(U(t, e.t), -1)
-	};
-}
-var G = (e) => z(U(W(e.R), e.t), -1);
+};
 // ../../prototypes/visual-tracking/src/imu.ts
-function ce(e = 0) {
+function xe(e = 0) {
 	let t = e * Math.PI / 180, n = Math.round(Math.cos(t) * 1e9) / 1e9, r = Math.round(Math.sin(t) * 1e9) / 1e9;
 	return [
 		n,
@@ -853,16 +808,16 @@ function ce(e = 0) {
 	];
 }
 // ../../prototypes/visual-tracking/src/sensors.ts
-async function K(e) {
+async function Se(e) {
 	try {
 		return (await navigator.permissions.query({ name: e })).state !== "denied";
 	} catch {
 		return !0;
 	}
 }
-function le(e, t, n) {
+function Ce(e, t, n) {
 	let r = globalThis.Gyroscope, i = globalThis.Accelerometer;
-	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([K("gyroscope"), K("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
+	return !r || !i ? (n.push("Generic Sensor API недоступен"), Promise.resolve(null)) : Promise.all([Se("gyroscope"), Se("accelerometer")]).then(([a, o]) => !a || !o ? (n.push("нет разрешения на гироскоп/акселерометр"), null) : new Promise((a) => {
 		let o, s;
 		try {
 			o = new r({
@@ -907,7 +862,7 @@ function le(e, t, n) {
 		}, 1500);
 	}));
 }
-async function ue(e, t, n) {
+async function we(e, t, n) {
 	if (typeof DeviceMotionEvent > "u") return t.push("DeviceMotionEvent недоступен"), null;
 	let r = DeviceMotionEvent;
 	if (r.requestPermission && await r.requestPermission().catch(() => "denied") !== "granted") return t.push("devicemotion: нет разрешения"), null;
@@ -936,9 +891,9 @@ async function ue(e, t, n) {
 		stop: () => window.removeEventListener("devicemotion", a)
 	};
 }
-async function de(e, t = 60) {
+async function Te(e, t = 60) {
 	let n = [];
-	return await le(t, e, n) || await ue(e, n, t) || {
+	return await Ce(t, e, n) || await we(e, n, t) || {
 		info: {
 			api: "none",
 			requestedHz: t,
@@ -948,12 +903,12 @@ async function de(e, t = 60) {
 	};
 }
 // ../../prototypes/visual-tracking/src/frame-loop.ts
-function fe(e, t) {
+function Ee(e, t) {
 	if (!e.length) return NaN;
 	let n = [...e].sort((e, t) => e - t);
 	return n[Math.min(n.length - 1, Math.max(0, Math.ceil(t / 100 * n.length) - 1))];
 }
-var pe = class {
+var De = class {
 	send;
 	now;
 	busy = !1;
@@ -996,19 +951,19 @@ var pe = class {
 			dropped: this.dropped,
 			done: this.doneN,
 			errors: this.errors,
-			workerMsP50: fe(this.ms, 50),
-			workerMsP95: fe(this.ms, 95),
+			workerMsP50: Ee(this.ms, 50),
+			workerMsP95: Ee(this.ms, 95),
 			fps: this.fps
 		};
 	}
 };
 // ../../prototypes/visual-tracking/src/runtime.ts
-function me(e, t, n, r) {
+function Oe(e, t, n, r) {
 	let i = r ?? [
 		0,
 		0,
 		0
-	], a = U(t, [
+	], a = l(t, [
 		e.gyro[0] - i[0],
 		e.gyro[1] - i[1],
 		e.gyro[2] - i[2]
@@ -1022,14 +977,14 @@ function me(e, t, n, r) {
 		]
 	};
 }
-async function he(e) {
+async function ke(e) {
 	let { id: t, sizeM: n } = e.marker;
 	if (!(Number.isInteger(t) && t >= 0 && t < 250)) throw RangeError("marker id must be 0..249");
 	if (!(n > .02 && n < 2)) throw RangeError("marker size must be 0.02..2 m");
 	if (!e.stream && !navigator.mediaDevices?.getUserMedia) throw Error("camera API unavailable (https or localhost needed)");
-	let r = [], i = /* @__PURE__ */ new Set(), a = ce(screen.orientation?.angle ?? 0), o = null, s = null, c = e.imu === !1 ? null : await de((e) => {
+	let r = [], i = /* @__PURE__ */ new Set(), a = xe(screen.orientation?.angle ?? 0), o = null, s = null, c = e.imu === !1 ? null : await Te((e) => {
 		if (r.push(e), r.length > 600 && r.shift(), o === null || !i.size) return;
-		let t = me(e, a, o, s);
+		let t = Oe(e, a, o, s);
 		for (let e of i) e(t.tMs, t.omega);
 	}), l = !e.stream, u;
 	try {
@@ -1049,7 +1004,7 @@ async function he(e) {
 	d.srcObject !== u && (d.srcObject = u), d.muted = !0, d.playsInline = !0, await d.play(), d.videoWidth || await new Promise((e) => d.addEventListener("loadedmetadata", () => e(), { once: !0 }));
 	let f = Math.round(e.width ?? 480), p = Math.round(f * d.videoHeight / d.videoWidth / 2) * 2, m = u.getVideoTracks()[0]?.getSettings(), h = e.createWorker ? e.createWorker() : new Worker(new URL(
 		/* @vite-ignore */
-		new URL("assets/worker-bU_MTP9U.js", import.meta.url).href,
+		new URL("assets/worker-DOOoJQXG.js", import.meta.url).href,
 		"" + import.meta.url
 	), {
 		type: "module",
@@ -1057,14 +1012,14 @@ async function he(e) {
 	}), g = /* @__PURE__ */ new Set(), _ = /* @__PURE__ */ new Set(), v = (typeof OffscreenCanvas < "u" ? new OffscreenCanvas(f, p) : Object.assign(document.createElement("canvas"), {
 		width: f,
 		height: p
-	})).getContext("2d", { willReadFrequently: !0 }), y = null, b = /* @__PURE__ */ new Map(), x = 0, S = 0, C = (e, t = []) => h.postMessage(e, t), w = new pe((e) => {
+	})).getContext("2d", { willReadFrequently: !0 }), y = null, b = /* @__PURE__ */ new Map(), x = /* @__PURE__ */ new Map(), S = 0, C = 0, w = (e, t = []) => h.postMessage(e, t), T = new De((e) => {
 		v.drawImage(d, 0, 0, f, p);
 		let t = v.getImageData(0, 0, f, p), n = t.data.buffer;
 		y && y.byteLength === n.byteLength && (new Uint8ClampedArray(y).set(t.data), n = y, y = null);
 		let i = r;
-		r = [], C({
+		r = [], w({
 			type: "frame",
-			seq: ++S,
+			seq: ++C,
 			tMs: e,
 			width: f,
 			height: p,
@@ -1075,17 +1030,25 @@ async function he(e) {
 	h.onmessage = (e) => {
 		let t = e.data;
 		if (t.type === "snapshot") return;
+		if (t.type === "coverage") {
+			let e = x.get(t.id);
+			x.delete(t.id), e?.({
+				coverage: t.coverage,
+				hint: t.hint
+			});
+			return;
+		}
 		if (t.type === "geometry") {
 			let e = b.get(t.id);
 			b.delete(t.id), e?.(t.geometry);
 			return;
 		}
 		if (t.buffer && (y = t.buffer), t.type === "error") {
-			w.done(null);
+			T.done(null);
 			for (let e of _) e(t.message);
 			return;
 		}
-		w.done(t.workerMs), o = t.out.imu?.offsetMs ?? o, s = t.out.imu?.gyroBias ?? s;
+		T.done(t.workerMs), o = t.out.imu?.offsetMs ?? o, s = t.out.imu?.gyroBias ?? s;
 		let n = {
 			out: t.out,
 			K: t.K,
@@ -1100,7 +1063,7 @@ async function he(e) {
 		for (let e of g) e(n);
 	}, h.onerror = (e) => {
 		for (let t of _) t(e.message || "worker error");
-	}, C({
+	}, w({
 		type: "start",
 		cfg: {
 			markerId: t,
@@ -1119,16 +1082,16 @@ async function he(e) {
 		ba: e.core === "ts" ? "ts" : "wasm",
 		vision: e.core === "ts" ? "ts" : "wasm"
 	});
-	let T = !0, E = () => {
-		if (!T) return;
+	let E = !0, D = () => {
+		if (!E) return;
 		let e = d;
-		e.requestVideoFrameCallback ? e.requestVideoFrameCallback((e, t) => D(t?.captureTime ?? e)) : requestAnimationFrame(() => D(performance.now()));
-	}, D = (e) => {
-		if (!T) return;
+		e.requestVideoFrameCallback ? e.requestVideoFrameCallback((e, t) => O(t?.captureTime ?? e)) : requestAnimationFrame(() => O(performance.now()));
+	}, O = (e) => {
+		if (!E) return;
 		let t = performance.now();
-		w.offer(e > 0 && e <= t + 1 ? e : t), E();
+		T.offer(e > 0 && e <= t + 1 ? e : t), D();
 	};
-	return E(), {
+	return D(), {
 		info: {
 			width: f,
 			height: p,
@@ -1143,13 +1106,23 @@ async function he(e) {
 			return g.add(e), () => g.delete(e);
 		},
 		roomGeometry(e) {
-			if (!T) return Promise.resolve(null);
-			let t = ++x;
+			if (!E) return Promise.resolve(null);
+			let t = ++S;
 			return new Promise((n) => {
-				b.set(t, n), C({
+				b.set(t, n), w({
 					type: "geometry",
 					id: t,
 					...e && "floorY" in e ? { floorY: e.floorY } : {}
+				});
+			});
+		},
+		scanCoverage() {
+			if (!E) return Promise.resolve(null);
+			let e = ++S;
+			return new Promise((t) => {
+				x.set(e, t), w({
+					type: "coverage",
+					id: e
 				});
 			});
 		},
@@ -1159,20 +1132,22 @@ async function he(e) {
 		onError(e) {
 			return _.add(e), () => _.delete(e);
 		},
-		stats: () => w.stats(),
-		reset: () => C({ type: "reset" }),
+		stats: () => T.stats(),
+		reset: () => w({ type: "reset" }),
 		stop() {
-			if (T) {
-				T = !1, g.clear(), i.clear();
+			if (E) {
+				E = !1, g.clear(), i.clear();
 				for (let e of b.values()) e(null);
-				b.clear(), _.clear(), h.terminate(), c?.stop(), l && u.getTracks().forEach((e) => e.stop());
+				b.clear();
+				for (let e of x.values()) e(null);
+				x.clear(), _.clear(), h.terminate(), c?.stop(), l && u.getTracks().forEach((e) => e.stop());
 			}
 		}
 	};
 }
 // ../../prototypes/visual-tracking/src/room-geometry.ts
-var ge = 1, _e = 2, ve = 3;
-function ye(e) {
+var Ae = 1, je = 2, Me = 3;
+function Ne(e) {
 	let t = e >>> 0;
 	return () => {
 		t = t + 0x6d2b79f5 >>> 0;
@@ -1180,12 +1155,12 @@ function ye(e) {
 		return e = Math.imul(e ^ e >>> 15, e | 1), e ^= e + Math.imul(e ^ e >>> 7, e | 61), ((e ^ e >>> 14) >>> 0) / 4294967296;
 	};
 }
-var q = (e, t) => {
+var J = (e, t) => {
 	if (!e.length) return NaN;
 	let n = [...e].sort((e, t) => e - t);
 	return n[Math.min(n.length - 1, Math.max(0, Math.round(t * (n.length - 1))))];
 };
-function be(e, t) {
+function Pe(e, t) {
 	if (!e.length) return [];
 	let n = .02, r = Math.min(...e), i = Math.floor((Math.max(...e) - r) / n) + 1, a = new Float64Array(i);
 	for (let t of e) a[Math.floor((t - r) / n)] += 1;
@@ -1198,7 +1173,7 @@ function be(e, t) {
 	});
 	return s;
 }
-function xe(e, t, n) {
+function Fe(e, t, n) {
 	let r = .5, i = e.filter((e) => e[1] > t - .2 && e[1] < t + .35), a = /* @__PURE__ */ new Map();
 	return (e, o) => {
 		let s = Math.floor(e / r), c = Math.floor(o / r), l = `${s},${c}`, u = a.get(l);
@@ -1209,21 +1184,21 @@ function xe(e, t, n) {
 			for (let t of p) r[Math.min(27, Math.max(0, Math.floor((t - e) / .02)))] += 1;
 			for (let t = 0; t < 28; t++) if ((r[t - 1] ?? 0) + r[t] + (r[t + 1] ?? 0) >= 3) {
 				let r = p.filter((r) => Math.abs(r - (e + (t + .5) * .02)) < Math.max(n, .03));
-				m = r.length ? q(r, .5) : e + (t + .5) * .02;
+				m = r.length ? J(r, .5) : e + (t + .5) * .02;
 				break;
 			}
 		}
 		return a.set(l, m), m;
 	};
 }
-function Se(e, t, n) {
+function Ie(e, t, n) {
 	let r = e.filter((e) => Math.abs(e - t) < n);
 	return r.length ? {
-		y: q(r, .5),
+		y: J(r, .5),
 		points: r.length
 	} : null;
 }
-function Ce(e, t = {}) {
+function Le(e, t = {}) {
 	let n = {
 		floorY: t.floorY ?? null,
 		minSeen: t.minSeen ?? 3,
@@ -1255,11 +1230,11 @@ function Ce(e, t = {}) {
 		grid: null
 	};
 	if (r.length < 10) return i;
-	let a = r.map((e) => e[1]), o = be(a, Math.max(12, .04 * r.length)), s = n.floorY ?? o[0]?.y ?? null;
-	i.floor = s === null ? null : Se(a, s, n.floorY === null ? n.planeTolM : .06), i.floor && i.floor.points < 5 && (i.floor = null);
-	let c = i.floor?.y ?? q(a, .02), l = o.filter((e) => e.y > c + 1.8).pop();
-	i.ceiling = l ? Se(a, l.y, n.planeTolM) : null;
-	let u = i.ceiling?.y ?? 1e400, d = xe(r, c, n.planeTolM), f = (e, t) => d(e, t), p = (e) => Math.abs(e[1] - f(e[0], e[2])) < n.planeTolM * 1.5, m = (e) => Math.abs(e[1] - u) < n.planeTolM * 1.5, h = ye(n.seed), g = r.filter((e) => !p(e) && !m(e));
+	let a = r.map((e) => e[1]), o = Pe(a, Math.max(12, .04 * r.length)), s = n.floorY ?? o[0]?.y ?? null;
+	i.floor = s === null ? null : Ie(a, s, n.floorY === null ? n.planeTolM : .06), i.floor && i.floor.points < 5 && (i.floor = null);
+	let c = i.floor?.y ?? J(a, .02), l = o.filter((e) => e.y > c + 1.8).pop();
+	i.ceiling = l ? Ie(a, l.y, n.planeTolM) : null;
+	let u = i.ceiling?.y ?? 1e400, d = Fe(r, c, n.planeTolM), f = (e, t) => d(e, t), p = (e) => Math.abs(e[1] - f(e[0], e[2])) < n.planeTolM * 1.5, m = (e) => Math.abs(e[1] - u) < n.planeTolM * 1.5, h = Ne(n.seed), g = r.filter((e) => !p(e) && !m(e));
 	for (let e = 0; e < 12 && g.length >= n.wallMinPoints; e++) {
 		let e = null, t = g.length, r = new Float64Array(t), a = new Float64Array(t);
 		for (let e = 0; e < t; e++) r[e] = g[e][0], a[e] = g[e][2];
@@ -1294,7 +1269,7 @@ function Ce(e, t = {}) {
 		}), t = e);
 		let C = x.slice(S.from, S.to).map((e) => e.p), w = new Set(C.length >= n.wallMinPoints ? C : l);
 		if (g = g.filter((e) => !w.has(e)), C.length < n.wallMinPoints) continue;
-		let T = x.slice(S.from, S.to).map((e) => e.s), E = q(T, .02), D = q(T, .98), O = C.map((e) => e[1]), k = q(O, .98);
+		let T = x.slice(S.from, S.to).map((e) => e.s), E = J(T, .02), D = J(T, .98), O = C.map((e) => e[1]), k = J(O, .98);
 		if (D - E < n.wallMinSpanM || k - c < n.wallMinTopM) continue;
 		let A = Math.sqrt(C.reduce((e, t) => e + (y[0] * t[0] + y[1] * t[2] - b) ** 2, 0) / C.length);
 		i.walls.push({
@@ -1302,7 +1277,7 @@ function Ce(e, t = {}) {
 			d: b,
 			from: [u + v[0] * E, d + v[1] * E],
 			to: [u + v[0] * D, d + v[1] * D],
-			yMin: q(O, .02),
+			yMin: J(O, .02),
 			yMax: k,
 			points: C.length,
 			rmsM: A
@@ -1323,7 +1298,7 @@ function Ce(e, t = {}) {
 		};
 		n.from = c(s[0]), n.to = c(s[3]), n.yMin = Math.min(n.yMin, r.yMin), n.yMax = Math.max(n.yMax, r.yMax), n.points += r.points, i.walls.splice(t, 1);
 	}
-	let _ = (e, t, n) => i.walls.some((r) => r.normal[0] * e + r.normal[1] * t - r.d < -n), v = (e) => i.walls.some((t) => t.normal[0] * e[0] + t.normal[1] * e[2] - t.d < n.wallBandM), y = r.map((e) => e[0]), b = r.map((e) => e[2]), x = n.cellM, S = Math.floor(q(y, 0) / x) * x, C = Math.floor(q(b, 0) / x) * x, w = Math.min(400, Math.ceil((Math.max(...y) - S) / x) + 1), T = Math.min(400, Math.ceil((Math.max(...b) - C) / x) + 1), E = (e, t) => {
+	let _ = (e, t, n) => i.walls.some((r) => r.normal[0] * e + r.normal[1] * t - r.d < -n), v = (e) => i.walls.some((t) => t.normal[0] * e[0] + t.normal[1] * e[2] - t.d < n.wallBandM), y = r.map((e) => e[0]), b = r.map((e) => e[2]), x = n.cellM, S = Math.floor(J(y, 0) / x) * x, C = Math.floor(J(b, 0) / x) * x, w = Math.min(400, Math.ceil((Math.max(...y) - S) / x) + 1), T = Math.min(400, Math.ceil((Math.max(...b) - C) / x) + 1), E = (e, t) => {
 		let n = Math.floor((e - S) / x), r = Math.floor((t - C) / x);
 		return n >= 0 && r >= 0 && n < w && r < T ? r * w + n : -1;
 	}, D = new Uint8Array(w * T), O = new Uint16Array(w * T), k = new Float32Array(w * T).fill(-1e400), A = Array.from({ length: w * T }, () => []);
@@ -1349,7 +1324,7 @@ function Ce(e, t = {}) {
 			}
 		}
 		let a = t.flatMap((e) => A[e]), o = a.map((e) => e[1] - f(e[0], e[2]));
-		if (a.length < n.obstacleMinPoints || q(o, .95) < n.obstacleMinTopM) {
+		if (a.length < n.obstacleMinPoints || J(o, .95) < n.obstacleMinTopM) {
 			for (let e of t) O[e] = 0;
 			continue;
 		}
@@ -1362,7 +1337,7 @@ function Ce(e, t = {}) {
 			],
 			max: [
 				c,
-				d + q(o, .95),
+				d + J(o, .95),
 				u
 			],
 			points: a.length
@@ -1393,7 +1368,7 @@ function Ce(e, t = {}) {
 		cells: P
 	}, i;
 }
-function we(e, t, n, r) {
+function Re(e, t, n, r) {
 	let i = e.grid;
 	if (!i) return "unknown";
 	if (e.walls.some((e) => e.normal[0] * t + e.normal[1] * n - e.d < r)) return "blocked";
@@ -1410,7 +1385,7 @@ function we(e, t, n, r) {
 	return l && c / l <= .5 ? "free" : "unknown";
 }
 // ../../prototypes/visual-tracking/src/room-nav.ts
-function Te(e, t = {}) {
+function ze(e, t = {}) {
 	let n = e.grid;
 	if (!n) return null;
 	let r = t.agentRadiusM ?? .15, i = t.unknown ?? 3, { cols: a, rows: o, cellM: s } = n, c = new Float32Array(a * o).fill(1e9);
@@ -1444,32 +1419,32 @@ function Te(e, t = {}) {
 		cost: f
 	};
 }
-var J = (e, t, n) => [Math.floor((t - e.x0) / e.cellM), Math.floor((n - e.z0) / e.cellM)], Ee = (e, t, n) => [e.x0 + (t + .5) * e.cellM, e.z0 + (n + .5) * e.cellM], Y = (e, t, n) => t >= 0 && n >= 0 && t < e.cols && n < e.rows && e.cost[n * e.cols + t] > 0;
-function De(e, t, n) {
-	let [r, i] = J(e, t, n);
-	return Y(e, r, i);
+var Y = (e, t, n) => [Math.floor((t - e.x0) / e.cellM), Math.floor((n - e.z0) / e.cellM)], Be = (e, t, n) => [e.x0 + (t + .5) * e.cellM, e.z0 + (n + .5) * e.cellM], X = (e, t, n) => t >= 0 && n >= 0 && t < e.cols && n < e.rows && e.cost[n * e.cols + t] > 0;
+function Ve(e, t, n) {
+	let [r, i] = Y(e, t, n);
+	return X(e, r, i);
 }
-function Oe(e, t, n, r) {
-	let [i, a] = J(e, t, n);
-	if (Y(e, i, a)) return [i, a];
+function He(e, t, n, r) {
+	let [i, a] = Y(e, t, n);
+	if (X(e, i, a)) return [i, a];
 	let o = Math.ceil(r / e.cellM), s = null, c = 1e400;
 	for (let t = -o; t <= o; t++) for (let n = -o; n <= o; n++) {
-		if (!Y(e, i + n, a + t)) continue;
+		if (!X(e, i + n, a + t)) continue;
 		let o = n * n + t * t;
 		o < c && Math.sqrt(o) * e.cellM <= r && (c = o, s = [i + n, a + t]);
 	}
 	return s;
 }
-function ke(e, t, n) {
+function Ue(e, t, n) {
 	let r = Math.hypot(n[0] - t[0], n[1] - t[1]), i = Math.max(1, Math.ceil(r / (e.cellM * .25)));
 	for (let r = 0; r <= i; r++) {
-		let a = r / i, [o, s] = J(e, t[0] + (n[0] - t[0]) * a, t[1] + (n[1] - t[1]) * a);
-		if (!Y(e, o, s)) return !1;
+		let a = r / i, [o, s] = Y(e, t[0] + (n[0] - t[0]) * a, t[1] + (n[1] - t[1]) * a);
+		if (!X(e, o, s)) return !1;
 	}
 	return !0;
 }
-function Ae(e, t, n, r = .5) {
-	let i = Oe(e, t[0], t[1], r), a = Oe(e, n[0], n[1], r);
+function We(e, t, n, r = .5) {
+	let i = He(e, t[0], t[1], r), a = He(e, n[0], n[1], r);
 	if (!i || !a) return null;
 	let o = e.cols * e.rows, s = new Float64Array(o).fill(1e400), c = new Int32Array(o).fill(-1), l = new Uint8Array(o), u = (t, n) => {
 		let r = Math.abs(t - a[0]), i = Math.abs(n - a[1]);
@@ -1503,7 +1478,7 @@ function Ae(e, t, n, r = .5) {
 		for (let i = -1; i <= 1; i++) for (let a = -1; a <= 1; a++) {
 			if (!a && !i) continue;
 			let o = n + a, l = r + i;
-			if (!Y(e, o, l) || a && i && (!Y(e, n + a, r) || !Y(e, n, r + i))) continue;
+			if (!X(e, o, l) || a && i && (!X(e, n + a, r) || !X(e, n, r + i))) continue;
 			let d = l * e.cols + o, p = (a && i ? Math.SQRT2 : 1) * e.cellM * .5 * (e.cost[t] + e.cost[d]), m = s[t] + p;
 			m < s[d] && (s[d] = m, c[d] = t, f(m + u(o, l), d));
 		}
@@ -1512,8 +1487,8 @@ function Ae(e, t, n, r = .5) {
 	let g = [];
 	for (let e = h; e !== -1; e = c[e]) g.push(e);
 	g.reverse();
-	let _ = g.map((t) => Ee(e, t % e.cols, Math.floor(t / e.cols))), v = (t) => {
-		let [n, r] = J(e, t[0], t[1]);
+	let _ = g.map((t) => Be(e, t % e.cols, Math.floor(t / e.cols))), v = (t) => {
+		let [n, r] = Y(e, t[0], t[1]);
 		return e.cost[r * e.cols + n];
 	}, y = (t, n) => {
 		let r = Math.hypot(n[0] - t[0], n[1] - t[1]), i = Math.max(1, Math.ceil(r / (e.cellM * .25))), a = Math.max(v(t), v(n));
@@ -1525,7 +1500,7 @@ function Ae(e, t, n, r = .5) {
 	}, b = [_[0]], x = 0;
 	for (; x < _.length - 1;) {
 		let t = x + 1;
-		for (let n = _.length - 1; n > x + 1; n--) if (ke(e, _[x], _[n]) && y(_[x], _[n])) {
+		for (let n = _.length - 1; n > x + 1; n--) if (Ue(e, _[x], _[n]) && y(_[x], _[n])) {
 			t = n;
 			break;
 		}
@@ -1543,11 +1518,11 @@ function Ae(e, t, n, r = .5) {
 	};
 }
 // ../../prototypes/visual-tracking/src/room-changes.ts
-function je(e, t, n) {
+function Ge(e, t, n) {
 	let r = Math.floor((t - e.x0) / e.cellM), i = Math.floor((n - e.z0) / e.cellM);
 	return r >= 0 && i >= 0 && r < e.cols && i < e.rows ? e.cells[i * e.cols + r] : 0;
 }
-function Me(e, t, n) {
+function Ke(e, t, n) {
 	let r = new Uint8Array(t.length), i = [];
 	for (let a = 0; a < t.length; a++) {
 		if (!t[a] || r[a]) continue;
@@ -1573,7 +1548,7 @@ function Me(e, t, n) {
 	}
 	return i;
 }
-function Ne(e, t, n = {}) {
+function qe(e, t, n = {}) {
 	let r = e.grid, i = t.grid;
 	if (!r || !i) return null;
 	let a = {
@@ -1582,10 +1557,10 @@ function Ne(e, t, n = {}) {
 		moveSizeRatio: n.moveSizeRatio ?? .5
 	}, o = new Uint8Array(i.cells.length), s = new Uint8Array(i.cells.length), c = 0;
 	for (let e = 0; e < i.rows; e++) for (let t = 0; t < i.cols; t++) {
-		let n = e * i.cols + t, a = i.cells[n], l = je(r, i.x0 + (t + .5) * i.cellM, i.z0 + (e + .5) * i.cellM), u = (e) => e === 1 || e === 2;
+		let n = e * i.cols + t, a = i.cells[n], l = Ge(r, i.x0 + (t + .5) * i.cellM, i.z0 + (e + .5) * i.cellM), u = (e) => e === 1 || e === 2;
 		u(a) && u(l) && (c++, l === 1 && a === 2 && (o[n] = 1), l === 2 && a === 1 && (s[n] = 1));
 	}
-	let l = Me(i, o, a), u = Me(i, s, a), d = (e) => [(e.min[0] + e.max[0]) / 2, (e.min[1] + e.max[1]) / 2], f = [];
+	let l = Ke(i, o, a), u = Ke(i, s, a), d = (e) => [(e.min[0] + e.max[0]) / 2, (e.min[1] + e.max[1]) / 2], f = [];
 	u.forEach((e, t) => l.forEach((n, r) => {
 		Math.min(e.areaM2, n.areaM2) / Math.max(e.areaM2, n.areaM2) >= a.moveSizeRatio && f.push({
 			f: t,
@@ -1607,7 +1582,7 @@ function Ne(e, t, n = {}) {
 	};
 }
 // ../../prototypes/visual-tracking/src/room-occluder.ts
-function Pe(e, t = {}) {
+function Je(e, t = {}) {
 	let n = t.wallBackoffM ?? .06, r = t.obstacleShrinkM ?? .03, i = t.handedness === "lh" ? -1 : 1, a = [], o = [], s = e.floor?.y ?? 0, c = e.ceiling ? e.ceiling.y : s + (t.wallTopM ?? 2.5), l = (e, t, n) => (a.push(e, t, i * n), a.length / 3 - 1), u = (e, t, n, r) => o.push(e, t, n, e, n, r), d = 0;
 	for (let t of e.walls) {
 		let e = -t.normal[0] * n, r = -t.normal[1] * n, i = t.from[0] + e, a = t.from[1] + r, o = t.to[0] + e, f = t.to[1] + r;
@@ -1636,13 +1611,193 @@ function Pe(e, t = {}) {
 		boxes: f
 	};
 }
+// ../../prototypes/visual-tracking/src/room-colliders.ts
+function Ye(e, t = {}) {
+	let n = t.thicknessM ?? .2, r = t.wallExtendM ?? .15, i = t.obstacleGrowM ?? .02, a = t.floorMarginM ?? 1, o = t.handedness === "lh" ? -1 : 1, s = e.floor?.y ?? 0, c = e.ceiling ? e.ceiling.y : s + (t.wallTopM ?? 2.5), l = [], u = (e, t, n, r) => {
+		let i = o * r;
+		l.push({
+			kind: e,
+			center: [
+				t[0],
+				t[1],
+				o * t[2]
+			],
+			halfExtents: n,
+			yawRad: i,
+			rotation: [
+				0,
+				Math.sin(i / 2),
+				0,
+				Math.cos(i / 2)
+			]
+		});
+	}, d = 1e400, f = -1e400, p = 1e400, m = -1e400, h = (e, t) => {
+		d = Math.min(d, e), f = Math.max(f, e), p = Math.min(p, t), m = Math.max(m, t);
+	};
+	for (let t of e.walls) h(t.from[0], t.from[1]), h(t.to[0], t.to[1]);
+	for (let t of e.obstacles) h(t.min[0], t.min[2]), h(t.max[0], t.max[2]);
+	e.grid && (h(e.grid.x0, e.grid.z0), h(e.grid.x0 + e.grid.cols * e.grid.cellM, e.grid.z0 + e.grid.rows * e.grid.cellM)), Number.isFinite(d) || (d = p = -2, f = m = 2);
+	let g = (d + f) / 2, _ = (p + m) / 2, v = (f - d) / 2 + a, y = (m - p) / 2 + a;
+	e.floor && u("floor", [
+		g,
+		s - n / 2,
+		_
+	], [
+		v,
+		n / 2,
+		y
+	], 0), e.ceiling && u("ceiling", [
+		g,
+		e.ceiling.y + n / 2,
+		_
+	], [
+		v,
+		n / 2,
+		y
+	], 0);
+	for (let t of e.walls) {
+		let e = t.to[0] - t.from[0], i = t.to[1] - t.from[1], a = Math.hypot(e, i);
+		if (a < 1e-6) continue;
+		let o = (t.from[0] + t.to[0]) / 2, l = (t.from[1] + t.to[1]) / 2, d = t.normal[0] * o + t.normal[1] * l - t.d, f = o - d * t.normal[0] - n / 2 * t.normal[0], p = l - d * t.normal[1] - n / 2 * t.normal[1], m = Math.atan2(-i / a, e / a);
+		u("wall", [
+			f,
+			(s + c) / 2,
+			p
+		], [
+			a / 2 + r,
+			(c - s) / 2,
+			n / 2
+		], m);
+	}
+	for (let t of e.obstacles) {
+		let e = [
+			t.min[0] - i,
+			Math.max(s, t.min[1] - i),
+			t.min[2] - i
+		], n = [
+			t.max[0] + i,
+			t.max[1] + i,
+			t.max[2] + i
+		];
+		u("obstacle", [
+			(e[0] + n[0]) / 2,
+			(e[1] + n[1]) / 2,
+			(e[2] + n[2]) / 2
+		], [
+			(n[0] - e[0]) / 2,
+			(n[1] - e[1]) / 2,
+			(n[2] - e[2]) / 2
+		], 0);
+	}
+	return l;
+}
+function Xe(e, t) {
+	let n = t[0] - e.center[0], r = t[1] - e.center[1], i = t[2] - e.center[2], a = Math.cos(e.yawRad), o = Math.sin(e.yawRad), s = n * a - i * o, c = n * o + i * a;
+	return Math.abs(s) <= e.halfExtents[0] && Math.abs(r) <= e.halfExtents[1] && Math.abs(c) <= e.halfExtents[2];
+}
+// ../../prototypes/visual-tracking/src/scan-coverage.ts
+var Ze = {
+	sectors: 8,
+	minViews: 2,
+	farM: 2.2,
+	nearM: 1.6,
+	minPoints: 10,
+	tanX: .6,
+	tanY: .45
+};
+function Qe(e) {
+	return l(c(e.R), [
+		0,
+		0,
+		1
+	]);
+}
+function $e(e) {
+	return Math.atan2(e[0], -e[2]) * 180 / Math.PI;
+}
+var et = (e) => {
+	let t = ((e + 180) % 360 + 360) % 360 - 180;
+	return t === -180 && (t = 180), t;
+};
+function tt(e, t) {
+	let n = 360 / t;
+	return (Math.round(e / n) % t + t) % t;
+}
+function nt(e, t, n) {
+	let r = [];
+	for (let i of t) {
+		let t = _(e, i);
+		t[2] < .2 || Math.abs(t[0] / t[2]) > n.tanX || Math.abs(t[1] / t[2]) > n.tanY || r.push(t[2]);
+	}
+	return r.length < n.minPoints ? null : (r.sort((e, t) => e - t), r[r.length >> 1]);
+}
+function rt(e, t, n = {}) {
+	let r = {
+		...Ze,
+		...n
+	}, i = r.sectors, a = Array.from({ length: i }, (e, t) => ({
+		yawDeg: et(t * 360 / i),
+		views: 0,
+		near: !1,
+		far: !1
+	}));
+	for (let n of e) {
+		let e = Qe(n);
+		if (Math.abs(e[1]) > .85) continue;
+		let o = nt(n, t, r);
+		if (o === null) continue;
+		let s = a[tt($e(e), i)];
+		s.views++, o <= r.nearM && (s.near = !0), o >= r.farM && (s.far = !0);
+	}
+	return {
+		sectors: a,
+		score: a.reduce((e, t) => e + (t.views >= r.minViews ? .5 : 0) + (t.near ? .25 : 0) + (t.far ? .25 : 0), 0) / i
+	};
+}
+function it(e, t, n = {}) {
+	let r = {
+		...Ze,
+		...n
+	}, i = e.sectors.length, a = $e(Qe(t)), o = tt(a, i), s = e.sectors[o];
+	if (s.views >= r.minViews && !s.far) return {
+		kind: "step-back",
+		turnDeg: 0,
+		sector: o
+	};
+	if (s.views >= r.minViews && !s.near) return {
+		kind: "step-closer",
+		turnDeg: 0,
+		sector: o
+	};
+	if (s.views < r.minViews) return {
+		kind: "keep-looking",
+		turnDeg: 0,
+		sector: o
+	};
+	let c = -1, l = 0;
+	for (let t = 0; t < i; t++) {
+		let n = e.sectors[t];
+		if (n.views >= r.minViews && n.near && n.far) continue;
+		let i = et(n.yawDeg - a);
+		(c < 0 || Math.abs(i) < Math.abs(l)) && (c = t, l = i);
+	}
+	return c < 0 ? {
+		kind: "done",
+		turnDeg: 0,
+		sector: -1
+	} : {
+		kind: l > 0 ? "turn-right" : "turn-left",
+		turnDeg: l,
+		sector: c
+	};
+}
 // ../../prototypes/visual-tracking/src/image.ts
-var Fe = (e, t) => ({
+var at = (e, t) => ({
 	w: e,
 	h: t,
 	d: new Float32Array(e * t)
 });
-function Ie(e, t = 1, n) {
+function ot(e, t = 1, n) {
 	let { w: r, h: i } = e, a = Float32Array.from(e.d), o = new Float32Array(r * i);
 	for (let e = 0; e < t; e++) {
 		for (let e = 0; e < i; e++) {
@@ -1657,19 +1812,19 @@ function Ie(e, t = 1, n) {
 			a[(i - 1) * r + e] = (o[(i - 2) * r + e] + 3 * o[(i - 1) * r + e]) / 4;
 		}
 	}
-	let s = n && n.w === r && n.h === i ? n : Fe(r, i);
+	let s = n && n.w === r && n.h === i ? n : at(r, i);
 	return s.d.set(a), s;
 }
-function X(e, t, n) {
+function st(e, t, n) {
 	let r = e.w, i = t < 0 ? 0 : t > r - 1.001 ? r - 1.001 : t, a = n < 0 ? 0 : n > e.h - 1.001 ? e.h - 1.001 : n, o = i | 0, s = a | 0, c = i - o, l = a - s, u = s * r + o, d = e.d;
 	return (1 - l) * ((1 - c) * d[u] + c * d[u + 1]) + l * ((1 - c) * d[u + r] + c * d[u + r + 1]);
 }
-function Le(e, t) {
-	let n = Math.round(e.w / t), r = Math.round(e.h / t), i = Fe(n, r);
-	for (let a = 0; a < r; a++) for (let r = 0; r < n; r++) i.d[a * n + r] = X(e, (r + .5) * t - .5, (a + .5) * t - .5);
+function ct(e, t) {
+	let n = Math.round(e.w / t), r = Math.round(e.h / t), i = at(n, r);
+	for (let a = 0; a < r; a++) for (let r = 0; r < n; r++) i.d[a * n + r] = st(e, (r + .5) * t - .5, (a + .5) * t - .5);
 	return i;
 }
-function Re(e) {
+function lt(e) {
 	let t = e >>> 0;
 	return () => {
 		t = t + 0x6d2b79f5 >>> 0;
@@ -1677,8 +1832,8 @@ function Re(e) {
 		return e = Math.imul(e ^ e >>> 15, e | 1), e ^= e + Math.imul(e ^ e >>> 7, e | 61), ((e ^ e >>> 14) >>> 0) / 4294967296;
 	};
 }
-var ze = (() => {
-	let e = Re(741871), t = () => {
+var ut = (() => {
+	let e = lt(741871), t = () => {
 		let t = Math.max(e(), 1e-12);
 		return Math.sqrt(-2 * Math.log(t)) * Math.cos(2 * Math.PI * e());
 	}, n = /* @__PURE__ */ new Int8Array(1024);
@@ -1691,7 +1846,7 @@ var ze = (() => {
 	}
 	return n;
 })();
-function Be(e, t, n) {
+function dt(e, t, n) {
 	let r = 0, i = 0, a = Math.round(t), o = Math.round(n);
 	for (let t = -15; t <= 15; t++) {
 		let n = Math.floor(Math.sqrt(225 - t * t)), s = (o + t) * e.w;
@@ -1702,29 +1857,29 @@ function Be(e, t, n) {
 	}
 	return Math.atan2(i, r);
 }
-var Ve = (e, t, n) => t >= 17 && n >= 17 && t < e.w - 15 - 2 && n < e.h - 15 - 2;
-function He(e, t, n, r = /* @__PURE__ */ new Uint32Array(8)) {
-	let i = Be(e, t, n), a = Math.cos(i), o = Math.sin(i);
+var ft = (e, t, n) => t >= 17 && n >= 17 && t < e.w - 15 - 2 && n < e.h - 15 - 2;
+function pt(e, t, n, r = /* @__PURE__ */ new Uint32Array(8)) {
+	let i = dt(e, t, n), a = Math.cos(i), o = Math.sin(i);
 	r.fill(0);
-	let s = ze;
+	let s = ut;
 	for (let i = 0; i < 256; i++) {
 		let c = s[4 * i], l = s[4 * i + 1], u = s[4 * i + 2], d = s[4 * i + 3];
-		X(e, t + a * c - o * l, n + o * c + a * l) < X(e, t + a * u - o * d, n + o * u + a * d) && (r[i >> 5] = r[i >> 5] | 1 << (i & 31));
+		st(e, t + a * c - o * l, n + o * c + a * l) < st(e, t + a * u - o * d, n + o * u + a * d) && (r[i >> 5] = r[i >> 5] | 1 << (i & 31));
 	}
 	return r;
 }
-function Ue(e) {
+function mt(e) {
 	return e -= e >>> 1 & 0x55555555, e = (e & 858993459) + (e >>> 2 & 858993459), Math.imul(e + (e >>> 4) & 0xf0f0f0f, 16843009) >>> 24 & 255;
 }
-function We(e, t, n, r) {
+function ht(e, t, n, r) {
 	let i = 0;
-	for (let a = 0; a < 8; a++) i += Ue(e[t + a] ^ n[r + a]);
+	for (let a = 0; a < 8; a++) i += mt(e[t + a] ^ n[r + a]);
 	return i;
 }
-function Ge(e, t, n = 64, r = .8) {
+function gt(e, t, n = 64, r = .8) {
 	let i = e.length / 8, a = t.length / 8, o = new Int32Array(i).fill(-1), s = new Int32Array(i).fill(1 << 30), c = new Int32Array(i).fill(1 << 30), l = new Int32Array(a).fill(-1), u = new Int32Array(a).fill(1 << 30);
 	for (let n = 0; n < i; n++) for (let r = 0; r < a; r++) {
-		let i = We(e, n * 8, t, r * 8);
+		let i = ht(e, n * 8, t, r * 8);
 		i < s[n] ? (c[n] = s[n], s[n] = i, o[n] = r) : i < c[n] && (c[n] = i), i < u[r] && (u[r] = i, l[r] = n);
 	}
 	let d = [];
@@ -1739,7 +1894,7 @@ function Ge(e, t, n = 64, r = .8) {
 	return d;
 }
 // ../../prototypes/visual-tracking/src/features.ts
-function Ke(e, t = 2, n) {
+function _t(e, t = 2, n) {
 	let { w: r, h: i, d: a } = e, o = r + 1, s = new Float64Array(o * (i + 1)), c = new Float64Array(o * (i + 1)), l = new Float64Array(o * (i + 1));
 	for (let e = 0; e < i; e++) {
 		let t = 0, n = 0, u = 0;
@@ -1767,12 +1922,12 @@ function Ke(e, t = 2, n) {
 		s: u
 	};
 }
-var qe = (e, t, n) => ({
+var vt = (e, t, n) => ({
 	cols: Math.ceil(e / n),
 	rows: Math.ceil(t / n)
 });
-function Je(e, t = {}, n) {
-	let r = t.cell ?? 24, i = t.radius ?? 2, a = t.minScore ?? 60, o = Math.max(t.border ?? 8, i + 2), s = n ?? Ke(e, i), { cols: c, rows: l } = qe(e.w, e.h, r), u = [];
+function yt(e, t = {}, n) {
+	let r = t.cell ?? 24, i = t.radius ?? 2, a = t.minScore ?? 60, o = Math.max(t.border ?? 8, i + 2), s = n ?? _t(e, i), { cols: c, rows: l } = vt(e.w, e.h, r), u = [];
 	for (let n = 0; n < l; n++) for (let i = 0; i < c; i++) {
 		if (t.occupied && t.occupied[n * c + i]) continue;
 		let l = a, d = -1, f = -1, p = Math.min(e.w - o, (i + 1) * r), m = Math.min(e.h - o, (n + 1) * r);
@@ -1791,19 +1946,19 @@ function Je(e, t = {}, n) {
 	return u.sort((e, t) => t.score - e.score), t.max ? u.slice(0, t.max) : u;
 }
 // ../../prototypes/visual-tracking/src/place-print.ts
-function Ye(e, t) {
+function bt(e, t) {
 	let n = t.levels ?? 4, r = t.scaleStep ?? 1.25, i = [], a = [], o = /* @__PURE__ */ new Uint32Array(8);
 	for (let s = 0; s < n; s++) {
-		let n = r ** s, c = s === 0 ? e : Le(e, n);
+		let n = r ** s, c = s === 0 ? e : ct(e, n);
 		if (c.w < 64 || c.h < 64) break;
-		let l = Math.round((t.maxCorners ?? 600) / (s === 0 ? 1.6 : 1.6 * n * n)), u = Je(c, {
+		let l = Math.round((t.maxCorners ?? 600) / (s === 0 ? 1.6 : 1.6 * n * n)), u = yt(c, {
 			cell: t.cell ?? 12,
 			minScore: 40,
 			max: Math.max(40, l),
 			border: 18
-		}), d = Ie(c, 2);
-		for (let e of u) if (Ve(d, e.x, e.y)) {
-			He(d, e.x, e.y, o), i.push((e.x + .5) * n - .5, (e.y + .5) * n - .5);
+		}), d = ot(c, 2);
+		for (let e of u) if (ft(d, e.x, e.y)) {
+			pt(d, e.x, e.y, o), i.push((e.x + .5) * n - .5, (e.y + .5) * n - .5);
 			for (let e of o) a.push(e);
 		}
 	}
@@ -1812,16 +1967,16 @@ function Ye(e, t) {
 		desc: new Uint32Array(a)
 	};
 }
-function Xe(e, t, n, r = {}) {
+function xt(e, t, n, r = {}) {
 	return {
 		version: "place-print-v0",
 		K: t,
 		camFromMap: n,
-		...Ye(e, r)
+		...bt(e, r)
 	};
 }
-var Ze = (e) => e.pts.byteLength + e.desc.byteLength + 72, Z = (e, t) => Math.atan2(V(ie(e, t)), B(e, t));
-function Qe(e, t) {
+var St = (e) => e.pts.byteLength + e.desc.byteLength + 72, Ct = (e, t) => Math.atan2(S(u(e, t)), i(e, t));
+function wt(e, t) {
 	let [n, r, i, a, o, s, c, l, u] = e, d = o * u - s * l, f = -(a * u - s * c), p = a * l - o * c, m = n * d + r * f + i * p, h = Math.max(...e.map(Math.abs), 1e-12);
 	if (Math.abs(m) < 1e-9 * h ** 3) return null;
 	let g = [
@@ -1841,7 +1996,7 @@ function Qe(e, t) {
 		(g[6] * t[0] + g[7] * t[1] + g[8] * t[2]) / m
 	];
 }
-function $e(e, t) {
+function Tt(e, t) {
 	let n = [
 		0,
 		0,
@@ -1863,41 +2018,41 @@ function $e(e, t) {
 			let o = (+(t === i) - e.dir[t] * e.dir[i]) * a;
 			n[t * 3 + i] = n[t * 3 + i] + o, r[t] = r[t] + o * e.origin[i];
 		}
-	}), Qe(n, r);
+	}), wt(n, r);
 }
-function Q(e, t = .07, n = .03, r = 10) {
+function Z(e, t = .07, n = .03, r = 10) {
 	if (e.length < 2) return null;
-	let i = 0;
-	for (let t = 0; t < e.length; t++) for (let n = t + 1; n < e.length; n++) i = Math.max(i, Z(e[t].dir, e[n].dir));
-	if (i < t) return null;
-	let a = $e(e);
-	if (!a) return null;
+	let a = 0;
+	for (let t = 0; t < e.length; t++) for (let n = t + 1; n < e.length; n++) a = Math.max(a, Ct(e[t].dir, e[n].dir));
+	if (a < t) return null;
+	let o = Tt(e);
+	if (!o) return null;
 	for (let t of e) {
-		let e = R(a, t.origin), i = V(e);
-		if (B(e, t.dir) <= 0 || i > r || i < .2 || Z(e, t.dir) > n) return null;
+		let e = C(o, t.origin), a = S(e);
+		if (i(e, t.dir) <= 0 || a > r || a < .2 || Ct(e, t.dir) > n) return null;
 	}
-	return a;
+	return o;
 }
-function et(e, t) {
-	let n = Q(e, t);
+function Et(e, t) {
+	let n = Z(e, t);
 	if (n || e.length < 3) return n;
 	let r = null;
 	for (let n = 0; n < e.length; n++) for (let i = n + 1; i < e.length; i++) {
-		let a = Q([e[n], e[i]], t);
+		let a = Z([e[n], e[i]], t);
 		if (!a) continue;
-		let o = e.filter((r) => Q([
+		let o = e.filter((r) => Z([
 			e[n],
 			e[i],
 			r
 		], t) !== null);
 		(!r || o.length > r.n) && (r = {
-			x: Q(o, t) ?? a,
+			x: Z(o, t) ?? a,
 			n: o.length
 		});
 	}
 	return r && r.n >= 3 ? r.x : null;
 }
-var $ = (e, t) => {
+var Dt = (e, t) => {
 	let n = Math.cos(e), r = Math.sin(e);
 	return [
 		n * t[0] + r * t[2],
@@ -1905,39 +2060,39 @@ var $ = (e, t) => {
 		-r * t[0] + n * t[2]
 	];
 };
-function tt(e, t, n = {}) {
+function Ot(e, t, n = {}) {
 	let r = t.length;
 	if (r < 6) return null;
-	let i = n.inlierAngle ?? .03, a = n.seed ?? 12345, o = () => (a = a * 0x41c64e6d + 12345 & 0x7fffffff) / 0x7fffffff, s = [], c = Math.min(n.pairs ?? 40, r * (r - 1) / 2);
-	for (; s.length < c;) {
-		let e = Math.floor(o() * r), t = Math.floor(o() * r);
-		e !== t && s.push([e, t]);
+	let a = n.inlierAngle ?? .03, o = n.seed ?? 12345, s = () => (o = o * 0x41c64e6d + 12345 & 0x7fffffff) / 0x7fffffff, c = [], l = Math.min(n.pairs ?? 40, r * (r - 1) / 2);
+	for (; c.length < l;) {
+		let e = Math.floor(s() * r), t = Math.floor(s() * r);
+		e !== t && c.push([e, t]);
 	}
-	let l = (e, n, r) => $e(n.map((n) => ({
+	let u = (e, n, r) => Tt(n.map((n) => ({
 		origin: t[n].world,
-		dir: $(e, t[n].dir)
-	})), r), u = (e, t, n) => {
-		let r = R(n.world, t), i = $(e, n.dir);
-		return B(r, i) <= 0 ? Math.PI : Z(r, i);
-	}, d = (e, n) => {
-		let r = 0, a = 0, o = 0;
+		dir: Dt(e, t[n].dir)
+	})), r), d = (e, t, n) => {
+		let r = C(n.world, t), a = Dt(e, n.dir);
+		return i(r, a) <= 0 ? Math.PI : Ct(r, a);
+	}, f = (e, n) => {
+		let r = 0, i = 0, o = 0;
 		for (let s of t) {
-			let t = u(e, n, s);
-			t < i ? (r++, a += t, o += t * t) : o += i * i;
+			let t = d(e, n, s);
+			t < a ? (r++, i += t, o += t * t) : o += a * a;
 		}
 		return {
 			inl: r,
-			err: r ? a / r : Math.PI,
+			err: r ? i / r : Math.PI,
 			cost: o
 		};
-	}, f = null;
+	}, p = null;
 	for (let e = 0; e < 180; e++) {
 		let t = -Math.PI + e * 2 * Math.PI / 180;
-		for (let [e, n] of s) {
-			let r = l(t, [e, n]);
+		for (let [e, n] of c) {
+			let r = u(t, [e, n]);
 			if (!r) continue;
-			let i = d(t, r);
-			(!f || i.cost < f.cost) && (f = {
+			let i = f(t, r);
+			(!p || i.cost < p.cost) && (p = {
 				yaw: t,
 				p: r,
 				inl: i.inl,
@@ -1946,19 +2101,19 @@ function tt(e, t, n = {}) {
 			});
 		}
 	}
-	if (!f || f.inl < 6) return null;
-	let p = f;
+	if (!p || p.inl < 6) return null;
+	let m = p;
 	for (let e of [
 		.05,
 		.01,
 		.002
 	]) {
-		let n = p, r = t.map((e, t) => u(n.yaw, n.p, e) < i * 1.5 ? t : -1).filter((e) => e >= 0), a = r.map((e) => 1 / Math.max(.25, V(R(t[e].world, n.p)) ** 2));
+		let n = m, r = t.map((e, t) => d(n.yaw, n.p, e) < a * 1.5 ? t : -1).filter((e) => e >= 0), i = r.map((e) => 1 / Math.max(.25, S(C(t[e].world, n.p)) ** 2));
 		for (let t = n.yaw - e; t <= n.yaw + e + 1e-9; t += e / 10) {
-			let e = l(t, r, a);
+			let e = u(t, r, i);
 			if (!e) continue;
-			let n = d(t, e);
-			n.cost < p.cost && (p = {
+			let n = f(t, e);
+			n.cost < m.cost && (m = {
 				yaw: t,
 				p: e,
 				inl: n.inl,
@@ -1967,15 +2122,15 @@ function tt(e, t, n = {}) {
 			});
 		}
 	}
-	let m = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw));
+	let h = Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw));
 	return {
-		yaw: m,
-		t: R(p.p, $(m, e)),
-		inliers: p.inl,
-		errRad: p.err
+		yaw: h,
+		t: C(m.p, Dt(h, e)),
+		inliers: m.inl,
+		errRad: m.err
 	};
 }
-var nt = class {
+var kt = class {
 	prints;
 	frames = 0;
 	o;
@@ -1986,15 +2141,15 @@ var nt = class {
 			maxRays: t.maxRays ?? 8,
 			liveCorners: t.liveCorners ?? 500
 		}, this.prints = e.map((e) => {
-			let t = se(e.camFromMap), n = [];
-			for (let r = 0; r < e.pts.length / 2; r++) n.push(H(U(t.R, [
+			let t = d(e.camFromMap), n = [];
+			for (let r = 0; r < e.pts.length / 2; r++) n.push(o(l(t.R, [
 				(e.pts[2 * r] - e.K.cx) / e.K.fx,
 				(e.pts[2 * r + 1] - e.K.cy) / e.K.fy,
 				1
 			])));
 			return {
 				p: e,
-				centre: G(e.camFromMap),
+				centre: x(e.camFromMap),
 				dirs: n,
 				rays: /* @__PURE__ */ new Map(),
 				lastSolve: -10
@@ -2003,65 +2158,65 @@ var nt = class {
 	}
 	addFrame(e, t, n) {
 		this.frames++;
-		let r = Ye(e, { maxCorners: this.o.liveCorners });
+		let r = bt(e, { maxCorners: this.o.liveCorners });
 		if (r.pts.length / 2 < 20) return {
 			spots: 0,
 			fix: null
 		};
-		let i = G(n), a = W(n.R), o = 0, s = -1, c = 0;
+		let i = x(n), a = c(n.R), s = 0, u = -1, d = 0;
 		if (this.prints.forEach((e, n) => {
-			for (let n of Ge(e.p.desc, r.desc)) {
-				let o = e.rays.get(n.q) ?? [], s = o[o.length - 1];
-				s && V(R(s.origin, i)) < .03 || (o.push({
+			for (let n of gt(e.p.desc, r.desc)) {
+				let s = e.rays.get(n.q) ?? [], c = s[s.length - 1];
+				c && S(C(c.origin, i)) < .03 || (s.push({
 					origin: i,
-					dir: H(U(a, [
+					dir: o(l(a, [
 						(r.pts[2 * n.t] - t.cx) / t.fx,
 						(r.pts[2 * n.t + 1] - t.cy) / t.fy,
 						1
 					]))
-				}), o.length > this.o.maxRays && o.shift(), e.rays.set(n.q, o));
+				}), s.length > this.o.maxRays && s.shift(), e.rays.set(n.q, s));
 			}
-			let l = 0;
-			for (let t of e.rays.values()) t.length >= 2 && l++;
-			o += l, l > c && this.frames - e.lastSolve >= 2 && (c = l, s = n);
-		}), s < 0 || c < this.o.minSpots) return {
-			spots: o,
+			let c = 0;
+			for (let t of e.rays.values()) t.length >= 2 && c++;
+			s += c, c > d && this.frames - e.lastSolve >= 2 && (d = c, u = n);
+		}), u < 0 || d < this.o.minSpots) return {
+			spots: s,
 			fix: null
 		};
-		let l = this.prints[s];
-		l.lastSolve = this.frames;
-		let u = [];
-		for (let [e, t] of l.rays) {
+		let f = this.prints[u];
+		f.lastSolve = this.frames;
+		let p = [];
+		for (let [e, t] of f.rays) {
 			if (t.length < 2) continue;
-			let n = et(t, this.o.minParallax);
-			n && u.push({
+			let n = Et(t, this.o.minParallax);
+			n && p.push({
 				world: n,
-				dir: l.dirs[e]
+				dir: f.dirs[e]
 			});
 		}
-		if (u.length < this.o.minSpots) return {
-			spots: o,
+		if (p.length < this.o.minSpots) return {
+			spots: s,
 			fix: null
 		};
-		let d = this.frames;
-		for (; u.length > 300;) u.splice((d = d * 48271 % 0x7fffffff) % u.length, 1);
-		let f = tt(l.centre, u, { seed: this.frames }), p = f && f.inliers >= this.o.minSpots && f.inliers >= u.length * .4;
+		let m = this.frames;
+		for (; p.length > 300;) p.splice((m = m * 48271 % 0x7fffffff) % p.length, 1);
+		let h = Ot(f.centre, p, { seed: this.frames }), g = h && h.inliers >= this.o.minSpots && h.inliers >= p.length * .4;
 		return {
-			spots: o,
-			fix: p ? {
-				yaw: f.yaw,
-				t: f.t,
-				inliers: f.inliers,
-				errRad: f.errRad,
-				spots: u.length,
-				print: s
+			spots: s,
+			fix: g ? {
+				yaw: h.yaw,
+				t: h.t,
+				inliers: h.inliers,
+				errRad: h.errRad,
+				spots: p.length,
+				print: u
 			} : null
 		};
 	}
 };
-function rt(e, t) {
+function At(e, t) {
 	let n = Math.cos(e.yaw), r = Math.sin(e.yaw);
-	return oe(t, {
+	return m(t, {
 		R: [
 			n,
 			0,
@@ -2076,8 +2231,68 @@ function rt(e, t) {
 		t: e.t
 	});
 }
+// ../../prototypes/visual-tracking/src/movers.ts
+var jt = [
+	"person",
+	"car",
+	"bus",
+	"bicycle",
+	"motorbike",
+	"cat",
+	"dog",
+	"horse",
+	"cow",
+	"sheep",
+	"bird",
+	"train",
+	"boat",
+	"aeroplane"
+];
+function Mt(e, t = jt) {
+	let n = new Set(t.map((e) => e.toLowerCase()));
+	return e.map((e) => n.has(e.toLowerCase()));
+}
+function Nt(e, t, n, r) {
+	let i = new Uint8Array(t * n);
+	for (let t = 0; t < i.length; t++) i[t] = +!!r[e[t]];
+	return {
+		w: t,
+		h: n,
+		data: i
+	};
+}
+function Pt(e, t) {
+	if (t <= 0) return e;
+	let { w: n, h: r } = e, i = new Uint8Array(n * r);
+	for (let a = 0; a < r; a++) for (let r = 0; r < n; r++) if (e.data[a * n + r]) for (let e = Math.max(0, r - t); e <= Math.min(n - 1, r + t); e++) i[a * n + e] = 1;
+	let a = new Uint8Array(n * r);
+	for (let e = 0; e < r; e++) for (let o = 0; o < n; o++) if (i[e * n + o]) for (let i = Math.max(0, e - t); i <= Math.min(r - 1, e + t); i++) a[i * n + o] = 1;
+	return {
+		w: n,
+		h: r,
+		data: a
+	};
+}
+function Ft(e, t, n, r, i) {
+	if (!Number.isFinite(t) || !Number.isFinite(n)) return !1;
+	let a = Math.min(e.w - 1, Math.max(0, Math.floor(t / r * e.w))), o = Math.min(e.h - 1, Math.max(0, Math.floor(n / i * e.h)));
+	return e.data[o * e.w + a] === 1;
+}
+function It(e, t, n, r, i = 2) {
+	let a = Pt(t, i), o = e.pts.length / 2, s = [];
+	for (let t = 0; t < o; t++) Ft(a, e.pts[2 * t], e.pts[2 * t + 1], n, r) || s.push(t);
+	let c = new Float32Array(s.length * 2), l = new Uint32Array(s.length * 8);
+	return s.forEach((t, n) => {
+		c[2 * n] = e.pts[2 * t], c[2 * n + 1] = e.pts[2 * t + 1], l.set(e.desc.subarray(t * 8, (t + 1) * 8), n * 8);
+	}), {
+		...e,
+		pts: c,
+		desc: l,
+		removed: o - s.length
+	};
+}
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/cv.js
-var it = {};
+var Lt = {};
 (function() {
 	var e = e || {};
 	this.CV = e, e.Image = function(e, t, n) {
@@ -2308,11 +2523,11 @@ var it = {};
 		for (c = -2; c < i; ++c) t[o++] = 0;
 		return t;
 	};
-}).call(it);
+}).call(Lt);
 // ../../prototypes/marker-core/node_modules/js-aruco2/src/aruco.js
-var at = {};
+var Rt = {};
 (function() {
-	var e = {}, t = it.CV;
+	var e = {}, t = Lt.CV;
 	this.AR = e, e.DICTIONARIES = {
 		ARUCO: {
 			nBits: 25,
@@ -3745,13 +3960,179 @@ var at = {};
 		for (var n = [], r = e.length, i = 0; i < r; ++i) n[i] = e[(t + i) % r];
 		return n;
 	};
-}).call(at);
+}).call(Rt);
 // ../../prototypes/marker-core/src/detector.ts
-var ot = "ARUCO_MIP_36h12", st = at.AR;
-function ct(e) {
-	return new st.Dictionary(ot).generateSVG(e);
+var zt = "ARUCO_MIP_36h12", Bt = Rt.AR;
+function Vt(e) {
+	return new Bt.Dictionary(zt).generateSVG(e);
+}
+// ../../prototypes/marker-core/src/frames.ts
+var Ht = 6378137, Ut = .0066943799901413165, Q = Math.PI / 180;
+function Wt(e, t, n) {
+	if (![
+		e,
+		t,
+		n
+	].every(Number.isFinite) || Math.abs(e) > 90) throw RangeError("invalid geodetic coordinates");
+	let r = e * Q, i = t * Q, a = Math.sin(r), o = Math.cos(r), s = Ht / Math.sqrt(1 - Ut * a * a);
+	return [
+		(s + n) * o * Math.cos(i),
+		(s + n) * o * Math.sin(i),
+		(s * .9933056200098587 + n) * a
+	];
+}
+function Gt(e, t, n, r) {
+	let i = Wt(t, n, r), a = [
+		e[0] - i[0],
+		e[1] - i[1],
+		e[2] - i[2]
+	], o = t * Q, s = n * Q, c = Math.sin(o), l = Math.cos(o), u = Math.sin(s), d = Math.cos(s);
+	return [
+		-u * a[0] + d * a[1],
+		-c * d * a[0] - c * u * a[1] + l * a[2],
+		l * d * a[0] + l * u * a[1] + c * a[2]
+	];
+}
+// ../../prototypes/visual-tracking/src/geo-align.ts
+var $ = Math.PI / 180, Kt = (e) => Math.atan2(Math.sin(e), Math.cos(e));
+function qt(e, t) {
+	let n = Math.cos(e.yawRad), r = Math.sin(e.yawRad), i = t[0], a = -t[2];
+	return [
+		n * i - r * a + e.t[0],
+		r * i + n * a + e.t[1],
+		e.t[2] == null ? NaN : t[1] + e.t[2]
+	];
+}
+function Jt(e, t) {
+	let n = Math.cos(e.yawRad), r = Math.sin(e.yawRad), i = t[0] - e.t[0], a = t[1] - e.t[1], o = n * i + r * a, s = -r * i + n * a;
+	return [
+		o,
+		e.t[2] == null ? 0 : t[2] - e.t[2],
+		-s
+	];
+}
+function Yt(e) {
+	return Xt(e, [0, 1]);
+}
+function Xt(e, t) {
+	let n = Math.cos(e.yawRad), r = Math.sin(e.yawRad);
+	return [
+		n * t[0] + r * t[1],
+		0,
+		-(-r * t[0] + n * t[1])
+	];
+}
+function Zt(e, t, n = [
+	0,
+	0,
+	0
+]) {
+	let r = Math.hypot(t[0] - n[0], t[2] - n[2]);
+	return Math.hypot(e.sigmaPosM, r * e.sigmaYawDeg * $);
+}
+function Qt(e, t = [], n = {}) {
+	let r = n.minSpanM ?? 10, i = n.outlierSigma ?? 3;
+	if (!e.length) return {
+		ok: !1,
+		reason: "too-few-fixes"
+	};
+	for (let t of e) if (![
+		t.latDeg,
+		t.lonDeg,
+		t.accuracyM,
+		...t.mapPos
+	].every(Number.isFinite) || t.accuracyM <= 0 || Math.abs(t.latDeg) > 90) return {
+		ok: !1,
+		reason: "invalid-fix"
+	};
+	let a = e[0], o = a.altM ?? 0, s = {
+		latDeg: a.latDeg,
+		lonDeg: a.lonDeg,
+		altM: o
+	}, c = e.map((e) => ({
+		e: Gt(Wt(e.latDeg, e.lonDeg, e.altM ?? o), a.latDeg, a.lonDeg, o),
+		a: [e.mapPos[0], -e.mapPos[2]],
+		w: 1 / (e.accuracyM * e.accuracyM),
+		f: e
+	})), l = t.filter((e) => Number.isFinite(e.headingDeg) && e.sigmaDeg > 0 && Math.hypot(e.forwardMap[0], e.forwardMap[2]) > .3).map((e) => {
+		let t = Math.atan2(-e.forwardMap[2], e.forwardMap[0]);
+		return {
+			yaw: Kt(Math.atan2(Math.cos(e.headingDeg * $), Math.sin(e.headingDeg * $)) - t),
+			w: 1 / (e.sigmaDeg * $) ** 2
+		};
+	}), u = c, d = null;
+	for (let e = 0; e < 3; e++) {
+		if (u.length < (l.length ? 1 : 3)) return {
+			ok: !1,
+			reason: "too-few-fixes"
+		};
+		if (d = $t(u, l, r), !d) return {
+			ok: !1,
+			reason: "span-too-small"
+		};
+		if (e === 2) break;
+		let t = u.filter((e) => en(d, e) <= i * Math.max(e.f.accuracyM, .001));
+		if (t.length === u.length) break;
+		u = t;
+	}
+	let f = d, p = u.filter((e) => e.f.altM != null && Number.isFinite(e.f.altM)), m = null, h = null;
+	if (p.length) {
+		let e = 0, t = 0;
+		for (let n of p) {
+			let r = n.f.altAccuracyM && n.f.altAccuracyM > 0 ? n.f.altAccuracyM : 2 * n.f.accuracyM, i = 1 / (r * r);
+			e += i, t += i * (n.e[2] - n.f.mapPos[1]);
+		}
+		m = t / e, h = Math.sqrt(1 / e);
+	}
+	let g = Math.sqrt(u.reduce((e, t) => e + en(f, t) ** 2, 0) / u.length);
+	return {
+		ok: !0,
+		alignment: {
+			origin: s,
+			yawRad: f.yaw,
+			t: [
+				f.t[0],
+				f.t[1],
+				m
+			],
+			sigmaYawDeg: f.sigmaYaw / $,
+			sigmaPosM: f.sigmaPos,
+			sigmaUpM: h,
+			headingFrom: f.from,
+			fixesUsed: u.length,
+			fixesDropped: e.length - u.length,
+			spanM: f.span,
+			rmsM: g
+		}
+	};
+}
+function $t(e, t, n) {
+	let r = 0, i = 0, a = 0, o = 0, s = 0;
+	for (let t of e) r += t.w, i += t.w * t.a[0], a += t.w * t.a[1], o += t.w * t.e[0], s += t.w * t.e[1];
+	i /= r, a /= r, o /= r, s /= r;
+	let c = 0, l = 0, u = 0, d = 0;
+	for (let t of e) {
+		let e = t.a[0] - i, n = t.a[1] - a, r = t.e[0] - o, f = t.e[1] - s;
+		c += t.w * (e * r + n * f), l += t.w * (e * f - n * r), u += t.w * (e * e + n * n), d = Math.max(d, Math.hypot(e, n));
+	}
+	let f = e.length >= 3 && d >= n && u > 0, p = Math.atan2(l, c), m = f ? u : 0, h = 0, g = 0, _ = 0;
+	for (let e of t) h += e.w, g += e.w * Math.sin(e.yaw), _ += e.w * Math.cos(e.yaw);
+	if (!m && !h) return null;
+	let v = Math.atan2(m * Math.sin(p) + g, m * Math.cos(p) + _), y = Math.sqrt(1 / (m + h)), b = Math.cos(v), x = Math.sin(v), S = [o - (b * i - x * a), s - (x * i + b * a)], C = m && h ? "gps+compass" : m ? "gps" : "compass";
+	return {
+		yaw: v,
+		t: S,
+		sigmaYaw: y,
+		sigmaPos: Math.hypot(Math.sqrt(1 / r), Math.hypot(i, a) * y),
+		span: d,
+		from: C
+	};
+}
+function en(e, t) {
+	let n = Math.cos(e.yaw), r = Math.sin(e.yaw);
+	return Math.hypot(n * t.a[0] - r * t.a[1] + e.t[0] - t.e[0], r * t.a[0] + n * t.a[1] + e.t[1] - t.e[1]);
 }
 // bundle/index.ts
-var lt = "0.1.0";
-export { lt as AR_MAP_WEB_BUNDLE, i as ArMapSdkError, ge as FREE, u as IDENTITY_POSE, y as LOCAL_CONVENTION, D as MarkerSpatialSession, _e as OBSTACLE, ve as OUTSIDE, nt as PrintRelocalizer, ne as RenderPoseFilter, e as WorldTrackingMonitor, w as anchorPoseFromSession, Te as buildNavGrid, Ce as buildRoomGeometry, rt as camFromMapVia, De as canStand, d as composePose, t as eighthWallWorldTracking, Ae as findPath, s as finite, we as floorSpot, f as invertPose, c as isRigid, ke as lineWalkable, Xe as makePlacePrint, ct as markerSvg, l as normalizeAngle, Ze as placePrintBytes, v as poseFromEngine, _ as poseToEngine, o as qMul, a as qRotate, P as quatExp, g as quatFromEngine, N as quatLog, h as quatToEngine, Ne as roomChanges, Pe as roomOccluderMesh, ee as slerp, he as startVoTracking, m as vecFromEngine, p as vecToEngine, A as voCameraPose, k as voFrameSample, n as voWorldTracking, r as xrWorldTracking };
+var tn = "0.1.0";
+export { tn as AR_MAP_WEB_BUNDLE, M as ArMapSdkError, Ze as DEFAULT_SCAN_COVERAGE, Ae as FREE, j as HandOcclusion, te as IDENTITY_POSE, ce as LOCAL_CONVENTION, f as LightEstimator, jt as MOVER_LABELS, me as MarkerSpatialSession, je as OBSTACLE, Me as OUTSIDE, kt as PrintRelocalizer, be as RenderPoseFilter, e as WorldTrackingMonitor, Qt as alignMapToEnu, de as anchorPoseFromSession, D as blobDepths, b as boxCorners, ze as buildNavGrid, Le as buildRoomGeometry, At as camFromMapVia, Ve as canStand, k as categoryToMask, ne as composePose, Pt as dilateMask, t as eighthWallWorldTracking, qt as enuFromMap, We as findPath, F as finite, h as floorShadow, Re as floorSpot, E as foregroundClasses, Xe as insideBox, re as invertPose, I as isRigid, Ue as lineWalkable, xt as makePlacePrint, Jt as mapFromEnu, Vt as markerSvg, w as maskBlobs, Mt as moverClasses, Nt as moverMask, ee as normalizeAngle, Yt as northInMap, O as occluderCard, Ft as onMover, A as paintMask, T as pickOccluders, St as placePrintBytes, Zt as pointSigmaM, se as poseFromEngine, oe as poseToEngine, P as qMul, N as qRotate, W as quatExp, ae as quatFromEngine, U as quatLog, R as quatToEngine, qe as roomChanges, Ye as roomColliders, Je as roomOccluderMesh, rt as scanCoverage, it as scanHint, a as shBasis, g as shEvaluate, y as shFromSamples, s as shIrradiance, p as shToLeftHanded, v as shadowSettings, ve as slerp, ke as startVoTracking, It as stripMovers, ie as vecFromEngine, L as vecToEngine, _e as voCameraPose, ge as voFrameSample, n as voWorldTracking, r as xrWorldTracking };
 

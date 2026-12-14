@@ -17,6 +17,7 @@ import type { FrameReply, LiteOutput } from './protocol.ts';
 import { type ImuSample } from './imu.ts';
 import { type Mat3, type Vec3 } from './geometry.ts';
 import type { RoomGeometry } from './room-geometry.ts';
+import type { ScanCoverage, ScanHint } from './scan-coverage.ts';
 import { type ImuSource } from './sensors.ts';
 import { type FrameLoopStats } from './frame-loop.ts';
 export interface VoTrackingOptions {
@@ -90,6 +91,16 @@ export interface VoTracking {
     roomGeometry(o?: {
         floorY?: number | null;
     }): Promise<RoomGeometry | null>;
+    /**
+     * How much of the room the map covers (viewing directions × near/far, see
+     * scan-coverage.ts) and what to ask the user next from the current pose
+     * ('turn-left' / 'turn-right' / 'step-back' / 'step-closer' / 'keep-looking' / 'done').
+     * For the first scan of a room, so the room is found again from any side. Cheap; ask about once a second.
+     */
+    scanCoverage(): Promise<{
+        coverage: ScanCoverage | null;
+        hint: ScanHint | null;
+    } | null>;
     /** Worker errors (the loop keeps running). */
     onError(cb: (message: string) => void): () => void;
     /** Frame timing and drop counters since start. */

@@ -23,7 +23,7 @@ import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { SEG_VERSION, segModelUrls, segmentationAllowed } from '../room/movers';
 import type { DepthFn } from './arDepth';
-import { blobsOf, median, occluders, paint, type Blob } from './handMask';
+import { blobDepths, maskBlobs, paintMask, pickOccluders, type MaskBlob as Blob } from '@ar-map/sdk-web/hand-occlusion';
 import type { FromOccluder, ToOccluder } from './occluderWorker';
 import { track } from '../telemetry';
 import { cameraJob } from '../cameraJobs';
@@ -185,7 +185,7 @@ export class HandOccluder {
     }
     this.maskW = m.w;
     this.maskH = m.h;
-    this.blobs = blobsOf(new Uint8Array(m.data), m.w, m.h);
+    this.blobs = maskBlobs(new Uint8Array(m.data), m.w, m.h);
     this.maskAt = performance.now();
     this.depths = null;
     // With depth on this phone, wait for the next frame's readings; without, draw now.
@@ -196,34 +196,18 @@ export class HandOccluder {
   depthSample(depthAt: DepthFn): void {
     this.depthAt = performance.now();
     if (this.depths || !this.blobs.length) return;
-    const w = this.maskW;
-    const h = this.maskH;
-    const depths = this.blobs.map((b) => {
-      const v: number[] = [];
-      for (const i of b.probes) {
-        const x = i % w;
-        const y = (i - x) / w;
-        let d = 0;
-        try {
-          d = depthAt((x + 0.5) / w, (y + 0.5) / h);
-        } catch {
-          d = 0;
-        }
-        if (d > 0.05 && Number.isFinite(d)) v.push(d);
-      }
-      return v.length >= 3 ? median(v) : NaN;
-    });
+    const depths = blobDepths(this.blobs, this.maskW, this.maskH, depthAt);
     this.depths = depths;
     this.upload(depths);
   }
 
   private upload(depths: number[] | null): void {
-    const { keep, distance } = occluders(this.blobs, depths);
+    const { keep, distanceM: distance } = pickOccluders(this.blobs, depths);
     if (!keep.length) {
       this.mesh.setEnabled(false);
       return;
     }
-    const data = paint(keep, this.maskW, this.maskH);
+    const data = paintMask(keep, this.maskW, this.maskH);
     if (!this.tex || this.tex.getSize().width !== this.maskW || this.tex.getSize().height !== this.maskH) {
       this.tex?.dispose();
       this.tex = new RawTexture(data, this.maskW, this.maskH, Constants.TEXTUREFORMAT_R, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_UNSIGNED_BYTE);

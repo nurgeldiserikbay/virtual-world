@@ -1,21 +1,37 @@
 {
   "bundle": "0.1.0",
-  "commit": "9891c08d13ff2584f655160d58c216f6631fe498",
+  "commit": "61416b7e268f4c009abff12ad220f0c8cc28b875",
   "dirty": false,
-  "builtAt": "2026-12-13T14:23:12.970Z",
+  "builtAt": "2026-12-14T09:57:34.734Z",
   "wasmCore": true,
   "sizes": {
     "ar-map-web.js": {
-      "bytes": 101736,
-      "gzip": 31752
+      "bytes": 113134,
+      "gzip": 35574
     },
-    "assets/__vite-browser-external-DW1Gg1s6.js": {
+    "assets/__vite-browser-external-DFSHAIJ0.js": {
       "bytes": 170,
       "gzip": 173
     },
-    "assets/worker-bU_MTP9U.js": {
-      "bytes": 215614,
-      "gzip": 86914
+    "assets/worker-DOOoJQXG.js": {
+      "bytes": 222065,
+      "gzip": 89343
+    },
+    "hand-occluder-B_wb52x8.js": {
+      "bytes": 3971,
+      "gzip": 1608
+    },
+    "hand-occlusion.js": {
+      "bytes": 199,
+      "gzip": 169
+    },
+    "light-shadow-C4eBfC5-.js": {
+      "bytes": 9205,
+      "gzip": 3391
+    },
+    "light.js": {
+      "bytes": 213,
+      "gzip": 173
     },
     "world-tracking.js": {
       "bytes": 1521,

@@ -4,12 +4,10 @@
  * so the AR view never stutters while the network runs.
  */
 import { ImageSegmenter } from '@mediapipe/tasks-vision';
+import { categoryToMask, foregroundClasses } from '@ar-map/sdk-web/hand-occlusion';
 
 export type ToOccluder = { type: 'init'; base: string; models: string[] } | { type: 'frame'; w: number; h: number; data: ArrayBuffer };
 export type FromOccluder = { type: 'ready'; ok: boolean } | { type: 'mask'; w: number; h: number; data: ArrayBuffer } | { type: 'none' };
-
-/** What hides the decorations. Furniture is left to the depth map. */
-const FOREGROUND = new Set(['person', 'cat', 'dog']);
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -65,9 +63,10 @@ ctx.onmessage = async (e: MessageEvent<ToOccluder>) => {
   if (m.type === 'init') {
     try {
       seg = await createAny(m.base, m.models);
-      const labels = seg.getLabels().map((l) => l.toLowerCase());
-      // A model without these labels (a selfie or hand model): anything but background counts.
-      isFg = labels.some((l) => FOREGROUND.has(l)) ? labels.map((l) => FOREGROUND.has(l)) : labels.map((_, i) => i !== 0);
+      // People and pets hide the decorations (furniture is left to the depth map). A model
+      // without those labels (a selfie or hand model), or with none: anything but background.
+      const labels = seg.getLabels();
+      isFg = labels.length ? foregroundClasses(labels) : Array.from({ length: 256 }, (_, i) => i !== 0);
       post({ type: 'ready', ok: true });
     } catch {
       post({ type: 'ready', ok: false });
@@ -82,9 +81,8 @@ ctx.onmessage = async (e: MessageEvent<ToOccluder>) => {
       const cm = r.categoryMask;
       if (!cm) return post({ type: 'none' });
       const cats = cm.getAsUint8Array();
-      const out = new Uint8Array(cm.width * cm.height);
-      for (let i = 0; i < out.length; i++) out[i] = isFg[cats[i]!] || (isFg.length === 0 && cats[i]! > 0) ? 1 : 0;
-      post({ type: 'mask', w: cm.width, h: cm.height, data: out.buffer }, [out.buffer]);
+      const out = categoryToMask(cats, isFg);
+      post({ type: 'mask', w: cm.width, h: cm.height, data: out.buffer as ArrayBuffer }, [out.buffer]);
     } finally {
       r.close();
     }

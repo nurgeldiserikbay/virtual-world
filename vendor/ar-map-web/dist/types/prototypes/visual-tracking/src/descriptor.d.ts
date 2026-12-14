@@ -34,3 +34,14 @@ export interface Match {
  * sets are packed (DESC_WORDS words per descriptor).
  */
 export declare function matchDescriptors(query: Uint32Array, train: Uint32Array, maxDist?: number, ratio?: number): Match[];
+/**
+ * BRIEF with the test pattern mapped through a 2×2 affine A = [a, b, c, d]
+ * (pattern offset (u, v) → pixel offset (a·u + b·v, c·u + d·v)) instead of the
+ * intensity-centroid rotation. With A taken from the local plane → image
+ * mapping of a known surface, the same surface patch gives the same bits from
+ * very different viewpoints (plane-rectified descriptor). Caller checks
+ * `canDescribeAffine`.
+ */
+export declare function describeAffine(g: Gray, x: number, y: number, A: readonly number[], out?: Uint32Array<ArrayBuffer>): Uint32Array;
+/** Whether the affine pattern around (x, y) stays inside the image. */
+export declare function canDescribeAffine(g: Gray, x: number, y: number, A: readonly number[]): boolean;
