@@ -27,6 +27,7 @@ import {
 import { buildRecipe, makeMaterialFactory } from './recipes';
 import { RopeView, type RopeCollider } from './rope';
 import { magicSpecOf, type MagicFx } from './magic';
+import { LoadQueue } from './loadQueue';
 
 export interface PickInfo {
   placementId: string;
@@ -48,6 +49,8 @@ interface SharedModels {
 }
 
 const sharedByScene = new WeakMap<Scene, SharedModels>();
+/** Uploaded models are downloaded and parsed at most two at a time. */
+const modelQueue = new LoadQueue(2);
 
 function sharedModels(scene: Scene): SharedModels {
   let s = sharedByScene.get(scene);
@@ -142,13 +145,15 @@ export class ItemRenderer {
    * Makes sure the model is loaded. Procedural models are built at once;
    * GLB models are downloaded once and shared by all copies. A model that
    * fails to load is replaced by a grey box so the scene stays consistent.
+   * `urgent`: the player waits for this one, it goes before the rest.
    */
-  ensure(def: ItemDef): Promise<void> {
+  ensure(def: ItemDef, urgent = false): Promise<void> {
     if (this.isReady(def)) return Promise.resolve();
     let p = this.loading.get(def.id);
+    if (p && urgent) modelQueue.hurry(def.id);
     if (!p) {
-      p = import('./glb')
-        .then((m) => m.loadGlbModel(def, this.scene))
+      p = modelQueue
+        .run(def.id, async () => (await import('./glb')).loadGlbModel(def, this.scene))
         .catch((e) => {
           console.warn('model failed, using a box', def.id, e);
           return buildRecipe({ ...def, visual: { kind: 'procedural', recipe: 'unknown' } }, this.scene, this.mat);
@@ -157,6 +162,7 @@ export class ItemRenderer {
           this.register(def, mesh);
         });
       this.loading.set(def.id, p);
+      if (urgent) modelQueue.hurry(def.id);
     }
     return p;
   }

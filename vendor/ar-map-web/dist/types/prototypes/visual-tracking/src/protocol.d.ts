@@ -5,6 +5,7 @@ import type { BaSolve } from './ba-wasm.ts';
 import type { VisionKernels } from './vision.ts';
 import { type RoomGeometry } from './room-geometry.ts';
 import { type ScanCoverage, type ScanHint } from './scan-coverage.ts';
+import { type MapDraftV1, type MapBuildStats } from './mapping.ts';
 export interface StartMsg {
     type: 'start';
     cfg: Partial<TrackerConfig>;
@@ -63,7 +64,18 @@ export interface PriorMsg {
         desc: Uint32Array;
     }[];
 }
-export type ToWorker = StartMsg | FrameMsg | ResetMsg | SnapshotMsg | PriorMsg | GeometryMsg | CoverageMsg;
+/**
+ * Room capture (AR Map Studio): the session's map as a map draft (map-draft-v1 with brief256-v1 descriptors, built
+ * by MapBuilder from snapshots the worker takes while tracking). Only map points: no camera images.
+ */
+export interface DraftMsg {
+    type: 'draft';
+    id: number;
+    spaceId: string;
+    mapId: string;
+    frameId: string;
+}
+export type ToWorker = StartMsg | FrameMsg | ResetMsg | SnapshotMsg | PriorMsg | GeometryMsg | CoverageMsg | DraftMsg;
 export type LiteOutput = Omit<FrameOutput, 'camFromMap'>;
 export interface FrameReply {
     type: 'frame';
@@ -124,7 +136,17 @@ export interface CoverageReply {
     /** Null without a pose in the last frame. */
     hint: ScanHint | null;
 }
-export type FromWorker = FrameReply | ErrorReply | SnapshotReply | GeometryReply | CoverageReply;
+export interface DraftReply {
+    type: 'draft';
+    id: number;
+    /** Null when nothing passes the export filters yet (error says why). */
+    draft: MapDraftV1 | null;
+    stats: MapBuildStats | null;
+    error: string | null;
+}
+export type FromWorker = FrameReply | ErrorReply | SnapshotReply | GeometryReply | CoverageReply | DraftReply;
+/** Frames between the worker's map snapshots for the draft (MapBuilder keeps points the tracker later evicts). */
+export declare const DRAFT_SNAPSHOT_EVERY = 15;
 export declare class WorkerCore {
     private readonly now;
     private tracker;
@@ -142,9 +164,9 @@ export declare class WorkerCore {
     private wasmBa;
     private wasmVision;
     /** Source of the last pose: the detector may be skipped only while the map carries the pose. */
-    private lastSource;
     /** camFromMap of the last processed frame (null when not posed), for the scan hint. */
     private lastT;
+    private builder;
     constructor(now: () => number);
     /** The C++/WASM local BA (src/ba-wasm.ts), once the worker has loaded it. */
     setWasmBa(solve: BaSolve | null): void;

@@ -247,6 +247,7 @@ const fr: Dict = {
   'cam.inapp': "Le navigateur intégré de {app} ne donne pas accès à la caméra. Ouvre le jeu dans Chrome ou Safari.",
   'cam.failed': "La caméra ne s’est pas ouverte. Ferme les autres applis qui l’utilisent et réessaie.",
   'cam.retry': "Réessayer",
+  'cam.play3d': "Jouer sans caméra",
   'cam.copy': "🔗 Copier le lien",
   'cam.copied': "Lien copié — colle-le dans Chrome ou Safari",
   'scan.floor': "Bouge lentement ton téléphone — on cherche le sol",

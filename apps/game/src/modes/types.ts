@@ -43,9 +43,23 @@ export interface ViewMode {
    * seen well enough to tell. Modes without room geometry don't have it.
    */
   realFloor?(p: Vector3, radiusM: number): 'free' | 'blocked' | 'unknown';
+  /**
+   * Whether the items' place on the screen can be trusted now. False: they are
+   * hidden and nothing can be put down. Modes without it are trusted unless
+   * `worldTracking` says lost.
+   */
+  contentVisible?(): boolean;
+  /** The camera stopped for good while playing (taken by another app, unplugged, permission withdrawn). */
+  onCameraLost?: (() => void) | null;
   /** Called on a tap that is not on the UI. */
   onTap: (() => void) | null;
   dispose(): void;
+}
+
+/** Items are shown and can be put down only while the view knows where the phone is. */
+export function canTrustPose(mode: Pick<ViewMode, 'contentVisible' | 'worldTracking'> | null): boolean {
+  if (!mode) return true;
+  return mode.contentVisible ? mode.contentVisible() : mode.worldTracking?.() !== 'lost';
 }
 
 export function rayFloorIntersection(ray: Ray, floorY: number): Vector3 | null {

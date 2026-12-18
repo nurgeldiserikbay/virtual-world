@@ -31,6 +31,13 @@ export interface BaRotationPrior {
     rel: Mat3;
     sigma: number;
 }
+export interface BaPlanePrior {
+    /** Point index; residual n·X + d (metres), 1σ in metres. Only free points are affected. */
+    point: number;
+    n: Vec3;
+    d: number;
+    sigma: number;
+}
 export interface BaProblem {
     K: Intrinsics;
     poses: Rt[];
@@ -39,6 +46,8 @@ export interface BaProblem {
     pointFixed: boolean[];
     obs: BaObservation[];
     rotPriors: BaRotationPrior[];
+    /** Soft plane constraints on points (e.g. floor points at y = 0, which holds the metric scale). */
+    planePriors?: BaPlanePrior[];
     /** 1σ of a corner position, px; Huber threshold in px. */
     sigmaPx: number;
     huberPx: number;

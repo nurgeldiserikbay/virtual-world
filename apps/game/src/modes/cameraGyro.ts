@@ -25,6 +25,7 @@ export class CameraGyroMode implements ViewMode {
   readonly needsAnchor = true;
   readonly camera: DeviceOrientationCamera;
   onTap: (() => void) | null = null;
+  onCameraLost: (() => void) | null = null;
   private stream: MediaStream | null = null;
   private readonly obs;
   /** A tiny copy of the camera picture, read a few times a second for its light. */
@@ -60,6 +61,7 @@ export class CameraGyroMode implements ViewMode {
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      mode.stream.getVideoTracks()[0]?.addEventListener('ended', () => !mode.disposed && mode.onCameraLost?.());
       video.srcObject = mode.stream;
       video.hidden = false;
       await video.play();

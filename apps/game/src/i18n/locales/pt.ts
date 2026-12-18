@@ -247,6 +247,7 @@ const pt: Dict = {
   'cam.inapp': "O navegador interno do {app} não libera a câmera. Abra o jogo no Chrome ou no Safari.",
   'cam.failed': "A câmera não abriu. Feche outros apps que a usam e tente de novo.",
   'cam.retry': "Tentar de novo",
+  'cam.play3d': "Jogar sem câmera",
   'cam.copy': "🔗 Copiar link",
   'cam.copied': "Link copiado — cole no Chrome ou no Safari",
   'scan.floor': "Mova o celular devagar — procurando o chão",

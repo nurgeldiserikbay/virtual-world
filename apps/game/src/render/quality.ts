@@ -37,12 +37,26 @@ function guessTier(): Tier {
   return 2;
 }
 
-class QualityState {
-  tier: Tier = guessTier();
+/** Share of the usual resolution drawn when even the lowest tier is too slow. */
+const RENDER_SCALES = [1, 0.85, 0.7] as const;
+
+export class QualityState {
+  tier: Tier;
+  private scaleStep = 0;
+
   private readonly listeners = new Set<(t: Tier) => void>();
   private slow = 0;
   private fast = 0;
   private sampled = 0;
+
+  constructor(tier: Tier = guessTier()) {
+    this.tier = tier;
+  }
+
+  /** Resolution multiplier: below 1 only after the lowest tier still dropped frames. Not remembered. */
+  get renderScale(): number {
+    return RENDER_SCALES[this.scaleStep]!;
+  }
 
   /** Particle budget multiplier for the current tier. */
   get particles(): number {
@@ -70,7 +84,8 @@ class QualityState {
   /**
    * Fed with every frame time. Two seconds of frames slower than ~22 fps
    * steps the tier down (and remembers it for next time); it never steps up
-   * by itself, so the picture does not flicker between looks.
+   * by itself, so the picture does not flicker between looks. On the lowest
+   * tier the resolution goes down instead.
    */
   frame(ms: number, capMs: number): void {
     if (ms <= 0 || ms > 500) return;
@@ -81,7 +96,12 @@ class QualityState {
     if (this.sampled < 2000) return;
     const share = this.slow / this.sampled;
     this.sampled = this.slow = this.fast = 0;
-    if (share > 0.5 && this.tier > 0) this.set((this.tier - 1) as Tier, true);
+    if (share <= 0.5) return;
+    if (this.tier > 0) this.set((this.tier - 1) as Tier, true);
+    else if (this.scaleStep < RENDER_SCALES.length - 1) {
+      this.scaleStep++;
+      for (const fn of this.listeners) fn(this.tier);
+    }
   }
 }
 

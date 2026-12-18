@@ -58,6 +58,19 @@ export class SessionMetrics {
   cellFails = 0;
   /** Links between scenes sent. */
   links = 0;
+  /** In-page tracking (ar-map): poses received, how old each was on arrival, the tracker's own time per frame. */
+  private poses = 0;
+  private firstPoseAt: number | null = null;
+  private lastPoseAt = 0;
+  private latencyMs: number[] = [];
+  private workerMs: number[] = [];
+  /** Times no frames came at all. */
+  stalls = 0;
+  /** Tracking lost after it had worked: how often, how long in all, how long until it came back. */
+  losses = 0;
+  private lostAt: number | null = null;
+  private lostTotalMs = 0;
+  private backMs: number[] = [];
   private firstFrameAt: number | null = null;
 
   constructor(kind: string, now = performance.now()) {
@@ -93,6 +106,34 @@ export class SessionMetrics {
     if (this.findMs !== null) return;
     this.findMs = this.sinceStart(now);
     this.findVia = via;
+  }
+
+  pose(latencyMs: number, workerMs: number, now = performance.now()): void {
+    this.poses++;
+    this.firstPoseAt ??= now;
+    this.lastPoseAt = now;
+    for (const [xs, v] of [[this.latencyMs, latencyMs], [this.workerMs, workerMs]] as const) {
+      if (!(v >= 0 && v < 10_000)) continue;
+      xs.push(v);
+      if (xs.length > WINDOW) xs.splice(0, xs.length - WINDOW);
+    }
+  }
+
+  stall(): void {
+    this.stalls++;
+  }
+
+  /** The state of world tracking, every frame. */
+  trackingState(state: 'initializing' | 'tracking' | 'limited' | 'lost', now = performance.now()): void {
+    if (state === 'lost') {
+      if (this.lostAt !== null) return;
+      this.lostAt = now;
+      this.losses++;
+    } else if (this.lostAt !== null) {
+      this.backMs.push(now - this.lostAt);
+      this.lostTotalMs += now - this.lostAt;
+      this.lostAt = null;
+    }
   }
 
   glide(distanceM: number): void {
@@ -147,6 +188,15 @@ export class SessionMetrics {
       cell_ms: Math.round(avg(this.cellMs)),
       cell_fail: this.cellFails,
       links: this.links,
+      trk_fps: this.poses > 1 && this.lastPoseAt > this.firstPoseAt! ? r1((1000 * (this.poses - 1)) / (this.lastPoseAt - this.firstPoseAt!)) : null,
+      trk_ms_p50: this.poses ? r1(percentile(this.workerMs, 0.5)) : null,
+      trk_ms_p95: this.poses ? r1(percentile(this.workerMs, 0.95)) : null,
+      lat_p50: this.poses ? Math.round(percentile(this.latencyMs, 0.5)) : null,
+      lat_p95: this.poses ? Math.round(percentile(this.latencyMs, 0.95)) : null,
+      stalls: this.stalls,
+      losses: this.losses,
+      lost_s: r1((this.lostTotalMs + (this.lostAt === null ? 0 : now - this.lostAt)) / 1000),
+      back_ms: this.backMs.length ? Math.round(avg(this.backMs)) : null,
     };
   }
 }
@@ -203,7 +253,9 @@ const overlay = {
         `старт ${s.start_ms ?? '…'} · пол ${s.floor_ms ?? '…'} · своё ${s.find_ms ?? '…'}${s.find_via ? ` (${s.find_via})` : ''}\n` +
         `поиск ${s.found}/${s.searches} за ${s.search_ms} мс · островом ${s.via_island}\n` +
         `сдвиги ${s.glides} (${s.glide_m} м) · отпеч. ${s.prints} · люди −${s.movers}` +
-        (s.mem_mb ? ` · ${s.mem_mb} МБ` : '');
+        (s.mem_mb ? ` · ${s.mem_mb} МБ` : '') +
+        `\nпотери ${s.losses} (${s.lost_s} с)` +
+        (s.trk_fps === null ? '' : ` · трекинг ${s.trk_fps} fps, ${s.trk_ms_p95} мс · задержка ${s.lat_p50}/${s.lat_p95} мс`);
     }, 500);
   },
   stop(): void {

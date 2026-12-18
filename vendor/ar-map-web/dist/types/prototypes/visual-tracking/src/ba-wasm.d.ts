@@ -20,6 +20,8 @@ export interface FlatBaSolver {
         obsXy: Float64Array;
         priorIdx: Int32Array;
         priorRel: Float64Array;
+        planeIdx?: Int32Array;
+        planeNd?: Float64Array;
         sigmaPx: number;
         huberPx: number;
         iterations: number;
