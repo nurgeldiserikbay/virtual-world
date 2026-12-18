@@ -45,6 +45,12 @@ export interface VoTrackingOptions {
     detectEvery?: number;
     /** Local BA and vision kernels: 'wasm' (C++ core when it loads; default) or 'ts'. */
     core?: 'wasm' | 'ts';
+    /**
+     * Outdoor mode (street, park): the floor under the marker holds the map's scale over
+     * long walks and tracking survives turning round on the spot. Leave off indoors, where
+     * it makes rooms worse. Default false.
+     */
+    outdoor?: boolean;
     /** Worker factory (bundlers may need their own); default `new Worker(new URL('./worker.ts', import.meta.url))`. */
     createWorker?: () => Worker;
 }

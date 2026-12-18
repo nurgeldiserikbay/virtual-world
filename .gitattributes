@@ -1,0 +1,2 @@
+# Pinned SDK build: its checksums must not change with line-ending settings.
+vendor/ar-map-web/** -text

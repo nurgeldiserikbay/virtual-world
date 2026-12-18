@@ -56,6 +56,8 @@ export interface TrackerConfig {
     maxRelStd: number;
     /** Mapping continues in `limited` while the predicted std is within this factor of maxRelStd. */
     limitedMapFactor: number;
+    /** Map inliers needed to skip the marker detector on a frame (see detectorSkippable). */
+    detectSkipMinInliers: number;
     /** Inlier reprojection threshold, pixels (at the tracking resolution). */
     reprojPx: number;
     /** Rotation-compensated ray angle needed to triangulate, degrees. */
@@ -85,6 +87,15 @@ export interface TrackerConfig {
     maxMarkerRmsPx: number;
     /** Marker unseen this long → next sighting is a re-acquisition (drift measured). */
     markerGapMs: number;
+    /**
+     * After a marker reacquisition, for this long (ms), landmarks that the correction moved but
+     * that disagree with the marker when they come into view (the correction is spread over the
+     * walk by keyframe or time and misses walls first seen early and seen again at the return)
+     * are moved once more, by the current map ↔ marker difference. 0 = off.
+     */
+    postReacqMs: number;
+    /** ... only when that difference exceeds this, m (well above the marker pose noise). */
+    postReacqGateM: number;
     /** VO vs marker disagreement gate: base + per metre travelled since the marker was last seen. */
     conflictGateM: number;
     conflictGatePerM: number;
@@ -175,6 +186,32 @@ export interface TrackerConfig {
     /** Reject an adjustment that moves the current pose more than this. */
     baMaxStepM: number;
     baMaxStepDeg: number;
+    /**
+     * Outdoor mode, set by the app (e.g. a street game, or when GPS anchoring is on): the
+     * floor (map y = 0, where the marker lies) holds the metric scale where monocular VO
+     * loses it over long walks with far points, and keeps tracking through a turn on the
+     * spot. Off indoors: there the established map already holds the scale and the floor
+     * prior made rooms worse in the bench (walk-3m 4 → 27 cm max). Not detected
+     * automatically: a long hall looks like a street to the depth statistics.
+     */
+    outdoor: boolean;
+    /**
+     * Floor prior in BA (outdoor): free points within ±`floorBandM` of y = 0 and at least
+     * `floorMinBelowM` under the camera are pulled to y = 0 with 1σ `floorPriorSigmaM`.
+     */
+    floorPriorSigmaM: number;
+    floorBandM: number;
+    floorMinBelowM: number;
+    /**
+     * Floor seeding (outdoor): an unmapped track whose ray goes down to the floor within
+     * `floorSeedMaxM` of the camera becomes a landmark at once, at the ray's floor point,
+     * without waiting for parallax (0 = off). While the map runs out (a turn at the end of
+     * a street) unmapped tracks that cannot be seeded give their slots to new corners on
+     * the paving. A seed that is not on the floor stops reprojecting once the camera moves
+     * and is dropped as an outlier. (Seeding farther, 10 m, while the map runs out bridged
+     * the turn too but made the walk back 2.5× worse.)
+     */
+    floorSeedMaxM: number;
     /** A weak visual pose confirmed by the inertial prediction counts as tracking (mapping goes on). */
     imuVerify: boolean;
     gyroClosure: boolean;
@@ -358,6 +395,9 @@ export declare class VisualTracker {
     private lostFrames;
     private lastMarkerMs;
     private pathSinceMarker;
+    /** Time of the last accepted marker reacquisition with a drift correction (postReacqMs). */
+    private reacqAt;
+    private recorrected;
     private offset;
     private lastOut;
     private trainCache;
@@ -411,6 +451,16 @@ export declare class VisualTracker {
     get visionImpl(): 'ts' | 'wasm';
     constructor(cfg?: Partial<TrackerConfig>);
     get trackingState(): TrackingState;
+    /**
+     * Whether the caller may skip the marker detector on the next frame (detectEvery > 1).
+     * Only while the map itself carries a well-supported pose: right after initialisation the
+     * pose is the marker's alone (a frame without it is lost), and while the map support is
+     * thinning out (e.g. walking back onto the marker, old landmarks leaving the view) the
+     * marker frame must not come one or two frames late, after the map pose has failed: the
+     * drift could then not be measured and the whole map made since the marker would be
+     * dropped (walk-3m at 15 fps, detector every 3rd frame).
+     */
+    get detectorSkippable(): boolean;
     /** Change run-time knobs (adaptive performance); only settings that are safe mid-session. */
     tune(k: Partial<Pick<TrackerConfig, 'maxTracks' | 'loopEvery' | 'relocEvery' | 'loopClosure'>>): void;
     /** Forget everything (new session epoch). */
@@ -465,6 +515,16 @@ export declare class VisualTracker {
     private describePlane;
     /** Median camera depth of the tracked map points, smoothed; switches the far-scene mapping values. */
     private updateSceneDepth;
+    /** Floor seeding allowed from this pose: outdoor mode, camera well above the floor. */
+    private floorSeedOk;
+    /**
+     * Map running out while floor seeding is on (a turn at the end of a street): free the
+     * track slots held by unmapped tracks that cannot be seeded (above the floor band), so
+     * new corners on the paving get tracks and seeds on the next frames.
+     */
+    private freeSlotsForSeeding;
+    /** Place an unmapped track on the floor (y = 0) where its ray meets it; true when made. */
+    private seedOnFloor;
     /** Triangulate unmapped tracks with enough parallax; returns the number of new landmarks. */
     private extendMap;
     /**
@@ -487,6 +547,12 @@ export declare class VisualTracker {
      * does not touch them) count as anchored too, with the drift-level σ.
      */
     private anchorVerifiedLandmarks;
+    /**
+     * Second pass of a reacquisition's drift correction (see postReacqMs): the landmarks the map
+     * pose of this frame was computed from, moved by that correction, are moved again by the
+     * remaining map ↔ marker difference, once each.
+     */
+    private recorrectAfterReacq;
     private correctDriftingLandmarks;
     private dropDriftingLandmarks;
     private startSmoothing;
