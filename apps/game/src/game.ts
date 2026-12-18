@@ -52,7 +52,8 @@ import { MagicFx, magicSpecOf } from './render/magic';
 import { Quality } from './render/quality';
 import { coinAmount, icon, withCoins } from './ui/icons';
 import { CameraGyroMode } from './modes/cameraGyro';
-import { isArSupported } from './modes/arSupport';
+import { deviceCapabilities, isArSupported, sdkModeOf, viewLadder } from './modes/arSupport';
+import { canTrustPose } from './modes/types';
 import type { WebXrArMode } from './modes/webxrAr';
 import type { ArMapMode } from './modes/arMap';
 import type { ArMapHint } from './modes/arMapPose';
@@ -334,6 +335,8 @@ export class Game {
       // Background camera work waits while the player places or hangs something.
       setInteracting(!!this.controller.placing || !!this.ropes.state);
       this.sampleGpsTruth();
+      this.placeAtMarkerTick();
+      this.hideUntrusted();
       this.renderGuideTick();
       if (DEBUG) this.renderDebug();
       if (this.pops.length) {
@@ -348,7 +351,8 @@ export class Game {
       }
     });
     this.startRenderLoop();
-    this.engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, PHONE ? 1.5 : 2));
+    this.applyDrawCost();
+    Quality.onChange(() => this.applyDrawCost(true));
     this.frameCap = PHONE ? 1000 / 30 : 0;
     // Nothing reacts to the pointer just moving: don't pick meshes on every move.
     this.scene.skipPointerMovePicking = true;
@@ -886,9 +890,8 @@ export class Game {
     // Over the camera the phone also runs tracking: fewer pixels and no glow
     // keep it smooth. A phone screen at ~1.3 pixels per point still looks sharp
     // over a camera picture; the 3D world gets up to 2.
-    this.glow.isEnabled = !real || Quality.tier >= 2;
-    const dpr = window.devicePixelRatio || 1;
-    this.engine.setHardwareScalingLevel(1 / Math.min(dpr, real ? 1.3 : PHONE ? 1.5 : 2));
+    this.realLook = real;
+    this.applyDrawCost();
     // Tracking in the page and the gyro camera run at a steady 30 fps; on a
     // phone the menu scene does too (it only turns slowly) to spare the battery.
     this.frameCap = (real && this.mode?.kind !== 'ar') || (!real && PHONE) ? 1000 / 30 : 0;
@@ -896,6 +899,18 @@ export class Game {
     this.nearby.setRealWorld(real);
     // Over the camera the shop starts folded, so the room stays in view.
     this.drawerOpen = false;
+  }
+
+  private realLook = false;
+
+  /** Glow and resolution for the current view and quality tier; again whenever the tier steps down. */
+  private applyDrawCost(midSession = false): void {
+    const real = this.realLook;
+    this.glow.isEnabled = !real || Quality.tier >= 2;
+    // Native AR draws into ARCore's own buffer: resizing the canvas mid-session would gain nothing.
+    if (midSession && this.mode?.kind === 'ar') return;
+    const dpr = window.devicePixelRatio || 1;
+    this.engine.setHardwareScalingLevel(1 / (Math.min(dpr, real ? 1.3 : PHONE ? 1.5 : 2) * Quality.renderScale));
   }
 
   private lastFrame = 0;
@@ -916,10 +931,8 @@ export class Game {
 
   /** The best real-world view this device offers, or null (desktop). */
   private realKind(): ModeKind | null {
-    if (this.arSupported) return 'ar';
-    const touch = matchMedia('(pointer: coarse)').matches;
-    if (touch && !!navigator.mediaDevices?.getUserMedia && 'DeviceOrientationEvent' in window) return 'camera';
-    return null;
+    const best = viewLadder(deviceCapabilities(this.arSupported), false)[0]!;
+    return best === '3d' ? null : best;
   }
 
   /**
@@ -945,22 +958,22 @@ export class Game {
     sfx.unlock();
     sfx.play('start');
     $('camera-panel').hidden = true;
-    const real = this.viewingSnapshot ? null : this.realKind();
-    if (!real) {
+    const ladder = this.viewingSnapshot ? (['3d'] as ModeKind[]) : viewLadder(deviceCapabilities(this.arSupported), armapWanted());
+    if (ladder[0] === '3d') {
       await this.enter('3d');
       return;
     }
-    await this.enterReal(real);
+    await this.enterReal(ladder);
   }
 
   /**
    * Best real-world view first: native AR (ARCore phones), then world
    * tracking in the page (iPhone, Android without ARCore), then the camera
-   * with the gyroscope only.
+   * with the gyroscope only (see viewLadder). AR Map comes first when it is
+   * switched on with ?armap=1; if it can't start, the usual order follows.
    */
-  private async enterReal(real: ModeKind): Promise<void> {
-    // AR Map (ar-map platform) when switched on with ?armap=1; if it can't start, the usual chain.
-    if (armapWanted()) {
+  private async enterReal(ladder: readonly ModeKind[]): Promise<void> {
+    if (ladder.includes('armap')) {
       const err = await this.enter('armap');
       if (!err) return;
       if (isCameraBlocked(err)) {
@@ -968,7 +981,7 @@ export class Game {
         return;
       }
     }
-    if (real === 'ar') {
+    if (ladder.includes('ar')) {
       const arErr = await this.enter('ar');
       if (!arErr) return;
       this.arFail = `${(arErr as { name?: string })?.name ?? '?'}: ${errText(arErr)}`.slice(0, 120);
@@ -1104,7 +1117,13 @@ export class Game {
       return e ?? new Error('failed');
     }
     this.mode.onTap = () => void this.handleTap();
-    track('mode_start', { kind });
+    const started = this.mode;
+    started.onCameraLost = () => {
+      if (this.mode !== started) return;
+      track('mode_fail', { kind, reason: 'camera lost' });
+      void this.exit().then(() => this.showCameraHelp(new Error('camera lost')));
+    };
+    track('mode_start', { kind, sdk: sdkModeOf(kind) });
     this.syncScene();
     const real = this.mode.needsAnchor;
     this.setRealWorldLook(real || kind === 'room');
@@ -1141,7 +1160,9 @@ export class Game {
         this.room.onEnterAr();
         this.room.startBackground();
       }
-      if (!back) window.setTimeout(() => !this.placedThisSession && !this.room.active && this.mode === mode0 && this.align(false), 1500);
+      // With AR Map the marker says where the space stands (placeAtMarkerTick).
+      this.markerSeenAt = null;
+      if (!back && kind !== 'armap') window.setTimeout(() => !this.placedThisSession && !this.room.active && this.mode === mode0 && this.align(false), 1500);
       // No modal over the camera: the tree's spot is saved with the first item.
       if (kind === 'camera') this.toast(t('scan.camera'));
     }
@@ -1184,6 +1205,59 @@ export class Game {
 
   // ---------- anchor & alignment ----------
 
+  /** AR Map: when the marker was first seen in this session. */
+  private markerSeenAt: number | null = null;
+
+  /**
+   * AR Map: once the marker is found the space is put where it stood beside
+   * this marker last time; the first time, on the marker, turned by the
+   * compass. GPS has no say here: the marker is far more exact.
+   */
+  private placeAtMarkerTick(): void {
+    const mode = this.mode;
+    const space = this.snapshot?.space;
+    if (mode?.kind !== 'armap' || this.aligned || !space || !canTrustPose(mode)) return;
+    const now = performance.now();
+    this.markerSeenAt ??= now;
+    const saved = (mode as ArMapMode).anchors.load(space.id);
+    // The compass may need a moment for its first reading.
+    if (!saved && this.compass.heading() === null && now - this.markerSeenAt < 1500) return;
+    this.originAhead = saved ? { x: saved.x, z: saved.z } : { x: 0, z: 0 };
+    this.pinnedHere = true;
+    if (saved) {
+      this.root.position.set(saved.x, mode.floorY(), saved.z);
+      this.root.rotation.set(0, saved.yaw, 0);
+      this.aligned = true;
+      this.placeNearby();
+      this.renderUi();
+    } else {
+      this.align(false);
+    }
+  }
+
+  /** AR Map: remembers where the space stands beside the marker. */
+  private keepMarkerSpot(): void {
+    const mode = this.mode;
+    const space = this.snapshot?.space;
+    if (mode?.kind !== 'armap' || !this.aligned || !space) return;
+    (mode as ArMapMode).anchors.save(space.id, { x: this.root.position.x, z: this.root.position.z, yaw: this.root.rotation.y });
+  }
+
+  /**
+   * While the phone doesn't know where it is, items would slide over the
+   * camera picture with every move: nothing is drawn until it does again.
+   * Their own places are never touched. Done on the camera, so it can't clash
+   * with what hides single items or whole spaces for other reasons.
+   */
+  private hideUntrusted(): void {
+    const mode = this.mode;
+    if (!mode) return;
+    metrics?.trackingState(mode.worldTracking?.() ?? 'tracking');
+    const show = canTrustPose(mode) && (mode.kind !== 'armap' || this.aligned);
+    const mask = show ? 0x0fffffff : 0;
+    if (mode.camera.layerMask !== mask) mode.camera.layerMask = mask;
+  }
+
   /** Lines the space up with the real world using the compass and GPS. */
   private align(announce: boolean): void {
     const mode = this.mode;
@@ -1221,9 +1295,10 @@ export class Game {
     this.root.position.set(tr.x, tr.y, tr.z);
     this.root.rotation.set(0, tr.rotY, 0);
     this.aligned = true;
+    this.keepMarkerSpot();
     this.placeNearby();
     // Someone else's tree opened by link: say where it is when it's out of sight.
-    if (!announce && anchor && this.role !== 'owner' && offset.distanceM !== null && offset.distanceM > 30) {
+    if (!announce && mode.kind !== 'armap' && anchor && this.role !== 'owner' && offset.distanceM !== null && offset.distanceM > 30) {
       this.toast(t('anchor.farOther', { m: Math.round(offset.distanceM) }));
     }
     if (announce) {
@@ -1304,9 +1379,10 @@ export class Game {
 
   private nudge(action: string): void {
     const mode = this.mode;
-    if (!mode) return;
+    if (!mode || !canTrustPose(mode)) return;
     const before = this.rootPose();
     this.nudgeOnly(action);
+    this.keepMarkerSpot();
     if (this.placedThisSession || this.snapshot?.space.room) {
       this.room.rootMoved(before);
       this.rootSettled();
@@ -1397,7 +1473,7 @@ export class Game {
 
   /** Puts the whole space (the tree's spot) where the player aims on the floor. */
   private moveSpaceToAim(): void {
-    const p = this.mode?.needsAnchor ? this.mode.floorPoint() : null;
+    const p = this.mode?.needsAnchor && canTrustPose(this.mode) ? this.mode.floorPoint() : null;
     if (!p) {
       this.toast(t('hint.aim_floor'), 'error');
       return;
@@ -1454,6 +1530,7 @@ export class Game {
   private rootSettled(): void {
     this.floorLocked = true;
     this.placedThisSession = true;
+    this.keepMarkerSpot();
     const ar = this.mode as unknown as { pinNode?: (n: TransformNode) => void } | null;
     ar?.pinNode?.(this.root);
   }
@@ -1515,6 +1592,11 @@ export class Game {
   // ---------- actions ----------
 
   private async handleTap(): Promise<void> {
+    // Nothing is visible to tap on, and the aim points nowhere real.
+    if (!canTrustPose(this.mode)) {
+      this.nudgeGuide();
+      return;
+    }
     if (this.room.onTap()) return;
     if (this.room.active) return;
     if (this.ropes.state) {
@@ -1545,7 +1627,7 @@ export class Game {
     if (!this.mode) return;
     if (!this.renderer.isReady(def)) {
       this.toast(t('toast.unpacking'));
-      await this.renderer.ensure(def);
+      await this.renderer.ensure(def, true);
       if (!this.mode) return;
     }
     if (!this.canPlace) {
@@ -1727,6 +1809,10 @@ export class Game {
       void this.exit();
     };
     $('btn-camera-retry').onclick = () => void this.play();
+    $('btn-camera-3d').onclick = () => {
+      $('camera-panel').hidden = true;
+      void this.enter('3d');
+    };
     $<HTMLInputElement>('shop-search').oninput = (e) => {
       this.shopQuery = (e.target as HTMLInputElement).value.trim().toLowerCase();
       this.renderCatalog((this.snapshot?.placements ?? []).filter((p) => p.status === 'stored'));
@@ -2044,7 +2130,7 @@ export class Game {
       document.body.append(el);
     }
     const m = this.mode;
-    const lines = [`mode:${m?.kind ?? 'menu'} ar:${this.arSupported} ua:${navigator.userAgent.slice(0, 60)}`];
+    const lines = [`mode:${m?.kind ?? 'menu'}${m ? ` ${sdkModeOf(m.kind)} ${canTrustPose(m) ? 'shown' : 'hidden'}` : ''} ar:${this.arSupported} ua:${navigator.userAgent.slice(0, 60)}`];
     if (m instanceof SlamMode) lines.push(m.debugInfo());
     if (this.arFail) lines.push(`arFail ${this.arFail}`);
     const info = (m as { debugInfo?: () => string } | null)?.debugInfo;

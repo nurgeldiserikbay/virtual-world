@@ -246,6 +246,7 @@ const en = {
   'cam.inapp': "The built-in browser of {app} doesn’t share the camera. Open the game in Chrome or Safari.",
   'cam.failed': "The camera didn’t open. Close other apps that use it and try again.",
   'cam.retry': "Try again",
+  'cam.play3d': "Play without the camera",
   'cam.copy': "🔗 Copy link",
   'cam.copied': "Link copied — paste it into Chrome or Safari",
   'scan.floor': "Slowly move your phone around — finding the floor",

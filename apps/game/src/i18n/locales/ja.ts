@@ -247,6 +247,7 @@ const ja: Dict = {
   'cam.inapp': "{app} の内蔵ブラウザではカメラが使えません。Chrome か Safari で開いてね。",
   'cam.failed': "カメラが開きませんでした。カメラを使っている他のアプリを閉じて、もう一度試してね。",
   'cam.retry': "もう一度",
+  'cam.play3d': "カメラなしで遊ぶ",
   'cam.copy': "🔗 リンクをコピー",
   'cam.copied': "リンクをコピーしました — Chrome か Safari に貼り付けてね",
   'scan.floor': "スマホをゆっくり動かしてね — 床を探しています",

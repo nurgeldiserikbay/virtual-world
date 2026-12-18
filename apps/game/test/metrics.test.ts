@@ -35,6 +35,21 @@ describe('session metrics', () => {
     expect(Object.values(s).every((v) => v === null || ['string', 'number', 'boolean'].includes(typeof v))).toBe(true);
   });
 
+  it('measures in-page tracking: rate, delay, losses', () => {
+    const m = new SessionMetrics('armap', 0);
+    for (let i = 0; i <= 40; i++) m.pose(60, 22, 1000 + i * 50);
+    m.trackingState('initializing', 900);
+    m.trackingState('tracking', 1000);
+    m.trackingState('lost', 4000);
+    m.trackingState('lost', 4500);
+    m.trackingState('tracking', 6000);
+    m.trackingState('lost', 9000);
+    m.stall();
+    expect(m.summary(10_000)).toMatchObject({ trk_fps: 20, trk_ms_p95: 22, lat_p50: 60, losses: 2, lost_s: 3, back_ms: 2000, stalls: 1 });
+    // Modes without in-page tracking say nothing about it.
+    expect(new SessionMetrics('ar', 0).summary(10_000)).toMatchObject({ trk_fps: null, lat_p50: null, losses: 0, lost_s: 0 });
+  });
+
   it('ignores impossible frame times', () => {
     const m = new SessionMetrics('ar', 0);
     m.frame(0, 10);

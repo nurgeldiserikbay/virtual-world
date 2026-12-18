@@ -6,7 +6,10 @@ import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
 import { MarkerSpatialSession, RenderPoseFilter, WorldTrackingMonitor, voWorldTracking, type WorldTrackingState, markerSvg, startVoTracking, voCameraPose, voFrameSample, type VoFrame, type VoTracking, type RoomGeometry } from '@ar-map/sdk-web';
 import { EYE_HEIGHT } from './cameraGyro';
-import { cameraInWorld, hintFor, realFloorAt, screenFovY, type ArMapHint } from './arMapPose';
+import { cameraInWorld, hintFor, realFloorAt, screenFovY, STALL_MS, trackingSettings, type ArMapHint } from './arMapPose';
+import { MarkerAnchors } from './markerAnchors';
+import { metrics } from '../metrics';
+import { Quality } from '../render/quality';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
 import { VideoLight, type MapCameraPose } from './videoLight';
 import { roomOcclusionWanted } from './roomOcclusion';
@@ -45,6 +48,8 @@ function markerFromUrl(): { id: number; sizeM: number } | null {
 const MAX_FLOOR_M = 8;
 /** How often the room geometry (floor, walls, real obstacles) is rebuilt from the tracking map. */
 const GEOMETRY_EVERY_MS = 3000;
+/** The worker's answer is waited for this long; then the next request may go out. */
+const GEOMETRY_TIMEOUT_MS = 10_000;
 
 export class ArMapMode implements ViewMode {
   readonly kind = 'armap' as const;
@@ -52,6 +57,7 @@ export class ArMapMode implements ViewMode {
   readonly needsAnchor = true;
   readonly camera: FreeCamera;
   onTap: (() => void) | null = null;
+  onCameraLost: (() => void) | null = null;
   /** Called when the player should do something (find the marker, …) and when that is done (null). */
   onHint: ((hint: ArMapHint) => void) | null = null;
   private readonly obs;
@@ -61,6 +67,13 @@ export class ArMapMode implements ViewMode {
   private last: VoFrame | null = null;
   private hint: ArMapHint = null;
   private tracked = false;
+  /** The marker was seen and the map started at least once. */
+  private started = false;
+  private lastFrameAt = 0;
+  private stalled = false;
+  private readonly marker = markerFromUrl() ?? ARMAP_MARKER;
+  /** Where spaces stand relative to this marker, remembered on this phone. */
+  readonly anchors = new MarkerAnchors(this.marker);
   private disposed = false;
   private readonly offs: (() => void)[] = [];
   private readonly smooth = new RenderPoseFilter();
@@ -97,9 +110,15 @@ export class ArMapMode implements ViewMode {
     try {
       // This module (with the SDK) and the tracking worker are downloaded only when the mode starts.
       video.hidden = false;
-      mode.tracking = await startVoTracking({ video, marker: markerFromUrl() ?? ARMAP_MARKER });
+      mode.tracking = await startVoTracking({ video, marker: mode.marker, ...trackingSettings(Quality.tier === 0, location.search) });
+      mode.watchCamera();
       mode.session = new MarkerSpatialSession({ mapId: 'vw-armap', mapRevision: '1', worldTracking: true, source: 'ar-map-vo' });
-      mode.offs.push(mode.session.subscribeState((s) => (mode.tracked = s === 'tracking' || s === 'limited')));
+      mode.offs.push(
+        mode.session.subscribeState((s) => {
+          mode.tracked = s === 'tracking' || s === 'limited';
+          mode.started ||= mode.tracked;
+        }),
+      );
       mode.offs.push(mode.tracking.onFrame((f) => mode.onFrame(f)));
       mode.offs.push(mode.tracking.onGyro((t, w) => mode.smooth.pushGyro(t, w)));
       mode.offs.push(mode.tracking.onError((m) => console.warn('ar-map tracking:', m)));
@@ -115,10 +134,14 @@ export class ArMapMode implements ViewMode {
   private onFrame(f: VoFrame): void {
     if (this.disposed) return;
     this.last = f;
+    const nowMs = performance.now();
+    this.lastFrameAt = nowMs;
+    this.stalled = false;
+    metrics?.pose(nowMs - f.out.tMs, f.workerMs);
     this.session?.push(voFrameSample(f.out));
-    this.world.update(performance.now(), voWorldTracking(f.out.state));
+    this.world.update(nowMs, voWorldTracking(f.out.state));
     const pose = voCameraPose(f.out);
-    this.smooth.push(f.out.tMs, pose, performance.now());
+    this.smooth.push(f.out.tMs, pose, nowMs);
     if (pose) {
       const v = this.video;
       this.camera.fov = screenFovY(f.K.fy, f.K.height, { w: v.videoWidth, h: v.videoHeight }, { w: v.clientWidth || innerWidth, h: v.clientHeight || innerHeight });
@@ -126,8 +149,30 @@ export class ArMapMode implements ViewMode {
     this.setHint(hintFor(f.out.state, f.intrinsics));
   }
 
+  /** Tells the game when the system takes the camera away for good. */
+  private watchCamera(): void {
+    const track = (this.video.srcObject as MediaStream | null)?.getVideoTracks()[0];
+    const ended = (): void => {
+      if (!this.disposed) this.onCameraLost?.();
+    };
+    track?.addEventListener('ended', ended);
+    this.offs.push(() => track?.removeEventListener('ended', ended));
+  }
+
+  /** Frames stopped coming: say so to the SDK instead of keeping the last pose alive. */
+  private checkStall(nowMs: number): void {
+    if (this.stalled || !this.last || nowMs - this.lastFrameAt < STALL_MS) return;
+    this.stalled = true;
+    metrics?.stall();
+    this.session?.push({ captureMonotonicMs: this.last.out.tMs + 1, world: 'lost', fix: { kind: 'none' } });
+    this.world.update(nowMs, 'lost');
+    this.smooth.push(nowMs, null, nowMs);
+    if (this.started) this.setHint('armap.lost');
+  }
+
   /** Before each rendered frame: the camera pose for this moment. */
   private applyPose(nowMs: number): void {
+    this.checkStall(nowMs);
     const cam = cameraInWorld(this.smooth.at(nowMs));
     if (!cam) return;
     this.camera.position.set(...cam.position);
@@ -145,7 +190,7 @@ export class ArMapMode implements ViewMode {
     if (this.disposed || this.geometryBusy || !this.tracked || !this.tracking) return;
     this.geometryBusy = true;
     try {
-      const g = await this.tracking.roomGeometry();
+      const g = await Promise.race([this.tracking.roomGeometry(), new Promise<null>((r) => window.setTimeout(() => r(null), GEOMETRY_TIMEOUT_MS))]);
       if (!this.disposed && g) {
         this.geometry = g;
         if (roomOcclusionWanted()) this.updateOccluder(g);
@@ -171,9 +216,15 @@ export class ArMapMode implements ViewMode {
     return this.world.state(performance.now());
   }
 
-  /** The platform tracks the phone in the room (the marker started the map). */
+  /** The marker started the map. Later losses are told by worldTracking(). */
   floorFound(): boolean {
-    return this.tracked;
+    return this.started;
+  }
+
+  /** Items stand in the marker's frame: without a tracked pose their place on the screen means nothing. */
+  contentVisible(): boolean {
+    const s = this.worldTracking();
+    return this.started && (s === 'tracking' || s === 'limited');
   }
 
   aimRay(): Ray {

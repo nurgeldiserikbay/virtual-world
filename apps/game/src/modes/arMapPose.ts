@@ -49,6 +49,27 @@ export function hintFor(state: 'initializing' | 'tracking' | 'limited' | 'lost',
   return null;
 }
 
+/**
+ * No tracked frame for this long (camera paused by the system, a frozen
+ * worker, the page was in the background): the last pose is history, not a
+ * pose. The slowest phones still deliver several frames in this time.
+ */
+export const STALL_MS = 700;
+
+/**
+ * Tracking settings for this phone; `weak` is the game's lowest quality tier
+ * (A51, Helio G99 and slower). ?armapWidth=<px> compares processing sizes on a phone.
+ */
+export function trackingSettings(weak: boolean, search = ''): { width?: number; adaptive?: { targetFps: number; startLevel: number } } {
+  const width = Number(new URLSearchParams(search).get('armapWidth') ?? NaN);
+  return {
+    // The platform's own starting profile for those phones (ar-map visual-tracking/src/adaptive.ts):
+    // about a third less work per frame than the default 480 px, a hypothesis until measured on them.
+    ...(weak ? { width: 320, adaptive: { targetFps: 20, startLevel: 1 } } : {}),
+    ...(width >= 240 && width <= 640 ? { width } : {}),
+  };
+}
+
 /** What the platform's room geometry says about the real floor at a spot. */
 export type RealFloor = 'free' | 'blocked' | 'unknown';
 
