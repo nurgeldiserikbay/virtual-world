@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { sdkModeOf, viewLadder, type DeviceCapabilities } from '../src/modes/arSupport';
+import { describe, expect, it, vi } from 'vitest';
+import { arRefused, noteArRefused, sdkModeOf, viewLadder, type DeviceCapabilities } from '../src/modes/arSupport';
 import { trackingSettings } from '../src/modes/arMapPose';
 import { canTrustPose } from '../src/modes/types';
 
@@ -28,6 +28,18 @@ describe('which views a device is offered', () => {
     expect(trackingSettings(false)).toEqual({});
     expect(trackingSettings(true, '?armapWidth=480').width).toBe(480);
     expect(trackingSettings(false, '?armapWidth=9000')).toEqual({});
+  });
+});
+
+describe('a phone that promised AR and refused it', () => {
+  it('is not asked again for three days', () => {
+    const m = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) });
+    expect(arRefused(1000)).toBe(false);
+    noteArRefused(1000);
+    expect(arRefused(2 * 86_400_000)).toBe(true);
+    expect(arRefused(4 * 86_400_000)).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
 

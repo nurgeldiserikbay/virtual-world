@@ -52,12 +52,12 @@ import { MagicFx, magicSpecOf } from './render/magic';
 import { Quality } from './render/quality';
 import { coinAmount, icon, withCoins } from './ui/icons';
 import { CameraGyroMode } from './modes/cameraGyro';
-import { deviceCapabilities, isArSupported, sdkModeOf, viewLadder } from './modes/arSupport';
+import { arRefused, deviceCapabilities, isArSupported, noteArRefused, sdkModeOf, viewLadder } from './modes/arSupport';
 import { canTrustPose } from './modes/types';
 import type { WebXrArMode } from './modes/webxrAr';
 import type { ArMapMode } from './modes/arMap';
 import type { ArMapHint } from './modes/arMapPose';
-import { requestMotionPermission, SlamMode } from './modes/slam';
+import { preloadSlam, requestMotionPermission, SlamMode } from './modes/slam';
 import { hintText } from './ui/texts';
 import { haptic, sfx } from './ui/sfx';
 import { RoomFlow, type RoomArMode } from './room/roomFlow';
@@ -370,7 +370,8 @@ export class Game {
     return this.scene;
   }
 
-  async init(): Promise<void> {
+  /** `account`: the sign-in already under way (see main.ts). */
+  async init(account: Promise<RemoteRepo | null> | null = null): Promise<void> {
     setTokenSource(() => this.remote?.token ?? null);
     // A save that hangs: the server is waking up. Say so, at most once a minute.
     let lastSlow = 0;
@@ -395,7 +396,7 @@ export class Game {
     if (token) {
       try {
         // The player's own space is asked for together with the account: one wait, not two.
-        const remote = await RemoteRepo.connect(token, invite || sharedSpace || snapshotId ? undefined : this.manifest.id);
+        const remote = await (account ?? RemoteRepo.connect(token, invite || sharedSpace || snapshotId ? undefined : this.manifest.id));
         if (remote) this.repo = remote;
       } catch {
         this.toast(t('toast.offline'));
@@ -414,10 +415,15 @@ export class Game {
     } catch (e) {
       this.handleLoadError(e);
     }
-    this.arSupported = await isArSupported();
+    this.arSupported = !arRefused() && (await isArSupported());
     // Download the AR code now: Chrome only starts AR within a few seconds of
     // the tap, and fetching it then can take longer on a slow connection.
     if (this.arSupported) void import('./modes/webxrAr').catch(() => undefined);
+    // Other phones start with the tracking engine: 9 MB of code that takes
+    // seconds to read. Once the menu is calm, unless the player saves data.
+    else if (viewLadder(deviceCapabilities(false), armapWanted())[0] === 'slam' && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) {
+      window.setTimeout(() => !this.mode && preloadSlam(), 1500);
+    }
     this.renderUi();
     // Shop pictures are rendered with the game's own models (and cached), only
     // for what the shop shows: one picture per kind of tree, owned items too.
@@ -1004,7 +1010,12 @@ export class Game {
       }
       // ARCore is missing or out of date: say how to get full AR, meanwhile
       // the camera in the page still works.
-      if ((arErr as { arcore?: boolean })?.arcore) this.arcoreHint = true;
+      // It will refuse again: the next days start with the page's own tracking.
+      if ((arErr as { arcore?: boolean })?.arcore) {
+        this.arcoreHint = true;
+        this.arSupported = false;
+        noteArRefused();
+      }
       // ARCore lets go of the camera a moment after a failed start.
       await new Promise((r) => window.setTimeout(r, 600));
     }

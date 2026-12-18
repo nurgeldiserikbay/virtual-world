@@ -9,6 +9,7 @@
  * are not drawn, so the camera image of the hand shows through, with the
  * mask's sharp edges instead of the depth map's blur.
  */
+import { Quality } from '../render/quality';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Observer } from '@babylonjs/core/Misc/observable';
@@ -63,13 +64,20 @@ export interface OccluderSource {
   readonly camera: Camera;
 }
 
-/** Hand occlusion is on unless switched off, and the network may be downloaded now. */
+/**
+ * Hand occlusion is on unless switched off, and the network may be downloaded
+ * now. On the lowest quality tier it is off: there it takes the time the
+ * tracker and the picture need. `vw-hand-occlusion` = 1 forces it on.
+ */
 export function handOcclusionWanted(): boolean {
   try {
-    if (localStorage.getItem('vw-hand-occlusion') === '0') return false;
+    const set = localStorage.getItem('vw-hand-occlusion');
+    if (set === '0') return false;
+    if (set === '1') return segmentationAllowed();
   } catch {
     /* private mode */
   }
+  if (Quality.tier === 0) return false;
   return segmentationAllowed();
 }
 

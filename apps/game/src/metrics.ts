@@ -226,6 +226,18 @@ export function endMetrics(): void {
   if ((s.dur_s as number) >= 5) track('ar_metrics', s);
 }
 
+/** The page is being hidden or closed in the middle of a session: most players leave this way. */
+if (typeof window !== 'undefined') window.addEventListener(
+  'visibilitychange',
+  () => {
+    if (!document.hidden || !metrics) return;
+    const s = metrics.summary();
+    if ((s.dur_s as number) >= 5) track('ar_metrics', { ...s, hidden: true });
+  },
+  // Before telemetry's own listener on the document, which sends the queue.
+  true,
+);
+
 /** Live numbers in a corner, for testing on a phone (`?metrics=1`). */
 const overlay = {
   el: null as HTMLElement | null,
