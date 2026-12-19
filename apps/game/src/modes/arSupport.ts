@@ -28,6 +28,31 @@ export async function isArSupported(): Promise<boolean> {
   }
 }
 
+const REFUSED_KEY = 'vw-ar-refused';
+/** ARCore and Chrome get updates, so a phone that refused is asked again after this. */
+const REFUSED_MS = 3 * 86_400_000;
+
+/**
+ * Some phones (Redmi Note 13 Pro 4G) say they support AR and then refuse every
+ * session. Asking each time costs the player seconds before the camera opens.
+ */
+export function arRefused(now = Date.now()): boolean {
+  try {
+    const at = Number(localStorage.getItem(REFUSED_KEY));
+    return at > 0 && now - at < REFUSED_MS;
+  } catch {
+    return false;
+  }
+}
+
+export function noteArRefused(now = Date.now()): void {
+  try {
+    localStorage.setItem(REFUSED_KEY, String(now));
+  } catch {
+    /* private mode: asked again next time */
+  }
+}
+
 export function deviceCapabilities(webxr: boolean): DeviceCapabilities {
   return {
     webxr,

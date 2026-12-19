@@ -11,7 +11,7 @@ async function play(page: import('@playwright/test').Page): Promise<void> {
     if (m.type() === 'error' || m.type() === 'warning') log.push(`${m.type()}: ${m.text().slice(0, 200)}`);
   });
   await page.locator('#btn-play').tap();
-  // The tracker (8th Wall) fails without a gyroscope here; the plain camera mode takes over.
+  // The tracker (8th Wall) wants a real back camera, so here the plain camera mode takes over (slam.spec.ts checks the tracker).
   // If the camera can't open at all, the help panel says why: report that instead of a bare timeout.
   await page.waitForFunction(
     () => /mode:(camera|slam)/.test(document.getElementById('debug')?.textContent ?? '') || !document.getElementById('camera-panel')!.hidden,

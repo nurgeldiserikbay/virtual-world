@@ -87,6 +87,11 @@ function loadScript(): Promise<XR8Like> {
   return loading;
 }
 
+/** Reads the engine while the player is still in the menu, so "Play" opens the camera at once. */
+export function preloadSlam(): void {
+  if (!slamBroken && !shared) void loadEngine().catch(() => undefined);
+}
+
 /** iOS asks for motion and orientation access; it must be requested from a tap. */
 export async function requestMotionPermission(): Promise<boolean> {
   const DME = (globalThis as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
@@ -239,12 +244,12 @@ export class SlamMode implements ViewMode {
           },
         ],
       });
-      this.camera.addBehavior(
-        // 'absolute': one unit is one real metre (otherwise the engine assumes
-        // the phone is at a fixed height and items come out the wrong size).
-        this.xr.Babylonjs.xrCameraBehavior({ allowedDevices: this.xr.XrConfig.device().ANY }, { scale: 'absolute' }) as never,
-        true,
-      );
+      // 'absolute': one unit is one real metre (otherwise the engine assumes
+      // the phone is at a fixed height and items come out the wrong size).
+      // Set before the engine runs: its Babylon bridge passes settings on only
+      // after the camera was asked for, and the engine then refuses the scale.
+      this.xr.XrController!.configure({ scale: 'absolute' });
+      this.camera.addBehavior(this.xr.Babylonjs.xrCameraBehavior({ allowedDevices: this.xr.XrConfig.device().ANY }) as never, true);
     });
   }
 

@@ -10,7 +10,7 @@ import type { ModuleManifest } from '@vw/shared';
 import { startTelemetry, track } from './telemetry';
 import { LocalRepo } from './data/localRepo';
 import { detectLang, setLang, t } from './i18n';
-import { API_BASE, wakeServer } from './data/remoteRepo';
+import { API_BASE, auth, RemoteRepo, wakeServer } from './data/remoteRepo';
 import { LOCAL_SEG_MODEL, SEG_VERSION } from './room/movers';
 import { resolveAssetUrl } from './render/assetUrl';
 import { icon, installIcons } from './ui/icons';
@@ -93,6 +93,15 @@ async function start(): Promise<ModuleManifest | null> {
   track('app_open', { lang: navigator.language.slice(0, 10), phone: matchMedia('(pointer: coarse)').matches });
   performance.mark('vw-start');
   const manifestP = loadManifest();
+  // The account is asked for now, while the 3D engine is still being read:
+  // on a phone both take seconds, and one after the other they add up.
+  const token = auth.storedToken();
+  const link = ['invite', 'space', 'snapshot'].some((k) => new URLSearchParams(location.search).has(k));
+  const account = token ? RemoteRepo.connect(token, link ? undefined : newyear.id) : null;
+  account?.then(
+    () => performance.mark('vw-account'),
+    () => performance.mark('vw-account'),
+  );
   await setLang(detectLang());
   showShell();
   performance.mark('vw-shell');
@@ -103,12 +112,17 @@ async function start(): Promise<ModuleManifest | null> {
   const guest = new LocalRepo([manifest]);
   const game = new Game(canvas, manifest, guest);
   try {
-    await game.init();
+    await game.init(account);
   } finally {
     shellDone();
   }
   performance.mark('vw-ready');
-  track('menu_ready', { ms: Math.round(performance.now()) });
+  const at = (name: string): number | null => {
+    const m = performance.getEntriesByName(name)[0];
+    return m ? Math.round(m.startTime) : null;
+  };
+  // Where the time went: the engine's code, then the server's answer.
+  track('menu_ready', { ms: Math.round(performance.now()), code: at('vw-manifest'), account: at('vw-account') });
   // Handy for debugging from the browser console.
   (window as unknown as { vw: unknown }).vw = game;
   return manifest;
