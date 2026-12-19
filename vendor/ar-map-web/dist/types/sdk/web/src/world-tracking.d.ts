@@ -30,6 +30,8 @@ export interface WorldTrackingMonitorOptions {
     downgradeMs?: number;
     /** A better raw state must last this long before it is reported, ms. Default 150. */
     upgradeMs?: number;
+    /** Optional maximum age of a sample (ms). At this deadline hide stale tracking immediately; default disabled. */
+    maxSampleAgeMs?: number;
 }
 export declare class WorldTrackingMonitor {
     private readonly o;
@@ -38,6 +40,7 @@ export declare class WorldTrackingMonitor {
     private raw;
     private rawSince;
     private everTracked;
+    private lastSampleMs;
     constructor(startMs: number, o?: WorldTrackingMonitorOptions);
     /** A reading of the tracker at `tMs`. 'none' (no world tracking at all) counts as lost. */
     update(tMs: number, world: WorldTracking): void;
@@ -47,5 +50,6 @@ export declare class WorldTrackingMonitor {
     sinceMs(nowMs: number): number;
     /** Back to 'initializing' (a new session, the tracker restarted). */
     reset(nowMs: number): void;
+    private expire;
     private settle;
 }

@@ -17,6 +17,7 @@ export { roomColliders, insideBox, type BoxCollider, type ColliderOptions } from
 export { scanCoverage, scanHint, DEFAULT_SCAN_COVERAGE, type ScanCoverage, type ScanCoverageOptions, type ScanHint, type ScanHintKind, type SectorCoverage, } from '../../../prototypes/visual-tracking/src/scan-coverage.ts';
 export { camFromMapVia, makePlacePrint, placePrintBytes, PrintRelocalizer, type MapInWorld, type PlacePrint, type PrintFix, type PrintOptions, type PrintRelocOptions, } from '../../../prototypes/visual-tracking/src/place-print.ts';
 export { MOVER_LABELS, moverClasses, moverMask, dilateMask, onMover, stripMovers, type MoverMask } from '../../../prototypes/visual-tracking/src/movers.ts';
+export { DEVICE_PROFILES, profileById, type DeviceProfile } from '../../../prototypes/visual-tracking/src/adaptive.ts';
 export type { FrameLoopStats } from '../../../prototypes/visual-tracking/src/frame-loop.ts';
 export { markerSvg } from '../../../prototypes/marker-core/src/detector.ts';
 export { LightEstimator, type LightEstimate, type LightEstimateOptions } from '../../../prototypes/visual-tracking/src/light-estimate.ts';

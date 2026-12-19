@@ -248,6 +248,7 @@ const pt: Dict = {
   'cam.failed': "A câmera não abriu. Feche outros apps que a usam e tente de novo.",
   'cam.retry': "Tentar de novo",
   'cam.play3d': "Jogar sem câmera",
+  'menu.noWebgl': "Este navegador não mostra gráficos 3D. Abra o jogo no Chrome ou Safari atualizado.",
   'cam.copy': "🔗 Copiar link",
   'cam.copied': "Link copiado — cole no Chrome ou no Safari",
   'scan.floor': "Mova o celular devagar — procurando o chão",

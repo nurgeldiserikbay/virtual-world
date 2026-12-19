@@ -20,26 +20,38 @@ var r = {
 	raw = "initializing";
 	rawSince;
 	everTracked = !1;
+	lastSampleMs = null;
 	constructor(e, t = {}) {
+		let n = t.maxSampleAgeMs ?? 1e400;
+		if (!(n > 0)) throw RangeError("maxSampleAgeMs must be positive");
 		this.o = {
 			downgradeMs: 400,
 			upgradeMs: 150,
-			...t
+			...t,
+			maxSampleAgeMs: n
 		}, this.shownSince = this.rawSince = e;
 	}
 	update(e, t) {
-		if (!Number.isFinite(e)) return;
+		if (!Number.isFinite(e) || this.o.maxSampleAgeMs !== 1e400 && this.lastSampleMs !== null && e <= this.lastSampleMs) return;
+		this.expire(e), this.lastSampleMs = e;
 		let n = t === "tracking" ? "tracking" : t === "limited" ? "limited" : this.everTracked ? "lost" : "initializing";
 		n !== this.raw && (this.raw = n, this.rawSince = e), this.settle(e);
 	}
 	state(e) {
-		return this.settle(e), this.shown;
+		return this.expire(e) || this.settle(e), this.shown;
 	}
 	sinceMs(e) {
-		return this.settle(e), Math.max(0, e - this.shownSince);
+		return this.expire(e) || this.settle(e), Math.max(0, e - this.shownSince);
 	}
 	reset(e) {
-		this.shown = this.raw = "initializing", this.shownSince = this.rawSince = e, this.everTracked = !1;
+		this.shown = this.raw = "initializing", this.shownSince = this.rawSince = e, this.everTracked = !1, this.lastSampleMs = null;
+	}
+	expire(e) {
+		if (this.lastSampleMs === null || this.o.maxSampleAgeMs === 1e400 || !Number.isFinite(e)) return !1;
+		let t = this.lastSampleMs + this.o.maxSampleAgeMs;
+		if (e < t) return !1;
+		let n = this.everTracked ? "lost" : "initializing";
+		return this.raw !== n && (this.raw = n, this.rawSince = t), this.shown !== n && (this.shown = n, this.shownSince = t), !0;
 	}
 	settle(e) {
 		if (this.raw === this.shown) return;
