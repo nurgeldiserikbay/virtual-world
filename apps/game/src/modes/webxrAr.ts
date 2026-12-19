@@ -19,6 +19,7 @@ import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
+import { WallBook } from '../room/wallBook';
 import { rayFloorIntersection, type CameraFrame, type LightReading, type ViewMode } from './types';
 import { DepthAim, pickSurface } from './arDepth';
 import { track } from '../telemetry';
@@ -60,6 +61,8 @@ export class WebXrArMode implements ViewMode {
   /** The phone's depth map, when it has one: aiming at sofas and plain walls, and occlusion. */
   private depth: WebXRDepthSensing | null = null;
   private readonly depthAim = new DepthAim();
+  /** Plain walls ARCore doesn't see, marked by the player. */
+  private readonly marked = new WallBook();
   /** The player's hand hides the decorations behind it (camera frames + a small network). */
   private hand: HandOccluder | null = null;
 
@@ -308,7 +311,14 @@ export class WebXrArMode implements ViewMode {
     const hitDistance = hit ? Vector3.Distance(this.camera.globalPosition, hit.point) : Infinity;
     // The hit test knows planes exactly; the depth map also sees sofas, armchairs and plain walls.
     const s = pickSurface(hit, hitDistance, this.depthAim.fresh(DEPTH_HOLD_MS));
+    // A wall the player marked stands in front of whatever the phone sees through it (the floor it thinks goes on).
+    const wall = this.marked.hit(this.aimRay());
+    if (wall && (!s || Vector3.Distance(this.camera.globalPosition, wall.point) < Vector3.Distance(this.camera.globalPosition, s.point))) return wall;
     return s ? { point: s.point.clone(), normal: s.normal.clone() } : null;
+  }
+
+  markWall(p: Vector3): 'placed' | 'straightened' {
+    return this.marked.mark(p, this.camera.globalPosition);
   }
 
   /** True when the phone gives a depth map (aiming at furniture works, items hide behind it). */

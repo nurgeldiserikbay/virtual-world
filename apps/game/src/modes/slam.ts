@@ -9,6 +9,9 @@ import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
 import { EYE_HEIGHT } from './cameraGyro';
+import { metrics } from '../metrics';
+import { WallBook } from '../room/wallBook';
+import { WallFinder, type EnginePoint } from '../room/wallFinder';
 import { rayFloorIntersection, type LightReading, type ViewMode } from './types';
 
 /**
@@ -103,6 +106,9 @@ export async function requestMotionPermission(): Promise<boolean> {
   }
 }
 
+/** The engine's room points are asked for this long after the player last aimed something at the room. */
+const POINTS_HOLD_MS = 5000;
+
 /** Farthest floor point (metres) the crosshair can pick. */
 const MAX_FLOOR_M = 8;
 
@@ -130,6 +136,13 @@ export class SlamMode implements ViewMode {
   /** The latest small camera picture (RGBA, rows top-down), for the hand network. */
   private pixels: { rows: number; cols: number; rowBytes: number; pixels: Uint8Array } | null = null;
   private pixelModule = false;
+  private readonly walls = new WallBook();
+  private readonly finder = new WallFinder((g) => {
+    this.walls.setFound(g);
+    metrics?.walls(this.walls.foundCount, this.walls.markedCount);
+  });
+  private pointsOn = false;
+  private pointsWantedAt = -Infinity;
   private hand: import('./handOccluder').HandOccluder | null = null;
 
   private constructor(
@@ -222,13 +235,19 @@ export class SlamMode implements ViewMode {
           processCpuResult,
           processGpuResult,
         }: {
-          processCpuResult?: { reality?: { position?: unknown; lighting?: { exposure?: number } } };
+          processCpuResult?: { reality?: { position?: { x: number; y: number; z: number }; worldPoints?: EnginePoint[]; lighting?: { exposure?: number } } };
           processGpuResult?: { camerapixelarray?: { rows: number; cols: number; rowBytes: number; pixels?: Uint8Array } };
         }) => {
           this.status.frames++;
           const px = processGpuResult?.camerapixelarray;
           if (px?.pixels && px.rows && px.cols) this.pixels = { rows: px.rows, cols: px.cols, rowBytes: px.rowBytes, pixels: px.pixels };
-          if (processCpuResult?.reality?.position) this.status.poses++;
+          const at = processCpuResult?.reality?.position;
+          if (at) {
+            this.status.poses++;
+            metrics?.cameraAt(at.x, at.y, at.z);
+          }
+          const pts = processCpuResult?.reality?.worldPoints;
+          if (this.pointsOn && this.tracking && pts?.length) this.finder.add(pts);
           const ex = processCpuResult?.reality?.lighting?.exposure;
           if (typeof ex === 'number') this.exposure = ex;
         },
@@ -244,11 +263,13 @@ export class SlamMode implements ViewMode {
           },
         ],
       });
-      // 'absolute': one unit is one real metre (otherwise the engine assumes
-      // the phone is at a fixed height and items come out the wrong size).
-      // Set before the engine runs: its Babylon bridge passes settings on only
-      // after the camera was asked for, and the engine then refuses the scale.
-      this.xr.XrController!.configure({ scale: 'absolute' });
+      // Scale: the engine takes the phone to be EYE_HEIGHT above the floor, so
+      // it tracks from the first second and the floor is where it draws it.
+      // Its other setting ('absolute', measuring metres from the movement)
+      // works on a made-up scale until it has measured, and then rescales the
+      // room under whatever the player has put down: the tree slid away. Held
+      // unusually low or high, the phone makes items look larger or smaller by
+      // that share; they stay where they are.
       this.camera.addBehavior(this.xr.Babylonjs.xrCameraBehavior({ allowedDevices: this.xr.XrConfig.device().ANY }) as never, true);
     });
   }
@@ -263,6 +284,7 @@ export class SlamMode implements ViewMode {
   takeFrame(): boolean {
     if (this.paused) return false;
     const now = performance.now();
+    if (this.pointsOn && now - this.pointsWantedAt > POINTS_HOLD_MS) this.setPoints(false);
     if (this.status.frames !== this.lastFrames) {
       this.lastFrames = this.status.frames;
       this.frameSeenAt = now;
@@ -341,12 +363,35 @@ export class SlamMode implements ViewMode {
       `8w ${this.xr.version?.() ?? '?'} ctrl:${this.xr.XrController ? 'yes' : 'NO'}`,
       `camera:${s.camera} tracking:${s.tracking}/${s.reason}`,
       `frames:${s.frames} poses:${s.poses} hand:${this.hand ? this.hand.state : 'off'} px:${this.pixels ? this.pixels.cols + 'x' + this.pixels.rows : '-'}`,
-      `cam ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}`,
+      `cam ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)} walls:${this.walls.foundCount}+${this.walls.markedCount} pts:${this.finder.size}`,
     ].join('\n');
   }
 
   aimRay(): Ray {
     return this.camera.getForwardRay(60);
+  }
+
+  /** A wall, else the floor. Asked every frame while the player is putting something down. */
+  surfaceHit(): { point: Vector3; normal: Vector3 } | null {
+    this.pointsWantedAt = performance.now();
+    this.setPoints(true);
+    const wall = this.walls.hit(this.aimRay());
+    if (wall) return wall;
+    const p = this.floorPoint();
+    return p ? { point: p, normal: Vector3.Up() } : null;
+  }
+
+  markWall(p: Vector3): 'placed' | 'straightened' {
+    const r = this.walls.mark(p, this.camera.globalPosition);
+    metrics?.walls(this.walls.foundCount, this.walls.markedCount);
+    return r;
+  }
+
+  /** The engine lists the points of the room it sees: not free, so only while they are used. */
+  private setPoints(on: boolean): void {
+    if (on === this.pointsOn) return;
+    this.pointsOn = on;
+    this.xr.XrController?.configure({ enableWorldPoints: on });
   }
 
   floorPoint(): Vector3 | null {
@@ -397,6 +442,7 @@ export class SlamMode implements ViewMode {
     this.hand?.dispose();
     this.hand = null;
     if (shared === this) shared = null;
+    this.finder.dispose();
     this.scene.onPointerObservable.remove(this.obs);
     try {
       this.xr.removeCameraPipelineModule('vw-status');

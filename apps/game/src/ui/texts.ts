@@ -1,4 +1,3 @@
-import type { ItemDef } from '@vw/shared';
 import type { PlacingHint } from '../interaction/placementController';
 import { t, type Key } from '../i18n';
 
@@ -9,20 +8,3 @@ export function hintText(h: PlacingHint | string | null | undefined): string {
   const text = t(key);
   return text === key ? '' : text;
 }
-
-const ICONS: Record<string, string> = {
-  tree: '🎄',
-  ball: '●',
-  star: '⭐',
-  gift: '🎁',
-  snowman: '⛄',
-  table: '🪵',
-  lantern: '🏮',
-  wreath: '🎀',
-  sticker: '❄️',
-};
-
-export function iconOf(def: ItemDef): string {
-  return def.visual.kind === 'procedural' ? (ICONS[def.visual.recipe] ?? '◆') : '◆';
-}
-

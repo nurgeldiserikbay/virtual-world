@@ -20,7 +20,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
-import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
+import type { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import type { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
@@ -37,6 +37,12 @@ export interface MagicSpec {
   radius?: number;
   /** Height in metres (snowfall start, dust column, fairy flight height). */
   height?: number;
+  /** Size step chosen by the player (1 = as sold): bigger sparks, more of them. */
+  scale?: number;
+  /** Particle count on the best tier, instead of the kind's default. */
+  count?: number;
+  /** Flake size multiplier (snowfall seen from afar needs bigger flakes). */
+  flake?: number;
 }
 
 /** Reads `components.magic` of a catalogue item. */
@@ -70,6 +76,7 @@ uniform float time;
 uniform float kind;
 uniform vec4 p0;
 uniform vec4 p1;
+uniform float sizeK;
 varying vec2 vUv;
 varying float vA;
 varying float vType;
@@ -160,6 +167,7 @@ void main() {
   }
 
   vA = alpha;
+  size *= sizeK;
   if (type > 1.5) {
     // Lies flat on the floor.
     vec4 wp = world * vec4(local + vec3(corner.x * size, 0.0, corner.y * size) / scaleW, 1.0);
@@ -363,7 +371,8 @@ export class MagicFx {
   private build(node: TransformNode, spec: MagicSpec, seed: number): Live {
     const scene = this.scene;
     const kind = spec.kind;
-    const count = Math.max(24, Math.round(COUNT[kind] * Quality.particles));
+    const k = spec.scale ?? 1;
+    const count = Math.max(24, Math.round((spec.count ?? COUNT[kind]) * Quality.particles * Math.min(1.6, k * k)));
     const types: number[] = [];
     if (kind === 'fairy') {
       types.push(2, 1);
@@ -379,7 +388,7 @@ export class MagicFx {
       { vertex: 'vwMagic', fragment: 'vwMagic' },
       {
         attributes: ['position', 'rnd'],
-        uniforms: ['world', 'view', 'projection', 'time', 'kind', 'p0', 'p1', 'color', 'color2'],
+        uniforms: ['world', 'view', 'projection', 'time', 'kind', 'sizeK', 'p0', 'p1', 'color', 'color2'],
         needAlphaBlending: true,
       },
     );
@@ -388,6 +397,7 @@ export class MagicFx {
     mat.alphaMode = kind === 'snowfall' ? Constants.ALPHA_COMBINE : Constants.ALPHA_ONEONE;
     const col = Color3.FromHexString(spec.color ?? (kind === 'snowfall' ? '#ffffff' : kind === 'stardust' ? '#ffd88a' : kind === 'glints' ? '#fff3d0' : '#9fe8ff'));
     mat.setFloat('kind', KIND_ID[kind]);
+    mat.setFloat('sizeK', kind === 'snowfall' ? spec.flake ?? 1 : k);
     mat.setColor3('color', col);
     const r = rng(seed ^ 0x9e3779b9);
     let p0 = [0, 0, 0, 0];
@@ -449,6 +459,11 @@ export class MagicFx {
    */
   burst(at: Vector3, hex = '#ffd27a'): void {
     if (this.scene.particleSystems.filter((p) => p.name === 'magic-burst').length > 3) return;
+    // The particle system is loaded on first use: it isn't needed to start the game.
+    void import('@babylonjs/core/Particles/particleSystem').then(({ ParticleSystem }) => this.burstWith(ParticleSystem, at, hex));
+  }
+
+  private burstWith(ParticleSystem: typeof import('@babylonjs/core/Particles/particleSystem').ParticleSystem, at: Vector3, hex: string): void {
     const ps = new ParticleSystem('magic-burst', Math.round(60 * Quality.particles) + 20, this.scene);
     ps.particleTexture = this.starTexture();
     ps.emitter = at.clone();

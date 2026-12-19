@@ -24,6 +24,9 @@ export function percentile(xs: readonly number[], p: number): number {
 const avg = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 
+/** Between two camera pictures nobody moves this far. */
+const LEAP_M = 0.35;
+
 export class SessionMetrics {
   readonly kind: string;
   private readonly t0: number;
@@ -71,6 +74,10 @@ export class SessionMetrics {
   private lostAt: number | null = null;
   private lostTotalMs = 0;
   private backMs: number[] = [];
+  private wallsFound = 0;
+  private wallsMarked = 0;
+  private at: [number, number, number] | null = null;
+  private leaps = 0;
   private firstFrameAt: number | null = null;
 
   constructor(kind: string, now = performance.now()) {
@@ -117,6 +124,19 @@ export class SessionMetrics {
       xs.push(v);
       if (xs.length > WINDOW) xs.splice(0, xs.length - WINDOW);
     }
+  }
+
+  /** Walls known in the in-page tracking: found by themselves, marked by the player. */
+  walls(found: number, marked: number): void {
+    this.wallsFound = Math.max(this.wallsFound, found);
+    this.wallsMarked = marked;
+  }
+
+  /** Where the tracker says the phone is. A leap between two pictures means the tracker changed its mind, and everything placed seems to jump. */
+  cameraAt(x: number, y: number, z: number): void {
+    const p = this.at;
+    if (p && Math.hypot(x - p[0], y - p[1], z - p[2]) > LEAP_M) this.leaps++;
+    this.at = [x, y, z];
   }
 
   stall(): void {
@@ -194,6 +214,9 @@ export class SessionMetrics {
       lat_p50: this.poses ? Math.round(percentile(this.latencyMs, 0.5)) : null,
       lat_p95: this.poses ? Math.round(percentile(this.latencyMs, 0.95)) : null,
       stalls: this.stalls,
+      leaps: this.leaps,
+      walls: this.wallsFound,
+      walls_marked: this.wallsMarked,
       losses: this.losses,
       lost_s: r1((this.lostTotalMs + (this.lostAt === null ? 0 : now - this.lostAt)) / 1000),
       back_ms: this.backMs.length ? Math.round(avg(this.backMs)) : null,
@@ -203,9 +226,15 @@ export class SessionMetrics {
 
 /** The session being measured now, or null outside AR. */
 export let metrics: SessionMetrics | null = null;
+/** A report is also sent this long into a session: phones often drop the one sent on closing. */
+const EARLY_REPORT_MS = 45_000;
+let early = 0;
 
 export function startMetrics(kind: string): SessionMetrics {
-  metrics = new SessionMetrics(kind);
+  const m = new SessionMetrics(kind);
+  metrics = m;
+  window.clearTimeout(early);
+  early = window.setTimeout(() => metrics === m && track('ar_metrics', { ...m.summary(), early: true }), EARLY_REPORT_MS);
   overlay.start();
   return metrics;
 }

@@ -12,6 +12,7 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   isWrapItem,
+  magicStateOf,
   ornamentScale,
   resolveRopePoints,
   ropeProblem,
@@ -26,7 +27,7 @@ import {
 } from '@vw/shared';
 import { buildRecipe, makeMaterialFactory } from './recipes';
 import { RopeView, type RopeCollider } from './rope';
-import { magicSpecOf, type MagicFx } from './magic';
+import { magicSpecOf, type MagicFx, type MagicHandle } from './magic';
 import { LoadQueue } from './loadQueue';
 
 export interface PickInfo {
@@ -104,6 +105,7 @@ export class ItemRenderer {
   private colliderKey = '';
   /** Draws magic effects (snowfall, fairies…) for items that have them. */
   magic: MagicFx | null = null;
+  private readonly magicFx = new Map<string, { handle: MagicHandle; key: string; node: TransformNode }>();
   /** Called for every new item instance (used to add shadow casters). */
   onInstance: ((mesh: AbstractMesh) => void) | null = null;
 
@@ -267,9 +269,7 @@ export class ItemRenderer {
         inst.isPickable = true;
         inst.metadata = { placementId: p.id } satisfies PickInfo;
         this.onInstance?.(inst);
-        const spec = magicSpecOf(def);
-        if (spec) this.magic?.attach(node, spec, p.id);
-        if (def.placement === 'floor' && !spec) {
+        if (def.placement === 'floor' && !magicSpecOf(def)) {
           const sh = this.shadow(def).createInstance(`shadow-${p.id}`);
           sh.parent = node;
           sh.position.y = 0.003;
@@ -280,6 +280,7 @@ export class ItemRenderer {
         }
         this.nodes.set(p.id, node);
       }
+      this.syncMagic(p, def, node);
       const parentNode = p.parentId ? this.nodes.get(p.parentId) : undefined;
       node.parent = parentNode ?? this.root;
       const local = this.localPosition(p, byId);
@@ -297,6 +298,27 @@ export class ItemRenderer {
         else node.scaling.setAll(p.scale * ornamentScale(tree.h));
       }
     }
+  }
+
+  /** Effects follow the placement's own colour and size; re-made when the player changes them. */
+  private syncMagic(p: Placement, def: ItemDef, node: TransformNode): void {
+    const spec = magicSpecOf(def);
+    if (!spec || !this.magic) return;
+    const own = magicStateOf(def, p.state)?.magic ?? {};
+    const key = `${own.color ?? ''}|${own.size ?? ''}`;
+    const had = this.magicFx.get(p.id);
+    if (had && had.key === key && had.node === node) return;
+    had?.handle.dispose();
+    const k = own.size ?? 1;
+    const handle = this.magic.attach(
+      node,
+      { ...spec, color: own.color ?? spec.color, radius: spec.radius !== undefined ? spec.radius * k : undefined, height: spec.height !== undefined ? spec.height * (0.6 + 0.4 * k) : undefined, scale: k },
+      p.id,
+    );
+    this.magicFx.set(p.id, { handle, key, node });
+    node.onDisposeObservable.addOnce(() => {
+      if (this.magicFx.get(p.id)?.node === node) this.magicFx.delete(p.id);
+    });
   }
 
   private localPosition(p: Placement, byId: Map<string, Placement>): Vector3 {

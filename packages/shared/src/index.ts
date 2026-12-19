@@ -7,3 +7,4 @@ export * from './rope.js';
 export * from './repository.js';
 export * from './cells.js';
 export * from './links.js';
+export * from './magic.js';
