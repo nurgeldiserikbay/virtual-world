@@ -52,3 +52,15 @@ for (const size of [
     }
   });
 }
+
+test('a browser without 3D graphics is told so, not left waiting', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return /webgl/.test(type) ? null : (get as (...a: unknown[]) => unknown).call(this, type, ...rest);
+    } as typeof get;
+  });
+  await page.goto('/');
+  await expect(page.locator('#account-status')).toContainText('Chrome');
+  await expect(page.locator('#btn-play')).toBeHidden();
+});

@@ -247,6 +247,7 @@ const en = {
   'cam.failed': "The camera didn’t open. Close other apps that use it and try again.",
   'cam.retry': "Try again",
   'cam.play3d': "Play without the camera",
+  'menu.noWebgl': "This browser can’t show 3D graphics. Open the game in an up-to-date Chrome or Safari.",
   'cam.copy': "🔗 Copy link",
   'cam.copied': "Link copied — paste it into Chrome or Safari",
   'scan.floor': "Slowly move your phone around — finding the floor",

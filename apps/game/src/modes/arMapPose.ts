@@ -10,7 +10,7 @@
  * conversion is the SDK's poseToEngine (S = diag(1,1,−1) on both sides):
  * no axis code of its own here (contract spatial-frames-v1).
  */
-import { floorSpot, poseToEngine, type RigidPose, type RoomGeometry } from '@ar-map/sdk-web';
+import { floorSpot, poseToEngine, profileById, type RigidPose, type RoomGeometry } from '@ar-map/sdk-web';
 
 export interface EnginePose {
   position: [number, number, number];
@@ -56,6 +56,11 @@ export function hintFor(state: 'initializing' | 'tracking' | 'limited' | 'lost',
  */
 export const STALL_MS = 700;
 
+function weakProfile(): { width: number; adaptive: { targetFps: number; startLevel: number } } {
+  const { width, targetFps, startLevel } = profileById('redmi-note-13-pro-4g');
+  return { width, adaptive: { targetFps, startLevel } };
+}
+
 /**
  * Tracking settings for this phone; `weak` is the game's lowest quality tier
  * (A51, Helio G99 and slower). ?armapWidth=<px> compares processing sizes on a phone.
@@ -63,9 +68,8 @@ export const STALL_MS = 700;
 export function trackingSettings(weak: boolean, search = ''): { width?: number; adaptive?: { targetFps: number; startLevel: number } } {
   const width = Number(new URLSearchParams(search).get('armapWidth') ?? NaN);
   return {
-    // The platform's own starting profile for those phones (ar-map visual-tracking/src/adaptive.ts):
-    // about a third less work per frame than the default 480 px, a hypothesis until measured on them.
-    ...(weak ? { width: 320, adaptive: { targetFps: 20, startLevel: 1 } } : {}),
+    // The platform's profile for the Helio G99; its A51 profile is the same. A hypothesis until measured on them.
+    ...(weak ? weakProfile() : {}),
     ...(width >= 240 && width <= 640 ? { width } : {}),
   };
 }

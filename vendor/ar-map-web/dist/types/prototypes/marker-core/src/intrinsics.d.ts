@@ -20,6 +20,13 @@ import { type Intrinsics, type Pt } from './pose.ts';
 /** Typical horizontal FOV of a phone main camera in a 4:3 stream (≈ 26 mm equiv. lens). Hypothesis, not measured. */
 export declare const PRIOR_HFOV_DEG = 65;
 export declare function intrinsicsFromHfov(width: number, height: number, hfovDeg?: number): Intrinsics;
+/**
+ * Prior intrinsics when nothing is known about the camera. PRIOR_HFOV_DEG is the FOV across the LONG
+ * side of the sensor (a landscape 4:3 stream). A portrait stream (height > width, e.g. 960×1280 from a
+ * phone held upright) has the narrow side horizontal: applying 65° to its width would make f ~34 % too
+ * short. The 2026-12-18 portrait runs on A51 / Note 13 Pro fell back to exactly that.
+ */
+export declare function priorIntrinsics(width: number, height: number): Intrinsics;
 /** Horizontal FOV, degrees, of intrinsics. */
 export declare const hfovDeg: (K: Intrinsics) => number;
 export interface FocalEstimate {

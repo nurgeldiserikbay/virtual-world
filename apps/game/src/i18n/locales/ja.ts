@@ -248,6 +248,7 @@ const ja: Dict = {
   'cam.failed': "カメラが開きませんでした。カメラを使っている他のアプリを閉じて、もう一度試してね。",
   'cam.retry': "もう一度",
   'cam.play3d': "カメラなしで遊ぶ",
+  'menu.noWebgl': "このブラウザは3Dグラフィックスを表示できません。最新のChromeまたはSafariで開いてください。",
   'cam.copy': "🔗 リンクをコピー",
   'cam.copied': "リンクをコピーしました — Chrome か Safari に貼り付けてね",
   'scan.floor': "スマホをゆっくり動かしてね — 床を探しています",

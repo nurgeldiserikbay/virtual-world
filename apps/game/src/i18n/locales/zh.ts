@@ -248,6 +248,7 @@ const zh: Dict = {
   'cam.failed': "相机没有打开。请关闭正在使用相机的其他应用后重试。",
   'cam.retry': "重试",
   'cam.play3d': "不用相机玩",
+  'menu.noWebgl': "此浏览器无法显示 3D 图形。请用最新版 Chrome 或 Safari 打开游戏。",
   'cam.copy': "🔗 复制链接",
   'cam.copied': "链接已复制——粘贴到 Chrome 或 Safari 中",
   'scan.floor': "慢慢移动手机——正在寻找地面",

@@ -48,8 +48,6 @@ function markerFromUrl(): { id: number; sizeM: number } | null {
 const MAX_FLOOR_M = 8;
 /** How often the room geometry (floor, walls, real obstacles) is rebuilt from the tracking map. */
 const GEOMETRY_EVERY_MS = 3000;
-/** The worker's answer is waited for this long; then the next request may go out. */
-const GEOMETRY_TIMEOUT_MS = 10_000;
 
 export class ArMapMode implements ViewMode {
   readonly kind = 'armap' as const;
@@ -77,7 +75,7 @@ export class ArMapMode implements ViewMode {
   private disposed = false;
   private readonly offs: (() => void)[] = [];
   private readonly smooth = new RenderPoseFilter();
-  private readonly world = new WorldTrackingMonitor(performance.now());
+  private readonly world = new WorldTrackingMonitor(performance.now(), { maxSampleAgeMs: STALL_MS });
   private readonly renderObs;
   private geometry: RoomGeometry | null = null;
   private geometryBusy = false;
@@ -159,13 +157,11 @@ export class ArMapMode implements ViewMode {
     this.offs.push(() => track?.removeEventListener('ended', ended));
   }
 
-  /** Frames stopped coming: say so to the SDK instead of keeping the last pose alive. */
+  /** Frames stopped coming. The SDK's monitor turns to 'lost' by itself; here the old pose is dropped and the player told. */
   private checkStall(nowMs: number): void {
     if (this.stalled || !this.last || nowMs - this.lastFrameAt < STALL_MS) return;
     this.stalled = true;
     metrics?.stall();
-    this.session?.push({ captureMonotonicMs: this.last.out.tMs + 1, world: 'lost', fix: { kind: 'none' } });
-    this.world.update(nowMs, 'lost');
     this.smooth.push(nowMs, null, nowMs);
     if (this.started) this.setHint('armap.lost');
   }
@@ -190,7 +186,7 @@ export class ArMapMode implements ViewMode {
     if (this.disposed || this.geometryBusy || !this.tracked || !this.tracking) return;
     this.geometryBusy = true;
     try {
-      const g = await Promise.race([this.tracking.roomGeometry(), new Promise<null>((r) => window.setTimeout(() => r(null), GEOMETRY_TIMEOUT_MS))]);
+      const g = await this.tracking.roomGeometry();
       if (!this.disposed && g) {
         this.geometry = g;
         if (roomOcclusionWanted()) this.updateOccluder(g);
@@ -232,7 +228,7 @@ export class ArMapMode implements ViewMode {
   }
 
   floorPoint(): Vector3 | null {
-    if (!this.tracked) return null;
+    if (!this.tracked || !this.contentVisible()) return null;
     const p = rayFloorIntersection(this.aimRay(), 0);
     return p && Vector3.DistanceSquared(p, this.camera.globalPosition) < MAX_FLOOR_M * MAX_FLOOR_M ? p : null;
   }

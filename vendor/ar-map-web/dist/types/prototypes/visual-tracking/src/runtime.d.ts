@@ -92,7 +92,7 @@ export interface VoTracking {
      * Room geometry from the current map (room-geometry.ts): floor, walls,
      * obstacles, free floor, in the map frame (marker frame, floor y = 0 with
      * the marker on the floor). Built in the worker (tens of ms on a laptop,
-     * more on a phone: ask every few seconds, not every frame). Null before a map.
+     * more on a phone: ask every few seconds, not every frame). Null before a map, on error/timeout, or after reset/stop.
      */
     roomGeometry(o?: {
         floorY?: number | null;
@@ -102,12 +102,13 @@ export interface VoTracking {
      * scan-coverage.ts) and what to ask the user next from the current pose
      * ('turn-left' / 'turn-right' / 'step-back' / 'step-closer' / 'keep-looking' / 'done').
      * For the first scan of a room, so the room is found again from any side. Cheap; ask about once a second.
+     * Null on error/timeout or after reset/stop.
      */
     scanCoverage(): Promise<{
         coverage: ScanCoverage | null;
         hint: ScanHint | null;
     } | null>;
-    /** Worker errors (the loop keeps running). */
+    /** Frame/query errors and fatal worker errors. Queries settle null on error/timeout; fatal errors stop the runtime. */
     onError(cb: (message: string) => void): () => void;
     /** Frame timing and drop counters since start. */
     stats(): FrameLoopStats;

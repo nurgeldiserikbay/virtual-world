@@ -1,5 +1,14 @@
 {
   "current": {
+    "commit": "8b5bcd13387419365f894bb35e78940d09495d0e",
+    "bundle": "0.1.0",
+    "builtAt": "2026-12-19T04:05:41.600Z",
+    "package": "ar-map-sdk-web-8b5bcd13.tgz",
+    "sha256": "735a25cc27528e205611bdca4fed55cc2a9b152869f8e46df85deb9d78c67018",
+    "source": "release sdk-latest",
+    "distSha256": "c04e202ba93af90f44ab032f584a9e2457850427e4595de3f23146249bf587f7"
+  },
+  "previous": {
     "commit": "27e68efcf281107a595cc40f6c264c5bcff96d65",
     "bundle": "0.1.0",
     "builtAt": "2026-12-18T08:22:07.043Z",
@@ -7,14 +16,5 @@
     "sha256": "996f5e8296bd62df996e8fe0e4df95c2f26a992f8901d3ff58021e801557dc1f",
     "source": "release sdk-latest",
     "distSha256": "76524c51883a0f0b8cde2a52f409b69cae74cf3de83ae56504af0b026f5fe434"
-  },
-  "previous": {
-    "commit": "61416b7e268f4c009abff12ad220f0c8cc28b875",
-    "bundle": "0.1.0",
-    "builtAt": "2026-12-14T09:57:34.734Z",
-    "package": "ar-map-sdk-web-61416b7e.tgz",
-    "sha256": "c71d268f86b7a98432b539e12f2a228b91f2ab4fca1215a2e230fb148b08d337",
-    "source": "repacked from this repository",
-    "distSha256": "9494bbd56bedf3c867ba5f52340a8579ba0aec87d763ceac72723a3ba98b2ca8"
   }
 }

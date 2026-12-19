@@ -110,7 +110,19 @@ async function start(): Promise<ModuleManifest | null> {
   performance.mark('vw-manifest');
   // Guests keep a draft in this tab; after login the game switches to the server.
   const guest = new LocalRepo([manifest]);
-  const game = new Game(canvas, manifest, guest);
+  let game;
+  try {
+    game = new Game(canvas, manifest, guest);
+  } catch (e) {
+    if (!/webgl/i.test(String(e))) throw e;
+    // No 3D graphics in this browser (switched off, or a very old phone): say so instead of waiting forever.
+    track('mode_fail', { kind: '3d', reason: String(e).slice(0, 100) });
+    (document.getElementById('btn-play') as HTMLButtonElement).hidden = true;
+    const note = document.getElementById('account-status')!;
+    note.removeAttribute('data-i18n');
+    note.textContent = t('menu.noWebgl');
+    return null;
+  }
   try {
     await game.init(account);
   } finally {
