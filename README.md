@@ -151,7 +151,7 @@ node scripts/update-ar-map.mjs --verify     # сверить с lock; то же 
 Бесплатный тариф Workers — 100 000 запросов в сутки.
 
 **Как включить:**
-1. Cloudflare → Workers & Pages → Create → Import a repository → `nurgeldiserikbay/virtual-world`, Root directory `apps/edge`, Deploy command `npx wrangler deploy`. Дальше Worker обновляется сам при пуше в `main`. (Или вручную: `cd apps/edge && npm install && npx wrangler login && npx wrangler deploy`.)
+1. Cloudflare → Workers & Pages → Create → Import a repository → `nurgeldiserikbay/virtual-world`, Root directory `apps/edge`, Build command пустой, Deploy command `npx wrangler deploy`. Имя Worker в Cloudflare должно совпадать с `name` в `apps/edge/wrangler.jsonc` (`virtual-world`). Дальше Worker обновляется сам при пуше в `main`. (Или вручную: `cd apps/edge && npm install && npx wrangler login && npx wrangler deploy`.)
 2. Адрес будет вида `https://virtual-world.<ваш-поддомен>.workers.dev`. Проверка: на `/api/health` он отвечает `{"ok":true}`.
 3. В Render у сайтов игры и админки поменяйте `VITE_API_URL` на `https://virtual-world.<…>.workers.dev/api` и пересоберите их. `CORS_ORIGIN` сервера менять не нужно.
 4. Для кеша: Worker → Settings → Domains & Routes → Add custom domain, например `api.virtual-world.kz` (домен должен быть в Cloudflare). Тогда `VITE_API_URL=https://api.virtual-world.kz/api`.
