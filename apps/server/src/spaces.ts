@@ -31,6 +31,7 @@ import {
   type Space,
   type SpaceVisibility,
   type Vec3,
+  magicStateOf,
 } from '@vw/shared';
 import type { Queryable } from './db.js';
 import { ApiError } from './errors.js';
@@ -290,7 +291,7 @@ export async function placeItem(q: Queryable, ctx: Ctx, spaceId: string, userId:
   const { rows } = await q.query<PlacementRow>(
     `INSERT INTO placements (id, space_id, item_def_id, parent_id, slot_index, pos, rot, status, state, placed_by)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, 'placed', $8::jsonb, $9) RETURNING ${PLACEMENT_COLS}`,
-    [id, spaceId, input.itemDefId, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), rope ? JSON.stringify(rope) : null, userId],
+    [id, spaceId, input.itemDefId, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), jsonOrNull(rope ?? magicStateOf(def, raw.state)), userId],
   );
   return { placement: toPlacement(rows[0]!), spaceVersion: await bumpVersion(q, spaceId) };
 }
@@ -327,7 +328,7 @@ export async function moveItem(
   const { rows } = await q.query<PlacementRow>(
     `UPDATE placements SET parent_id = $2, slot_index = $3, pos = $4::jsonb, rot = $5::jsonb, status = 'placed',
        state = COALESCE($6::jsonb, state), version = version + 1, updated_at = now() WHERE id = $1 RETURNING ${PLACEMENT_COLS}`,
-    [id, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), rope ? JSON.stringify(rope) : null],
+    [id, input.parentId, input.slotIndex, JSON.stringify(input.pos), JSON.stringify(input.rot), jsonOrNull(rope ?? magicStateOf(ctx.defs(cur.itemDefId), raw.state))],
   );
   return { placement: toPlacement(rows[0]!), spaceVersion: await bumpVersion(q, spaceId) };
 }
@@ -611,3 +612,7 @@ export async function trustedLinks(q: Queryable, ids: string[]): Promise<Map<str
 }
 
 export { mayChange };
+
+function jsonOrNull(v: unknown): string | null {
+  return v ? JSON.stringify(v) : null;
+}

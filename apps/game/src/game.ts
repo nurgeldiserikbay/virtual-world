@@ -23,7 +23,7 @@ import {
   type Role,
   type SpaceRepository,
   type SpaceSnapshot,
-  type SpaceVisibility, gpsPlace } from '@vw/shared';
+  type SpaceVisibility, gpsPlace, isMagicItem, magicStateOf, MAGIC_COLORS, MAGIC_SIZES } from '@vw/shared';
 import type { LocalRepo } from './data/localRepo';
 import { auth, RemoteRepo, setSlowRequestHandler } from './data/remoteRepo';
 import { openAuth } from './ui/authPanel';
@@ -216,6 +216,8 @@ export class Game {
     this.renderer = new ItemRenderer(this.scene, this.root, this.defs);
     this.magic = new MagicFx(this.scene);
     this.renderer.magic = this.magic;
+    // The sky's snow runs on the GPU too: nothing for the processor to do.
+    this.environment.useSnow((node) => this.magic.attach(node, { kind: 'snowfall', radius: 13, height: 9, count: 1500, flake: 2.4 }, 'sky-snow'));
     this.controller = new PlacementController({
       scene: this.scene,
       root: this.root,
@@ -440,20 +442,29 @@ export class Game {
       const v = variantOf(def);
       return v && !owned.has(def.id) ? groupCover(this.manifest.catalog, v.group) : def;
     });
-    void renderThumbnails(this.engine, [...new Map(wanted.map((d) => [d.id, d])).values()], 160, (id, url) => {
-      this.thumbs.set(id, url);
-      const img = document.querySelector<HTMLElement>(`#catalog .card[data-def="${id}"] .icon`);
-      if (img) {
-        const pic = document.createElement('img');
-        pic.src = url;
-        pic.alt = '';
-        img.style.color = '';
-        img.classList.remove('pending');
-        img.replaceChildren(pic);
-      }
-    })
-      .then(() => this.renderUi())
-      .catch((e) => console.warn(e));
+    // Drawing the pictures is heavy: on a phone it waits until the shop is
+    // opened or the menu has been idle for a while, so the start stays smooth.
+    let started = false;
+    this.startThumbs = () => {
+      if (started) return;
+      started = true;
+      void renderThumbnails(this.engine, [...new Map(wanted.map((d) => [d.id, d])).values()], 160, (id, url) => {
+        this.thumbs.set(id, url);
+        const img = document.querySelector<HTMLElement>(`#catalog .card[data-def="${id}"] .icon`);
+        if (img) {
+          const pic = document.createElement('img');
+          pic.src = url;
+          pic.alt = '';
+          img.style.color = '';
+          img.classList.remove('pending');
+          img.replaceChildren(pic);
+        }
+      })
+        .then(() => this.renderUi())
+        .catch((e) => console.warn(e));
+    };
+    if (!PHONE) this.startThumbs();
+    else window.setTimeout(() => this.startThumbs?.(), 7000);
   }
 
   // ---------- data ----------
@@ -502,6 +513,8 @@ export class Game {
     const empty = !real.some((p) => p.status === 'placed');
     const showDemo = !this.mode && empty && !this.viewingSnapshot && !this.openSpaceId;
     this.renderer.sync(showDemo ? this.demoPlacements() : real);
+    // Items may have moved: the shadows are redrawn once.
+    this.environment.shadowsDirty(400);
   }
 
   private demoCache: Placement[] | null = null;
@@ -909,22 +922,34 @@ export class Game {
 
   private realLook = false;
 
-  /** Glow and resolution for the current view and quality tier; again whenever the tier steps down. */
+  /**
+   * Glow and resolution for the current view and quality tier; again whenever
+   * the tier steps down. Over the camera a little softer and without glow (the
+   * phone also runs tracking); the menu and the 3D world as the tier allows.
+   */
   private applyDrawCost(midSession = false): void {
     const real = this.realLook;
-    this.glow.isEnabled = !real || Quality.tier >= 2;
+    const tier = Quality.tier;
+    this.glow.blurKernelSize = tier === 2 ? 48 : tier === 1 ? 32 : 16;
+    this.glow.isEnabled = !real || tier >= 2;
     // Native AR draws into ARCore's own buffer: resizing the canvas mid-session would gain nothing.
     if (midSession && this.mode?.kind === 'ar') return;
     const dpr = window.devicePixelRatio || 1;
-    this.engine.setHardwareScalingLevel(1 / (Math.min(dpr, real ? 1.3 : PHONE ? 1.5 : 2) * Quality.renderScale));
+    const k = real ? Math.min(1.3, Quality.renderScale) : Quality.renderScale;
+    this.engine.setHardwareScalingLevel(1 / Math.min(dpr, k));
   }
 
   private lastFrame = 0;
+  private startThumbs: (() => void) | null = null;
 
   private startRenderLoop(): void {
     this.engine.stopRenderLoop();
     this.engine.runRenderLoop(() => {
       if (!this.scene.activeCamera) return;
+      // The full-screen shop hides the 3D view: nothing to draw, the list
+      // scrolls smoothly and the battery rests. (Not over the camera: AR
+      // sessions expect a frame every time.)
+      if (this.drawerOpen && !document.body.classList.contains('real')) return;
       const now = performance.now();
       // A frame budget a little under the cap absorbs the display's timing jitter.
       if (this.frameCap && now - this.lastFrame < this.frameCap - 4) return;
@@ -2085,6 +2110,7 @@ export class Game {
     document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
     $('bottom').classList.toggle('collapsed', !this.drawerOpen);
     $('bottom').classList.toggle('full', this.drawerOpen);
+    if (this.drawerOpen) this.startThumbs?.();
     $('drawer-fold').innerHTML = icon(this.drawerOpen ? 'close' : 'up');
     $('shop-tools').hidden = !(this.drawerOpen && this.tab === 'shop' && this.canPlace);
     const stored = (this.snapshot?.placements ?? []).filter((p) => p.status === 'stored');
@@ -2278,6 +2304,7 @@ export class Game {
         const aimFloor = st.hint === 'aim_floor' || (real && st.hint === 'out_of_radius');
         text = hang ? t('guide.aimTree') : aimFloor ? t('guide.aimFloor') : hintText(st.hint) || t('hint.aimFree');
         tone = st.hint && !aimFloor && st.hint !== 'aim_tree' ? 'bad' : '';
+        if (st.hint === 'aim_wall' && m.markWall) sub = t('hint.markWall');
       }
       if (hang) sub = t('guide.freeSlots', { n: this.controller.freeSlots() });
       step = hasTree || hang ? steps : steps - 1;
@@ -2372,6 +2399,7 @@ export class Game {
       add('↩︎', 'round', () => this.ropes.undo(), rs.points.length === 0, t('rope.undo'));
       add(t('rope.attach'), 'btn-blue btn-main', () => this.attachRope(), !rs.valid);
       if (rs.points.length >= 2) add(t('rope.done'), 'btn-green', () => void this.finishRope());
+      if (this.mode?.markWall) add(t('act.markWall'), 'btn-gold', () => this.markWall());
       const row = document.createElement('div');
       row.className = 'rope-row';
       const label = document.createElement('span');
@@ -2410,6 +2438,8 @@ export class Game {
           ? t(hang ? 'act.hang' : 'act.place')
           : t(hang ? 'act.hangFor' : 'act.placeFor', { price: st.def.price });
       add(label, 'btn-green btn-main', () => void this.confirmPlacing(), !st.valid);
+      // The wall isn't seen: the player shows where it is.
+      if (st.def.placement === 'wall' && !st.valid && this.mode?.markWall) add(t('act.markWall'), 'btn-gold', () => this.markWall());
       const thumb = this.thumbs.get(st.def.id);
       const main = box.lastElementChild as HTMLButtonElement;
       if (thumb) {
@@ -2432,6 +2462,7 @@ export class Game {
       const def = this.def(selected.itemDefId);
       add('✕', 'round x', () => this.controller.select(null), false, t('common.close'));
       add(def?.placement === 'hang' || ropeSpec(def) ? t('act.rehang') : t('act.move'), 'btn-blue', () => this.moveSelected());
+      if (isMagicItem(def)) add(t('act.magic'), 'btn-gold', () => this.openMagicPanel(selected.id));
       add(t('act.store'), 'btn-gold', () => void this.storeSelected());
       return;
     }
@@ -2440,6 +2471,69 @@ export class Game {
       add('↶', 'round', () => void this.undoRedo('undo'), !this.history.canUndo || this.busy, t('act.undo'));
       add('↷', 'round', () => void this.undoRedo('redo'), !this.history.canRedo || this.busy, t('act.redo'));
     }
+  }
+
+  /** Colour and size of a magic effect: changed in place, seen by everyone. */
+  private openMagicPanel(id: string): void {
+    const p = this.snapshot?.placements.find((x) => x.id === id);
+    const def = p ? this.def(p.itemDefId) : undefined;
+    const spec = def ? magicSpecOf(def) : null;
+    if (!p || !def || !spec) return;
+    const own = magicStateOf(def, p.state)?.magic ?? {};
+    const color = (own.color ?? spec.color ?? '#ffffff').toLowerCase();
+    const size = own.size ?? 1;
+    const apply = async (patch: { color?: string; size?: number }): Promise<void> => {
+      const cur = this.snapshot?.placements.find((x) => x.id === id);
+      if (!cur || !this.snapshot || this.busy) return;
+      this.busy = true;
+      try {
+        const now = magicStateOf(def, cur.state)?.magic ?? {};
+        const state = { ...(cur.state ?? {}), magic: { ...now, ...patch } };
+        await this.repo.move(this.snapshot.space.id, cur.id, { pos: cur.pos, rot: cur.rot, parentId: cur.parentId, slotIndex: cur.slotIndex, state }, cur.version);
+        sfx.play('select');
+        haptic(8);
+        await this.reload();
+        const node = this.renderer.nodeOf(id);
+        if (node) {
+          const at = node.getAbsolutePosition().clone();
+          at.y += 0.4;
+          this.magic.burst(at, patch.color ?? color);
+        }
+        this.openMagicPanel(id);
+      } catch (e) {
+        await this.onWriteError(e);
+      } finally {
+        this.busy = false;
+      }
+    };
+    // The colour it was sold in comes first, then the shared palette.
+    const colors = [...new Set([(spec.color ?? '#ffffff').toLowerCase(), ...MAGIC_COLORS])];
+    $('magic-colors').replaceChildren(
+      ...colors
+        .filter((c) => c === (spec.color ?? '').toLowerCase() || (MAGIC_COLORS as readonly string[]).includes(c))
+        .map((c) => {
+          const b = document.createElement('button');
+          b.className = `swatch${c === color ? ' on' : ''}`;
+          b.style.setProperty('--c', c);
+          b.setAttribute('aria-label', c);
+          b.onclick = () => void apply({ color: c });
+          return b;
+        }),
+    );
+    // Glints follow the tree's own size: no size choice for them.
+    $('magic-size-box').hidden = spec.kind === 'glints';
+    const labels: Record<number, Key> = { 0.7: 'magic.small', 1: 'magic.medium', 1.4: 'magic.large' };
+    $('magic-sizes').replaceChildren(
+      ...MAGIC_SIZES.map((k) => {
+        const b = document.createElement('button');
+        b.className = `seg-btn${k === size ? ' active' : ''}`;
+        b.textContent = t(labels[k]!);
+        b.onclick = () => void apply({ size: k });
+        return b;
+      }),
+    );
+    $('btn-magic-close').onclick = () => ($('magic-panel').hidden = true);
+    $('magic-panel').hidden = false;
   }
 
   private renderCatalog(stored: Placement[]): void {
@@ -2633,6 +2727,20 @@ export class Game {
     this.controller.select(null);
     this.ropes.start(def, ropeSpec(def)!, length, moving);
     this.renderUi();
+  }
+
+  /** "Wall here": the player aims at the foot of a wall the phone doesn't see. */
+  private markWall(): void {
+    const mode = this.mode;
+    const p = mode && canTrustPose(mode) ? mode.floorPoint() : null;
+    if (!mode?.markWall || !p) {
+      this.toast(t('hint.markWall'), 'error');
+      return;
+    }
+    const r = mode.markWall(p);
+    sfx.play('pop');
+    haptic(15);
+    this.toast(t(r === 'placed' ? 'toast.wallMarked' : 'toast.wallStraight'));
   }
 
   private attachRope(): void {

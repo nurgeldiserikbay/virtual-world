@@ -14,6 +14,7 @@ import { rayFloorIntersection, type LightReading, type ViewMode } from './types'
 import { VideoLight, type MapCameraPose } from './videoLight';
 import { roomOcclusionWanted } from './roomOcclusion';
 import { RoomOccluder } from './roomOccluder';
+import { WallBook } from '../room/wallBook';
 
 /**
  * World tracking from the ar-map platform (github.com/nurgeldiserikbay/ar-map)
@@ -79,6 +80,7 @@ export class ArMapMode implements ViewMode {
   private readonly renderObs;
   private geometry: RoomGeometry | null = null;
   private geometryBusy = false;
+  private readonly walls = new WallBook();
   private geometryTimer = 0;
   /** Invisible depth-only mesh of the real walls and furniture (see roomOcclusion.ts). */
   private occluder: RoomOccluder | null = null;
@@ -189,6 +191,7 @@ export class ArMapMode implements ViewMode {
       const g = await this.tracking.roomGeometry();
       if (!this.disposed && g) {
         this.geometry = g;
+        this.walls.setFound(g);
         if (roomOcclusionWanted()) this.updateOccluder(g);
       }
     } catch (e) {
@@ -238,8 +241,14 @@ export class ArMapMode implements ViewMode {
   }
 
   surfaceHit(): { point: Vector3; normal: Vector3 } | null {
+    const wall = this.contentVisible() ? this.walls.hit(this.aimRay()) : null;
+    if (wall) return wall;
     const p = this.floorPoint();
     return p ? { point: p, normal: Vector3.Up() } : null;
+  }
+
+  markWall(p: Vector3): 'placed' | 'straightened' {
+    return this.walls.mark(p, this.camera.globalPosition);
   }
 
   light(): LightReading | null {

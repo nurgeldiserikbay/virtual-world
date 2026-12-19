@@ -27,19 +27,19 @@ describe('model loading', () => {
 
 describe('quality under load', () => {
   const run = (q: QualityState, ms: number): void => {
-    for (let t = 0; t < 2000; t += ms) q.frame(ms, 33);
+    for (let t = 0; t < 2000; t += ms) q.frame(ms, 33, 10_000);
   };
   it('drops the tier, then the resolution, and stops at 70 %', () => {
     const q = new QualityState(1);
     let calls = 0;
     q.onChange(() => calls++);
     const seen = Array.from({ length: 5 }, () => (run(q, 80), [q.tier, q.renderScale]));
-    expect(seen).toEqual([[0, 1], [0, 0.85], [0, 0.7], [0, 0.7], [0, 0.7]]);
+    expect(seen).toEqual([[0, 2], [0, 1.7], [0, 1.4], [0, 1.4], [0, 1.4]]); // a computer's base is 2
     expect(calls).toBe(3);
   });
   it('leaves a smooth phone alone', () => {
     const q = new QualityState(0);
     run(q, 33);
-    expect([q.tier, q.renderScale]).toEqual([0, 1]);
+    expect([q.tier, q.renderScale]).toEqual([0, 2]);
   });
 });
