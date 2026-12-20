@@ -251,6 +251,7 @@ const en = {
   'cam.denied': "The camera is blocked. Allow camera access for this site in your browser settings and try again.",
   'cam.inapp': "The built-in browser of {app} doesn’t share the camera. Open the game in Chrome or Safari.",
   'cam.failed': "The camera didn’t open. Close other apps that use it and try again.",
+  'cam.stuck': "The phone didn’t give the camera to the game. Close other tabs and apps that use it, then tap “Try again”. If that doesn’t help, restart the browser",
   'cam.retry': "Try again",
   'cam.play3d': "Play without the camera",
   'menu.noWebgl': "This browser can’t show 3D graphics. Open the game in an up-to-date Chrome or Safari.",

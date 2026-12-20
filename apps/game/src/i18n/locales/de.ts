@@ -252,6 +252,7 @@ const de: Dict = {
   'cam.denied': "Die Kamera ist gesperrt. Erlaube dieser Seite in den Browsereinstellungen den Kamerazugriff und versuch es noch mal.",
   'cam.inapp': "Der eingebaute Browser von {app} gibt die Kamera nicht frei. Öffne das Spiel in Chrome oder Safari.",
   'cam.failed': "Die Kamera ging nicht auf. Schließe andere Apps, die sie nutzen, und versuch es noch mal.",
+  'cam.stuck': "Das Handy hat dem Spiel die Kamera nicht gegeben. Schließe andere Tabs und Apps, die sie nutzen, und versuche es erneut. Hilft das nicht, starte den Browser neu",
   'cam.retry': "Nochmal versuchen",
   'cam.play3d': "Ohne Kamera spielen",
   'menu.noWebgl': "Dieser Browser kann keine 3D-Grafik anzeigen. Öffne das Spiel in einem aktuellen Chrome oder Safari.",

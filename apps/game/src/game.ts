@@ -1,3 +1,4 @@
+import { isCameraStuck } from './modes/cameraOpen';
 import { safeStart } from './bootGuard';
 import { WallGrid } from './render/wallGrid';
 import { dropMetrics, endMetrics, metrics, startMetrics } from './metrics';
@@ -1058,6 +1059,11 @@ export class Game {
       this.toast(t('ar.updateArcore'), undefined, 9000);
     }
     if (!slamErr) return;
+    // The browser doesn't answer: the simpler camera mode would wait behind the same request.
+    if (isCameraStuck(slamErr)) {
+      this.showCameraHelp(slamErr);
+      return;
+    }
     // A blocked camera won't open in the simpler mode either.
     if (isCameraBlocked(slamErr)) {
       this.showCameraHelp(slamErr);
@@ -1065,13 +1071,14 @@ export class Game {
     }
     let err = await this.enter('camera');
     // Busy for a moment (the tracker or ARCore still letting go): once more.
-    if (err && !isCameraBlocked(err)) {
+    if (err && !isCameraBlocked(err) && !isCameraStuck(err)) {
       await new Promise((r) => window.setTimeout(r, 900));
       err = await this.enter('camera');
     }
     if (err) this.showCameraHelp(err);
   }
   private arcoreHint = false;
+  private cameraStuck = false;
   /** Why native AR didn't start on this phone, for ?debug=1. */
   private arFail = '';
 
@@ -1084,7 +1091,10 @@ export class Game {
       ? t('cam.inapp', { app })
       : name === 'NotAllowedError' || name === 'SecurityError'
         ? t('cam.denied')
-        : t('cam.failed');
+        : isCameraStuck(err)
+          ? t('cam.stuck')
+          : t('cam.failed');
+    this.cameraStuck = isCameraStuck(err);
     $('btn-camera-copy').hidden = !app;
     $('btn-arcore').hidden = !this.arcoreHint || !!app;
     this.arcoreHint = false;
@@ -1853,7 +1863,11 @@ export class Game {
       sfx.play('tap');
       void this.exit();
     };
-    $('btn-camera-retry').onclick = () => void this.play();
+    $('btn-camera-retry').onclick = () => {
+      // The unanswered request goes away only with the page.
+      if (this.cameraStuck) location.reload();
+      else void this.play();
+    };
     $('btn-camera-3d').onclick = () => {
       $('camera-panel').hidden = true;
       void this.enter('3d');
