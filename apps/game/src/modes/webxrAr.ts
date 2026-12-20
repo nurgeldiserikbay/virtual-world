@@ -329,6 +329,10 @@ export class WebXrArMode implements ViewMode {
     return s ? { point: s.point.clone(), normal: s.normal.clone() } : null;
   }
 
+  wallPoints(): number {
+    return this.finder.size;
+  }
+
   markWall(p: Vector3): 'placed' | 'straightened' {
     const r = this.walls.mark(p, this.camera.globalPosition);
     metrics?.walls(this.walls.foundCount, this.walls.markedCount);

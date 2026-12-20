@@ -6,7 +6,7 @@ import { WallBook } from '../src/room/wallBook';
 const eye = new Vector3(0, 1.4, 0);
 const ray = (x: number, y: number, z: number) => ({ origin: eye, direction: new Vector3(x, y, z).normalize() });
 const geometry = (walls: Partial<RoomGeometry['walls'][number]>[]): RoomGeometry =>
-  ({ walls: walls.map((w) => ({ normal: [0, 1], d: -3, from: [-1, -3], to: [1, -3], points: 60, ...w })) }) as unknown as RoomGeometry;
+  ({ walls: walls.map((w) => ({ normal: [0, 1], d: -3, from: [-1, -3], to: [1, -3], points: 160, ...w })) }) as unknown as RoomGeometry;
 
 describe('walls for the in-page tracking', () => {
   it('a wall found by the SDK stands in front in game axes (z flipped)', () => {

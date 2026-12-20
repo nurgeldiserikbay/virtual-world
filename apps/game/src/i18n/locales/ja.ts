@@ -180,6 +180,8 @@ const ja: Dict = {
   'hint.aim_wall': "壁か窓を狙ってください",
   'act.markWall': "ここが壁",
   'hint.markWall': "壁が見つからない？床に接する壁の下端を狙って「ここが壁」を押してください",
+  'guide.showWall': "壁の下端、床と接するところに円を合わせてください",
+  'guide.showWallTip': "2〜3m離れて「ここが壁」を押し、スマホを上げてください",
   'toast.wallMarked': "壁を記録しました。今度は上を狙ってください。斜めなら一歩横でもう一度",
   'toast.wallStraight': "壁の向きを直しました",
   'hint.wall_ar_only': "壁の飾りは本物の壁に付けます — カメラ（AR）を開いてください",

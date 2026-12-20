@@ -121,6 +121,15 @@ export class PlacementController {
     this.onChange?.();
   }
 
+  /** The wall under the aim for a wall item, in world space, to show it. */
+  wallAt(): { point: Vector3; normal: Vector3 } | null {
+    const st = this.placing;
+    if (st?.def.placement !== 'wall' || !this.lastWall) return null;
+    return this.lastWall;
+  }
+
+  private lastWall: { point: Vector3; normal: Vector3 } | null = null;
+
   cancel(): void {
     if (!this.placing) return;
     if (this.placing.moving) this.ctx.renderer.nodeOf(this.placing.moving.id)?.setEnabled(true);
@@ -307,12 +316,14 @@ export class PlacementController {
     mode: ViewMode,
     base: Omit<Parameters<typeof canPlace>[0], 'candidate'>,
   ): { candidate: CandidatePlacement | null; valid: boolean; hint: PlacingHint; display: { parent: TransformNode; pos: Vector3 } | null } {
+    this.lastWall = null;
     if (!mode.surfaceHit) return { candidate: null, valid: false, hint: 'wall_ar_only', display: null };
     const real = mode.surfaceHit();
     const lp = real ? toLocal(this.ctx.root, real.point) : null;
     // Away from the floor a slanted reading is still the wall: on plain walls the
     // phone guesses the slant badly, or only knows the side it looks from.
     if (!real || !lp || Math.abs(real.normal.y) > (lp.y > 0.4 ? 0.75 : 0.35)) return { candidate: null, valid: false, hint: 'aim_wall', display: null };
+    this.lastWall = { point: real.point, normal: new Vector3(real.normal.x, 0, real.normal.z).normalize() };
     // The wall's normal in the space's frame (the root only turns about y).
     const ry = this.ctx.root.rotation.y;
     const nx = real.normal.x * Math.cos(ry) - real.normal.z * Math.sin(ry);

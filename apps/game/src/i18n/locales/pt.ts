@@ -180,6 +180,8 @@ const pt: Dict = {
   'hint.aim_wall': "Aponte para uma parede ou janela",
   'act.markWall': "Parede aqui",
   'hint.markWall': "A parede não aparece? Aponte para a base dela, junto ao chão, e toque em «Parede aqui»",
+  'guide.showWall': "Aponte o círculo para a base da parede, onde ela encontra o chão",
+  'guide.showWallTip': "Fique a 2–3 m e toque em «Parede aqui». Depois levante o celular",
   'toast.wallMarked': "Parede marcada; agora aponte mais alto. Torta? Marque de novo um passo ao lado",
   'toast.wallStraight': "Parede alinhada",
   'hint.wall_ar_only': "Enfeites de parede vão em paredes reais — abra a câmera (AR)",

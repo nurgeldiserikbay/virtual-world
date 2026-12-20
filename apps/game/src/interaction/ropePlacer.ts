@@ -7,6 +7,7 @@
  * and what is left of the bought length dangles from the end. A span that needs
  * more rope than is left turns red and cannot be pinned.
  */
+import type { Ray } from '@babylonjs/core/Culling/ray';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -66,6 +67,14 @@ export interface RopeHanging {
   valid: boolean;
   /** What the aim is on. Null: nothing there the phone knows. */
   on: 'item' | 'surface' | 'floor' | null;
+  /** In a real room the first end goes on a wall or a thing, not on the floor seen past an unknown wall. */
+  needWall: boolean;
+}
+
+/** A wall in the space's own axes: n·p = d, n level. */
+interface Wall {
+  n: Vector3;
+  d: number;
 }
 
 export class RopePlacer {
@@ -73,13 +82,17 @@ export class RopePlacer {
   private view: RopeView | null = null;
   onChange: (() => void) | null = null;
   private lastSig = '';
+  /** The wall the last end is pinned to: the next ones go on it even where the phone sees nothing. */
+  private wall: Wall | null = null;
+  private aimWall: Wall | null = null;
 
   constructor(private readonly ctx: RopeContext) {}
 
   start(def: ItemDef, spec: RopeSpec, length: number, moving: Placement | null): void {
     this.cancel();
     const prev = moving?.state as Partial<RopeState> | undefined;
-    this.state = { def, spec, length, moving, points: [], slack: [], next: prev?.slack?.[0] ?? DEFAULT_SLACK, tail: prev?.tail !== false, aim: null, left: length, valid: false, on: null };
+    this.state = { def, spec, length, moving, points: [], slack: [], next: prev?.slack?.[0] ?? DEFAULT_SLACK, tail: prev?.tail !== false, aim: null, left: length, valid: false, on: null, needWall: false };
+    this.wall = this.aimWall = null;
     const blink = def.components?.light?.blink ?? 'none';
     this.view = new RopeView(this.ctx.scene, this.ctx.root, spec, this.colliders(), null, blink);
     if (moving) this.ctx.renderer.hideRope(moving.id);
@@ -101,6 +114,7 @@ export class RopePlacer {
     if (!s || !s.valid || !s.aim) return false;
     if (s.points.length > 0) s.slack.push(s.next);
     s.points.push({ ...s.aim });
+    this.wall = this.aimWall ?? this.wall;
     this.changed(true);
     return true;
   }
@@ -110,8 +124,25 @@ export class RopePlacer {
     const s = this.state;
     if (!s || s.points.length === 0) return;
     s.points.pop();
+    if (s.points.length === 0) this.wall = null;
     if (s.slack.length > Math.max(0, s.points.length - 1)) s.next = s.slack.pop()!;
     this.changed(true);
+  }
+
+  /** The player has just shown where the wall is: what was assumed before no longer counts. */
+  forgetWall(): void {
+    this.wall = null;
+  }
+
+  /** The wall under the aim in world space, to show it. */
+  wallAt(): { point: Vector3; normal: Vector3 } | null {
+    const s = this.state;
+    if (!s?.aim || !this.aimWall) return null;
+    const m = this.ctx.root.getWorldMatrix();
+    return {
+      point: Vector3.TransformCoordinates(new Vector3(s.aim.x, s.aim.y, s.aim.z), m),
+      normal: Vector3.TransformNormal(this.aimWall.n, m).normalize(),
+    };
   }
 
   setSlack(k: number): void {
@@ -144,8 +175,9 @@ export class RopePlacer {
     const slack = s.aim && !full && s.points.length > 0 ? [...s.slack, s.next] : [...s.slack];
     const used = ropeUsed(pts, slack);
     s.left = s.length - used;
-    s.valid = !!s.aim && !full && s.left >= -0.005 && s.aim.y <= ROPE_MAX_HEIGHT;
-    if (pts.length > 0) {
+    s.needWall = !!mode.markWall && s.points.length === 0 && (s.on === null || s.on === 'floor');
+    s.valid = !!s.aim && !s.needWall && !full && s.left >= -0.005 && s.aim.y <= ROPE_MAX_HEIGHT;
+    if (pts.length > 0 && !s.needWall) {
       view.setLayout({ points: pts, slack, tail: s.tail || pts.length === 1 ? Math.max(0, s.left) : 0 });
       view.setInvalid(!s.valid && !!s.aim);
       view.setVisible(true);
@@ -154,18 +186,47 @@ export class RopePlacer {
     }
     view.update(dt);
     // Tell the UI when something it shows has changed (not every frame).
-    const sig = `${s.valid}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}`;
+    const sig = `${s.valid}|${s.needWall}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}`;
     if (sig !== this.lastSig) this.changed(false);
   }
 
   private changed(force: boolean): void {
     const s = this.state;
-    this.lastSig = s ? `${s.valid}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}` : '';
+    this.lastSig = s ? `${s.valid}|${s.needWall}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}` : '';
     if (force || s) this.onChange?.();
   }
 
   private colliders(): RopeCollider[] {
     return this.ctx.renderer.colliders(this.ctx.placements());
+  }
+
+  /**
+   * The aim on the wall the last end is pinned to. The phone sees a wall in
+   * patches, and each at a slightly different depth: without this the second
+   * end lands on the floor behind the wall, or a metre off it, and the garland
+   * is suddenly too short. Null where something else is really under the aim:
+   * another wall, a shelf nearer by, a virtual item.
+   */
+  private onKnownWall(ray: Ray, real: { point: Vector3; normal: Vector3 } | null, itemDist: number): RopePoint | null {
+    const w = this.wall;
+    if (!w) return null;
+    const inv = new Matrix();
+    this.ctx.root.computeWorldMatrix(true).invertToRef(inv);
+    const o = Vector3.TransformCoordinates(ray.origin, inv);
+    const v = Vector3.TransformNormal(ray.direction, inv);
+    const speed = Vector3.Dot(w.n, v);
+    if (speed > -0.05) return null;
+    const t = (w.d - Vector3.Dot(w.n, o)) / speed;
+    const p = o.add(v.scale(t));
+    if (t < 0.1 || t > 10 || p.y < 0.05 || itemDist < t) return null;
+    if (real) {
+      const dist = Vector3.Dot(real.point.subtract(ray.origin), ray.direction);
+      if (dist < t - 0.6) return null;
+      const n = Vector3.TransformNormal(real.normal, inv);
+      if (Math.abs(n.y) < 0.35 && Vector3.Dot(n, w.n) < 0.7 && dist < t + 0.2) return null;
+    }
+    this.aimWall = w;
+    return { x: p.x, y: p.y, z: p.z };
   }
 
   /**
@@ -176,6 +237,7 @@ export class RopePlacer {
   private aimPoint(mode: ViewMode): RopePoint | null {
     // Without tracking the aim points nowhere real.
     this.state!.on = null;
+    this.aimWall = null;
     if (mode.worldTracking?.() === 'lost') return null;
     const ray = mode.aimRay();
     let hitId: string | null = null;
@@ -190,6 +252,11 @@ export class RopePlacer {
     // In AR: a real wall, cornice, shelf or table edge the phone found. It wins
     // over a virtual item only when it is nearer along the aim.
     const real = mode.surfaceHit?.();
+    const pinnedTo = this.onKnownWall(ray, real ?? null, world && hit ? hit.distance : Infinity);
+    if (pinnedTo) {
+      this.state!.on = 'surface';
+      return pinnedTo;
+    }
     if (real) {
       const realDist = Vector3.Dot(real.point.subtract(ray.origin), ray.direction);
       const virtDist = world && hit ? hit.distance : Infinity;
@@ -200,6 +267,12 @@ export class RopePlacer {
         const inv = new Matrix();
         this.ctx.root.computeWorldMatrix(true).invertToRef(inv);
         const l = Vector3.TransformCoordinates(pinned, inv);
+        if (Math.abs(real.normal.y) < 0.75 && l.y > 0.1) {
+          const n = Vector3.TransformNormal(real.normal, inv);
+          n.y = 0;
+          n.normalize();
+          this.aimWall = { n, d: Vector3.Dot(n, l) };
+        }
         return { x: l.x, y: Math.max(0.01, l.y), z: l.z };
       }
     }

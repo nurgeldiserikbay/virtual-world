@@ -1,4 +1,5 @@
 import { safeStart } from './bootGuard';
+import { WallGrid } from './render/wallGrid';
 import { dropMetrics, endMetrics, metrics, startMetrics } from './metrics';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
@@ -221,6 +222,7 @@ export class Game {
     this.renderer.magic = this.magic;
     // The sky's snow runs on the GPU too: nothing for the processor to do.
     if (!safeStart()) this.environment.useSnow((node) => this.magic.attach(node, { kind: 'snowfall', radius: 13, height: 9, count: 1500, flake: 2.4 }, 'sky-snow'));
+    this.wallGrid = new WallGrid(this.scene);
     this.controller = new PlacementController({
       scene: this.scene,
       root: this.root,
@@ -337,6 +339,7 @@ export class Game {
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
       if (this.ropes.state) this.ropes.update(Math.min(dt, 0.1));
+      this.wallGrid.show(this.ropes.state ? this.ropes.wallAt() : this.controller.placing && this.mode?.surfaceHit ? this.controller.wallAt() : null);
       // Background camera work waits while the player places or hangs something.
       setInteracting(!!this.controller.placing || !!this.ropes.state);
       this.sampleGpsTruth();
@@ -942,6 +945,7 @@ export class Game {
     this.engine.setHardwareScalingLevel(1 / Math.min(dpr, k));
   }
 
+  private readonly wallGrid: WallGrid;
   private lastFrame = 0;
   private startThumbs: (() => void) | null = null;
 
@@ -960,6 +964,7 @@ export class Game {
       if (this.mode instanceof SlamMode && !this.mode.takeFrame()) return;
       this.lastFrame = now;
       this.scene.render();
+      metrics?.drawn(performance.now() - now);
     });
   }
 
@@ -1639,7 +1644,8 @@ export class Game {
     if (this.room.onTap()) return;
     if (this.room.active) return;
     if (this.ropes.state) {
-      this.attachRope();
+      if (this.ropes.state.needWall) this.markWall();
+      else this.attachRope();
       return;
     }
     if (this.controller.placing) {
@@ -2292,12 +2298,13 @@ export class Game {
         text = t('rope.tooFar');
         tone = 'bad';
       } else {
-        text = rs.points.length === 0 ? t('rope.first') : t('rope.next');
+        text = rs.needWall ? t('guide.showWall') : rs.points.length === 0 ? t('rope.first') : t('rope.next');
         tone = rs.valid ? 'good' : '';
       }
       sub = rs.points.length === 0 ? t('rope.left', { left: rs.length }) : rs.tail && rs.points.length >= 2 ? t('rope.tail', { left }) : t('rope.left', { left });
       // Aiming past a wall the phone doesn't know: say how to show it.
-      if (m.markWall && (rs.on === null || rs.on === 'floor')) sub = t('hint.markWall');
+      if (rs.needWall) sub = t('guide.showWallTip');
+      else if (m.markWall && (rs.on === null || rs.on === 'floor')) sub = t('hint.markWall');
     } else if (st) {
       const hang = st.def.placement === 'hang';
       if (st.valid) {
@@ -2309,7 +2316,11 @@ export class Game {
         const aimFloor = st.hint === 'aim_floor' || (real && st.hint === 'out_of_radius');
         text = hang ? t('guide.aimTree') : aimFloor ? t('guide.aimFloor') : hintText(st.hint) || t('hint.aimFree');
         tone = st.hint && !aimFloor && st.hint !== 'aim_tree' ? 'bad' : '';
-        if (st.hint === 'aim_wall' && m.markWall) sub = t('hint.markWall');
+        if (st.hint === 'aim_wall' && m.markWall) {
+          text = t('guide.showWall');
+          sub = t('guide.showWallTip');
+          tone = '';
+        }
       }
       if (hang) sub = t('guide.freeSlots', { n: this.controller.freeSlots() });
       step = hasTree || hang ? steps : steps - 1;
@@ -2402,9 +2413,11 @@ export class Game {
     if (rs) {
       add('✕', 'round x', () => (this.noteGaveUp(), this.ropes.cancel()), false, t('act.cancel'));
       add('↩︎', 'round', () => this.ropes.undo(), rs.points.length === 0, t('rope.undo'));
-      add(t('rope.attach'), 'btn-blue btn-main', () => this.attachRope(), !rs.valid);
+      // Nothing to pin to yet: the one thing to do is to show the wall.
+      if (rs.needWall) add(t('act.markWall'), 'btn-green btn-main', () => this.markWall());
+      else add(t('rope.attach'), 'btn-blue btn-main', () => this.attachRope(), !rs.valid);
       if (rs.points.length >= 2) add(t('rope.done'), 'btn-green', () => void this.finishRope());
-      if (this.mode?.markWall) add(t('act.markWall'), 'btn-gold', () => this.markWall());
+      if (this.mode?.markWall && !rs.needWall) add(t('act.markWall'), 'btn-gold', () => this.markWall());
       const row = document.createElement('div');
       row.className = 'rope-row';
       const label = document.createElement('span');
@@ -2442,9 +2455,12 @@ export class Game {
         : owned
           ? t(hang ? 'act.hang' : 'act.place')
           : t(hang ? 'act.hangFor' : 'act.placeFor', { price: st.def.price });
+      if (st.def.placement === 'wall' && st.hint === 'aim_wall' && this.mode?.markWall) {
+        // The wall isn't seen: the player shows where it is.
+        add(t('act.markWall'), 'btn-green btn-main', () => this.markWall());
+        return;
+      }
       add(label, 'btn-green btn-main', () => void this.confirmPlacing(), !st.valid);
-      // The wall isn't seen: the player shows where it is.
-      if (st.def.placement === 'wall' && !st.valid && this.mode?.markWall) add(t('act.markWall'), 'btn-gold', () => this.markWall());
       const thumb = this.thumbs.get(st.def.id);
       const main = box.lastElementChild as HTMLButtonElement;
       if (thumb) {
@@ -2745,6 +2761,8 @@ export class Game {
       mode: this.mode.kind,
       tracking: this.mode.worldTracking?.() ?? null,
       valid: rs?.valid ?? st?.valid ?? false,
+      ...(rs ? { left: Math.round(rs.left * 10) / 10, len: rs.length, y: rs.aim ? Math.round(rs.aim.y * 10) / 10 : null } : {}),
+      pts: this.mode.wallPoints?.() ?? null,
       ...(rs ? { on: rs.on, points: rs.points.length } : { hint: st?.hint ?? null }),
       ...(metrics?.wallCounts() ?? {}),
     });
@@ -2761,6 +2779,7 @@ export class Game {
       return;
     }
     const r = mode.markWall(p);
+    this.ropes.forgetWall();
     sfx.play('pop');
     haptic(15);
     this.toast(t(r === 'placed' ? 'toast.wallMarked' : 'toast.wallStraight'));

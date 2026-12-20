@@ -34,6 +34,8 @@ export interface ViewMode {
    * wall gives the tracker nothing to see). Modes that can't use it don't have it.
    */
   markWall?(p: Vector3): 'placed' | 'straightened';
+  /** How many points the wall search has, for reports. */
+  wallPoints?(): number;
   /** How the real surroundings are lit, so items match them (AR and camera modes). */
   light?(): LightReading | null;
   /**
