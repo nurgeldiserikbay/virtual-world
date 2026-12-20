@@ -64,6 +64,8 @@ export interface RopeHanging {
   /** Rope left after the pinned spans and the one being drawn. */
   left: number;
   valid: boolean;
+  /** What the aim is on. Null: nothing there the phone knows. */
+  on: 'item' | 'surface' | 'floor' | null;
 }
 
 export class RopePlacer {
@@ -77,7 +79,7 @@ export class RopePlacer {
   start(def: ItemDef, spec: RopeSpec, length: number, moving: Placement | null): void {
     this.cancel();
     const prev = moving?.state as Partial<RopeState> | undefined;
-    this.state = { def, spec, length, moving, points: [], slack: [], next: prev?.slack?.[0] ?? DEFAULT_SLACK, tail: prev?.tail !== false, aim: null, left: length, valid: false };
+    this.state = { def, spec, length, moving, points: [], slack: [], next: prev?.slack?.[0] ?? DEFAULT_SLACK, tail: prev?.tail !== false, aim: null, left: length, valid: false, on: null };
     const blink = def.components?.light?.blink ?? 'none';
     this.view = new RopeView(this.ctx.scene, this.ctx.root, spec, this.colliders(), null, blink);
     if (moving) this.ctx.renderer.hideRope(moving.id);
@@ -152,13 +154,13 @@ export class RopePlacer {
     }
     view.update(dt);
     // Tell the UI when something it shows has changed (not every frame).
-    const sig = `${s.valid}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}`;
+    const sig = `${s.valid}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}`;
     if (sig !== this.lastSig) this.changed(false);
   }
 
   private changed(force: boolean): void {
     const s = this.state;
-    this.lastSig = s ? `${s.valid}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}` : '';
+    this.lastSig = s ? `${s.valid}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}` : '';
     if (force || s) this.onChange?.();
   }
 
@@ -173,6 +175,7 @@ export class RopePlacer {
    */
   private aimPoint(mode: ViewMode): RopePoint | null {
     // Without tracking the aim points nowhere real.
+    this.state!.on = null;
     if (mode.worldTracking?.() === 'lost') return null;
     const ray = mode.aimRay();
     let hitId: string | null = null;
@@ -191,6 +194,7 @@ export class RopePlacer {
       const realDist = Vector3.Dot(real.point.subtract(ray.origin), ray.direction);
       const virtDist = world && hit ? hit.distance : Infinity;
       if (realDist > 0.05 && realDist < virtDist) {
+        this.state!.on = real.normal.y > 0.85 && real.point.y < mode.floorY() + 0.2 ? 'floor' : 'surface';
         // Just off the real surface, along its normal, so the rope isn't inside the wall.
         const pinned = real.point.add(real.normal.scale(0.02));
         const inv = new Matrix();
@@ -202,9 +206,13 @@ export class RopePlacer {
     if (world) {
       // Pin just in front of the surface, not inside it.
       world = world.subtract(ray.direction.scale(0.02));
+      this.state!.on = 'item';
     } else {
       world = mode.floorPoint();
-      if (world) world = world.add(new Vector3(0, 0.01, 0));
+      if (world) {
+        world = world.add(new Vector3(0, 0.01, 0));
+        this.state!.on = 'floor';
+      }
     }
     if (!world) return null;
     const inv = new Matrix();

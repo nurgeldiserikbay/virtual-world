@@ -94,9 +94,15 @@ async function staleWhileRevalidate(event) {
 async function networkFirst(request) {
   const cache = await caches.open(PAGES);
   try {
-    const res = await fetch(request);
-    if (res.ok) await cache.put(request, res.clone());
-    return res;
+    const saved = (await cache.match(request)) ?? (await cache.match('/'));
+    const net = fetch(request).then(async (res) => {
+      if (res.ok) await cache.put(request, res.clone());
+      return res;
+    });
+    if (!saved) return await net;
+    // A connection that hangs must not leave an empty screen: the saved page after a while.
+    net.catch(() => undefined);
+    return await Promise.race([net, new Promise((r) => setTimeout(() => r(saved), 6000))]);
   } catch {
     return (await cache.match(request)) ?? (await cache.match('/')) ?? Response.error();
   }

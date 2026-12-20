@@ -1,3 +1,5 @@
+import { safeStart } from '../bootGuard';
+
 /**
  * How much the device can draw. Chosen once from what the browser tells us
  * about the GPU and the screen, then lowered on the fly if frames drop
@@ -63,7 +65,9 @@ export class QualityState {
   private frames = 0;
 
   constructor(tier: Tier = guessTier()) {
-    this.tier = tier;
+    // The last start froze the phone: the lightest look this time.
+    this.tier = safeStart() ? 0 : tier;
+    if (safeStart()) this.scaleStep = SCALE_STEPS.length - 1;
   }
 
   /** Particle budget multiplier for the current tier. */

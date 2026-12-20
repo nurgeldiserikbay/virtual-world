@@ -132,6 +132,10 @@ export class SessionMetrics {
     this.wallsMarked = marked;
   }
 
+  wallCounts(): { walls: number; marked: number } {
+    return { walls: this.wallsFound, marked: this.wallsMarked };
+  }
+
   /** Where the tracker says the phone is. A leap between two pictures means the tracker changed its mind, and everything placed seems to jump. */
   cameraAt(x: number, y: number, z: number): void {
     const p = this.at;

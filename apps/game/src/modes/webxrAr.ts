@@ -19,9 +19,12 @@ import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
+import { metrics } from '../metrics';
 import { WallBook } from '../room/wallBook';
+import { WallFinder } from '../room/wallFinder';
+import { depthPoints } from './depthGrid';
 import { rayFloorIntersection, type CameraFrame, type LightReading, type ViewMode } from './types';
-import { DepthAim, pickSurface } from './arDepth';
+import { DepthAim, pickSurface, type DepthFn } from './arDepth';
 import { track } from '../telemetry';
 import { WorldTrackingMonitor, xrWorldTracking, type WorldTrackingState } from '@ar-map/sdk-web/world-tracking';
 import type { HandOccluder } from './handOccluder';
@@ -61,8 +64,14 @@ export class WebXrArMode implements ViewMode {
   /** The phone's depth map, when it has one: aiming at sofas and plain walls, and occlusion. */
   private depth: WebXRDepthSensing | null = null;
   private readonly depthAim = new DepthAim();
-  /** Plain walls ARCore doesn't see, marked by the player. */
-  private readonly marked = new WallBook();
+  /** Walls ARCore builds no plane on: found in the depth map, or marked by the player. */
+  private readonly walls = new WallBook();
+  private readonly finder = new WallFinder((g) => {
+    this.walls.setFound(g);
+    metrics?.walls(this.walls.foundCount, this.walls.markedCount);
+  }, 0.08, 2);
+  private wallsWantedAt = -Infinity;
+  private gridAt = 0;
   /** The player's hand hides the decorations behind it (camera frames + a small network). */
   private hand: HandOccluder | null = null;
 
@@ -192,6 +201,7 @@ export class WebXrArMode implements ViewMode {
         mode.depth.onGetDepthInMetersAvailable.add((depthAt) => {
           mode.depthAim.sample(mode.camera, depthAt);
           mode.hand?.depthSample(depthAt);
+          mode.gatherWalls(depthAt);
         });
       } catch {
         mode.depth = null;
@@ -307,18 +317,34 @@ export class WebXrArMode implements ViewMode {
   }
 
   surfaceHit(): { point: Vector3; normal: Vector3 } | null {
+    this.wallsWantedAt = performance.now();
     const hit = this.lastHit && this.lastNormal ? { point: this.lastHit, normal: this.lastNormal } : null;
     const hitDistance = hit ? Vector3.Distance(this.camera.globalPosition, hit.point) : Infinity;
     // The hit test knows planes exactly; the depth map also sees sofas, armchairs and plain walls.
     const s = pickSurface(hit, hitDistance, this.depthAim.fresh(DEPTH_HOLD_MS));
-    // A wall the player marked stands in front of whatever the phone sees through it (the floor it thinks goes on).
-    const wall = this.marked.hit(this.aimRay());
-    if (wall && (!s || Vector3.Distance(this.camera.globalPosition, wall.point) < Vector3.Distance(this.camera.globalPosition, s.point))) return wall;
+    // A known wall stands in front of whatever the phone sees through it (the
+    // floor it thinks goes on), and where both see the wall, the known one is steadier.
+    const wall = this.walls.hit(this.aimRay(), this.floorY());
+    if (wall && (!s || Vector3.Distance(this.camera.globalPosition, wall.point) < Vector3.Distance(this.camera.globalPosition, s.point) + SAME_WALL_M)) return wall;
     return s ? { point: s.point.clone(), normal: s.normal.clone() } : null;
   }
 
   markWall(p: Vector3): 'placed' | 'straightened' {
-    return this.marked.mark(p, this.camera.globalPosition);
+    const r = this.walls.mark(p, this.camera.globalPosition);
+    metrics?.walls(this.walls.foundCount, this.walls.markedCount);
+    return r;
+  }
+
+  /** While the player is putting something up: collects the depth map's points for the wall search. */
+  private gatherWalls(depthAt: DepthFn): void {
+    const now = performance.now();
+    if (now - this.wallsWantedAt > WALLS_HOLD_MS || now - this.gridAt < GRID_EVERY_MS) return;
+    this.gridAt = now;
+    if (this.world.state(now) === 'lost') {
+      this.finder.clear();
+      return;
+    }
+    this.finder.add(depthPoints(this.camera, depthAt, this.floorY()), now);
   }
 
   /** True when the phone gives a depth map (aiming at furniture works, items hide behind it). */
@@ -329,7 +355,7 @@ export class WebXrArMode implements ViewMode {
   /** One line for the on-screen diagnostics (?debug=1). */
   debugInfo(): string {
     const tier = TIERS[rememberedTier()]!;
-    return `xr anchors:${!!this.anchors} cam:${!!this.camAccess} depth:${!!this.depth} occl:${this.occlusion} hand:${this.hand ? this.hand.state : 'off'} tier:${tier.anchors ? 'a' : ''}${tier.camera ? 'c' : ''}${tier.depth ? 'd' : ''} hit:${this.lastHit ? 'y' : 'n'} dAim:${this.depthAim.fresh(DEPTH_HOLD_MS) ? 'y' : 'n'}`;
+    return `xr anchors:${!!this.anchors} cam:${!!this.camAccess} depth:${!!this.depth} occl:${this.occlusion} hand:${this.hand ? this.hand.state : 'off'} tier:${tier.anchors ? 'a' : ''}${tier.camera ? 'c' : ''}${tier.depth ? 'd' : ''} hit:${this.lastHit ? 'y' : 'n'} walls:${this.walls.foundCount}+${this.walls.markedCount} pts:${this.finder.size} dAim:${this.depthAim.fresh(DEPTH_HOLD_MS) ? 'y' : 'n'}`;
   }
 
   private async startHand(scene: Scene): Promise<void> {
@@ -640,6 +666,7 @@ export class WebXrArMode implements ViewMode {
     this.hand?.dispose();
     this.hand = null;
     this.unpin();
+    this.finder.dispose();
     this.ended = true;
     void this.xr.baseExperience.exitXRAsync().catch(() => undefined);
     this.xr.dispose();
@@ -674,6 +701,11 @@ const HIT_HOLD_MS = 250;
 const DEPTH_HOLD_MS = 250;
 /** Seconds into the session before the hand network loads. */
 const HAND_DELAY_MS = 3000;
+/** The wall search goes on this long after the player last aimed something at the room. */
+const WALLS_HOLD_MS = 5000;
+const GRID_EVERY_MS = 250;
+/** The depth map wobbles this much on a wall: nearer than that is still the wall, not something in front of it. */
+const SAME_WALL_M = 0.2;
 
 type Tier = { anchors: boolean; camera: boolean; depth: boolean };
 

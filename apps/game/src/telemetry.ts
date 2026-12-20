@@ -9,7 +9,7 @@ import { API_BASE } from './data/remoteRepo';
 type Props = Record<string, string | number | boolean | null>;
 
 const KEY = 'vw-anon';
-const VERSION = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
+export const VERSION = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 const queue: { name: string; props?: Props }[] = [];
 const errors: { message: string; stack?: string; url?: string }[] = [];
 const sentErrors = new Set<string>();
@@ -87,6 +87,11 @@ export function reportError(err: unknown, where?: string): void {
 
 function schedule(): void {
   if (!timer) timer = window.setTimeout(() => flush(), 5000);
+}
+
+/** Sends what is waiting now: a start that crashes a second later is still seen. */
+export function flushNow(): void {
+  flush();
 }
 
 function flush(beacon = false): void {

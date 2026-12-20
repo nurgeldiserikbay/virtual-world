@@ -1,5 +1,6 @@
 /**
- * Gathers the points the 8th Wall engine sees and turns them into walls
+ * Gathers the room's points (from the 8th Wall engine, or from the depth map
+ * of an ARCore phone) and turns them into walls
  * (wallWorker.ts) while the player is choosing where to put something.
  */
 import type { MapPoint, RoomGeometry } from '@ar-map/sdk-web';
@@ -8,6 +9,12 @@ export interface EnginePoint {
   id: number;
   confidence: number;
   position: { x: number; y: number; z: number };
+}
+
+export interface ToWallWorker {
+  points: MapPoint[];
+  tolM: number;
+  minSeen: number;
 }
 
 const MAX_POINTS = 1500;
@@ -23,7 +30,19 @@ export class WallFinder {
   private sentAt = 0;
   private fresh = 0;
 
-  constructor(private readonly onWalls: (g: RoomGeometry) => void) {}
+  /** `tolM`: how far off a wall its points may be; a depth map is rougher than tracked points. */
+  constructor(
+    private readonly onWalls: (g: RoomGeometry) => void,
+    private readonly tolM = 0.06,
+    /** Points seen fewer times than this are noise. */
+    private readonly minSeen = 3,
+  ) {}
+
+  /** The tracker lost the room: points from before may no longer line up with new ones. */
+  clear(): void {
+    this.points.clear();
+    this.fresh = 0;
+  }
 
   get size(): number {
     return this.points.size;
@@ -38,10 +57,9 @@ export class WallFinder {
       // The map is right-handed, the game's world is not: z is flipped.
       if (old) {
         old.X = [x, y, -z];
-        old.seen++;
+        if (++old.seen === this.minSeen) this.fresh++;
       } else {
         this.points.set(p.id, { X: [x, y, -z], seen: 1 });
-        this.fresh++;
       }
     }
     // The oldest go first: they are from where the player was before.
@@ -69,7 +87,7 @@ export class WallFinder {
         this.worker.onerror = () => (this.busy = true);
       }
       this.busy = true;
-      this.worker.postMessage([...this.points.values()]);
+      this.worker.postMessage({ points: [...this.points.values()], tolM: this.tolM, minSeen: this.minSeen } satisfies ToWallWorker);
     } catch {
       this.busy = true;
     }

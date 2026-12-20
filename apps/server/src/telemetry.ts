@@ -21,6 +21,8 @@ export const EVENT_NAMES = [
   'tree_placed',
   'item_placed',
   'rope_hung',
+  /** Putting something up was given up: the item and what the phone saw under the aim. */
+  'place_cancel',
   'photo',
   'video',
   'share',
@@ -31,6 +33,8 @@ export const EVENT_NAMES = [
   /** One per AR session: smoothness, timings, how well places were found (apps/game/src/metrics.ts). */
   'ar_metrics',
   'ar_extras_fail',
+  /** The previous start froze or crashed: how far it had got (game bootGuard.ts). */
+  'boot_stuck',
   /** The menu is on screen (before the 3D engine is ready). */
   'menu_shell',
   /** Once per visit: phone model, system, browser (so failures can be grouped by device). */
