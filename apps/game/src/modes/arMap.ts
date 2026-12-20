@@ -247,6 +247,10 @@ export class ArMapMode implements ViewMode {
     return p ? { point: p, normal: Vector3.Up() } : null;
   }
 
+  nudgeWall(point: Vector3, normal: Vector3, by: number): void {
+    this.walls.nudge(point, normal, by);
+  }
+
   markWall(p: Vector3): 'placed' | 'straightened' {
     return this.walls.mark(p, this.camera.globalPosition);
   }

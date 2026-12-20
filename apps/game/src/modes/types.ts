@@ -34,6 +34,8 @@ export interface ViewMode {
    * wall gives the tracker nothing to see). Modes that can't use it don't have it.
    */
   markWall?(p: Vector3): 'placed' | 'straightened';
+  /** The player moves the wall through `point` towards the room by `by` metres (away: below zero). */
+  nudgeWall?(point: Vector3, normal: Vector3, by: number): void;
   /** How many points the wall search has, for reports. */
   wallPoints?(): number;
   /** How the real surroundings are lit, so items match them (AR and camera modes). */

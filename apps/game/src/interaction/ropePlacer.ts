@@ -129,6 +129,31 @@ export class RopePlacer {
     this.changed(true);
   }
 
+  /** Moves the wall and the ends pinned to it towards the room by `by` metres (away: below zero). */
+  nudgeWall(by: number): { point: Vector3; normal: Vector3 } | null {
+    const s = this.state;
+    const w = this.wall ?? this.aimWall;
+    if (!s || !w) return null;
+    const m = this.ctx.root.computeWorldMatrix(true);
+    const at = {
+      point: Vector3.TransformCoordinates(w.n.scale(w.d), m),
+      normal: Vector3.TransformNormal(w.n, m).normalize(),
+    };
+    for (const p of s.points) {
+      if (Math.abs(w.n.x * p.x + w.n.z * p.z - w.d) > 0.03) continue;
+      p.x += w.n.x * by;
+      p.z += w.n.z * by;
+    }
+    w.d += by;
+    this.changed(true);
+    return at;
+  }
+
+  /** There is a wall to move: under the aim, or holding the garland. */
+  get hasWall(): boolean {
+    return !!(this.wall ?? this.aimWall);
+  }
+
   /** The player has just shown where the wall is: what was assumed before no longer counts. */
   forgetWall(): void {
     this.wall = null;
@@ -186,13 +211,13 @@ export class RopePlacer {
     }
     view.update(dt);
     // Tell the UI when something it shows has changed (not every frame).
-    const sig = `${s.valid}|${s.needWall}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}`;
+    const sig = `${s.valid}|${s.needWall}|${this.hasWall}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}`;
     if (sig !== this.lastSig) this.changed(false);
   }
 
   private changed(force: boolean): void {
     const s = this.state;
-    this.lastSig = s ? `${s.valid}|${s.needWall}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}` : '';
+    this.lastSig = s ? `${s.valid}|${s.needWall}|${this.hasWall}|${s.on}|${s.points.length}|${Math.round(Math.max(0, s.left) * 10)}` : '';
     if (force || s) this.onChange?.();
   }
 

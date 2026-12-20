@@ -8,6 +8,7 @@ import type { ItemDef } from '@vw/shared';
 import type { RoomGeometry } from '@ar-map/sdk-web';
 import { RopePlacer, type RopeContext } from '../src/interaction/ropePlacer';
 import type { ViewMode } from '../src/modes/types';
+import { SteadyAim } from '../src/interaction/steadyAim';
 import { WallBook } from '../src/room/wallBook';
 
 type Hit = { point: Vector3; normal: Vector3 } | null;
@@ -86,5 +87,33 @@ describe('hanging a garland on a real wall', () => {
     expect(at()).toBeCloseTo(2.5);
     b.setFound(g([[2.6, 400]]));
     expect(at()).toBeCloseTo(2.6);
+  });
+
+  it('moving the wall takes the pinned ends along', () => {
+    const { ropes, aim, world } = setUp();
+    aim(-1, 1.9, wall(-1, 1.9));
+    ropes.attach();
+    const at = ropes.nudgeWall(-0.3)!;
+    expect(at.normal.z).toBeCloseTo(-1);
+    expect(world(0).z).toBeCloseTo(2.78);
+    expect(world(0).x).toBeCloseTo(-1, 1);
+    aim(1, 1.9, null);
+    ropes.attach();
+    expect(world(1).z).toBeCloseTo(2.78);
+    // And the mode knows it too.
+    const b = new WallBook();
+    b.mark(new Vector3(0, 0, 2.5), new Vector3(0, 1.4, 0));
+    b.nudge(new Vector3(0, 0, 2.5), new Vector3(0, 0, -1), -0.3);
+    expect(b.markedCount).toBe(1);
+    expect(b.hit({ origin: new Vector3(0, 1.4, 0), direction: new Vector3(0, 0, 1) })!.point.z).toBeCloseTo(2.8);
+  });
+
+  it('the mark is where the aim was before the tap jerked the phone', () => {
+    const a = new SteadyAim();
+    for (let t = 0; t <= 600; t += 30) a.add(new Vector3(0.01 * Math.sin(t), 0, t > 510 ? 2.9 : 2.5), t);
+    expect(a.take(600)!.z).toBeCloseTo(2.5);
+    const moving = new SteadyAim();
+    for (let t = 0; t <= 600; t += 30) moving.add(new Vector3(t / 200, 0, 2.5), t);
+    expect(moving.take(600)).toBeNull();
   });
 });
