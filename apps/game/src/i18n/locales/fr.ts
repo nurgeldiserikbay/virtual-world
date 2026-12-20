@@ -180,6 +180,8 @@ const fr: Dict = {
   'hint.aim_wall': "Vise un mur ou une fenêtre",
   'act.markWall': "Mur ici",
   'hint.markWall': "Mur introuvable ? Vise son pied, au ras du sol, et touche « Mur ici »",
+  'guide.showWall': "Vise le pied du mur, là où il touche le sol",
+  'guide.showWallTip': "Place-toi à 2–3 m et touche « Mur ici ». Puis lève le téléphone",
   'toast.wallMarked': "Mur repéré, vise maintenant plus haut. De travers ? Repère-le encore, un pas à côté",
   'toast.wallStraight': "Mur redressé",
   'hint.wall_ar_only': "Les décorations murales vont sur de vrais murs — ouvre la caméra (AR)",

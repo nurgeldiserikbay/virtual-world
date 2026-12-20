@@ -180,6 +180,8 @@ const de: Dict = {
   'hint.aim_wall': "Ziele auf eine Wand oder ein Fenster",
   'act.markWall': "Wand hier",
   'hint.markWall': "Wand nicht gefunden? Ziele auf ihren Fuß, direkt am Boden, und tippe auf „Wand hier“",
+  'guide.showWall': "Ziele mit dem Kreis auf den Fuß der Wand, wo sie den Boden trifft",
+  'guide.showWallTip': "Stell dich 2–3 m entfernt hin und tippe auf „Wand hier“. Dann das Handy anheben",
   'toast.wallMarked': "Wand markiert, jetzt höher zielen. Schief? Einen Schritt daneben noch einmal markieren",
   'toast.wallStraight': "Wand ausgerichtet",
   'hint.wall_ar_only': "Wanddeko kommt an echte Wände — öffne die Kamera (AR)",

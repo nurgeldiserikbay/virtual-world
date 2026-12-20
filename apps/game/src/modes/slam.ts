@@ -381,6 +381,10 @@ export class SlamMode implements ViewMode {
     return p ? { point: p, normal: Vector3.Up() } : null;
   }
 
+  wallPoints(): number {
+    return this.finder.size;
+  }
+
   markWall(p: Vector3): 'placed' | 'straightened' {
     const r = this.walls.mark(p, this.camera.globalPosition);
     metrics?.walls(this.walls.foundCount, this.walls.markedCount);

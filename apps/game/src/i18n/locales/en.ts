@@ -179,6 +179,8 @@ const en = {
   'hint.aim_wall': "Aim at a wall or a window",
   'act.markWall': "Wall here",
   'hint.markWall': "Wall not found? Aim at its foot, right by the floor, and tap “Wall here”",
+  'guide.showWall': "Aim at the foot of the wall, where it meets the floor",
+  'guide.showWallTip': "Stand 2–3 m away and tap “Wall here”. Then raise the phone",
   'toast.wallMarked': "Wall marked. Now aim higher. Crooked? Mark it again a step to the side",
   'toast.wallStraight': "Wall straightened",
   'hint.wall_ar_only': "Wall decorations go on real walls — open the camera (AR)",

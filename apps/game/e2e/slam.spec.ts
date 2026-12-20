@@ -41,6 +41,14 @@ test('phones without ARCore: the tracking engine starts, also the second time', 
       });
       expect(hit).toEqual({ upright: true, high: true });
       await expect(page.locator('#actions')).toContainText('Стена здесь');
+      // The way a player does it: aim at the foot of a wall (the phone looks ahead, so the check tilts the aim).
+      const hung = await page.evaluate(() => {
+        const g = (window as unknown as { vw: any }).vw;
+        g.ropes.update(0.016);
+        const first = g.ropes.attach();
+        return { first, onWall: !!g.ropes.wallAt, grid: !!g.scene.getMeshByName('wall-grid') };
+      });
+      expect(hung).toEqual({ first: true, onWall: true, grid: true });
     }
     await page.evaluate(() => (window as unknown as { vw: { exit(): Promise<void> } }).vw.exit());
     await expect(debug).toContainText('mode:menu');

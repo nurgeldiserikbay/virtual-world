@@ -74,6 +74,7 @@ export class SessionMetrics {
   private lostAt: number | null = null;
   private lostTotalMs = 0;
   private backMs: number[] = [];
+  private drawMs: number[] = [];
   private wallsFound = 0;
   private wallsMarked = 0;
   private at: [number, number, number] | null = null;
@@ -83,6 +84,11 @@ export class SessionMetrics {
   constructor(kind: string, now = performance.now()) {
     this.kind = kind;
     this.t0 = now;
+  }
+
+  /** The game's own work for one picture; the rest of the frame is the camera, the tracker and the GPU. */
+  drawn(ms: number): void {
+    if (this.drawMs.length < 4000) this.drawMs.push(ms);
   }
 
   frame(ms: number, now = performance.now()): void {
@@ -219,6 +225,8 @@ export class SessionMetrics {
       lat_p95: this.poses ? Math.round(percentile(this.latencyMs, 0.95)) : null,
       stalls: this.stalls,
       leaps: this.leaps,
+      draw_p50: r1(percentile(this.drawMs, 0.5)),
+      draw_p95: r1(percentile(this.drawMs, 0.95)),
       walls: this.wallsFound,
       walls_marked: this.wallsMarked,
       losses: this.losses,

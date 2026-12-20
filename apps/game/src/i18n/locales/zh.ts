@@ -180,6 +180,8 @@ const zh: Dict = {
   'hint.aim_wall': "对准墙壁或窗户",
   'act.markWall': "墙在这里",
   'hint.markWall': "找不到墙？对准墙脚与地面相接处，点“墙在这里”",
+  'guide.showWall': "把圆圈对准墙脚，也就是墙与地面相接处",
+  'guide.showWallTip': "站在2–3米外，点“墙在这里”，然后抬高手机",
   'toast.wallMarked': "墙已标记，现在往上瞄准。歪了？在旁边一步处再标一次",
   'toast.wallStraight': "墙已校正",
   'hint.wall_ar_only': "墙面装饰只能挂在真实的墙上——请打开相机（AR）",

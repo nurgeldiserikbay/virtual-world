@@ -22,6 +22,8 @@ interface Plane {
   x: number;
   z: number;
   half: number;
+  /** How many of the tracker's points lie on it (found walls). */
+  points?: number;
 }
 
 /** The parts of a ray the wall test needs (a Babylon Ray has them). */
@@ -35,11 +37,13 @@ const MAX_Y = 3.5;
 const MAX_DIST = 8;
 /** A found wall goes on a little past the points seen on it. */
 const FOUND_MARGIN = 0.8;
-/** Few points on a short stretch: more likely a curtain or a cupboard door than a wall. */
+/** Few points on a short stretch: a curtain or a cupboard door, or a wall whose direction is still a guess (tens of degrees off). */
 const FOUND_MIN_SPAN = 1.2;
-const FOUND_MIN_POINTS = 25;
+const FOUND_MIN_POINTS = 80;
 /** How far a marked wall reaches to both sides of its marks. */
 const MARKED_HALF = 4;
+/** Planes facing the same way this close together are one wall. */
+const TWIN_M = 0.45;
 
 export class WallBook {
   private found: Plane[] = [];
@@ -56,10 +60,25 @@ export class WallBook {
 
   /** Walls from the SDK (map axes: right-handed, so z is flipped). */
   setFound(g: RoomGeometry): void {
-    this.found = g.walls.flatMap((w) => {
+    const planes = g.walls.flatMap((w): Plane[] => {
       const half = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) / 2;
       if (half * 2 < FOUND_MIN_SPAN || w.points < FOUND_MIN_POINTS) return [];
-      return [{ nx: w.normal[0], nz: -w.normal[1], d: w.d, x: (w.from[0] + w.to[0]) / 2, z: -(w.from[1] + w.to[1]) / 2, half: half + FOUND_MARGIN }];
+      return [{ nx: w.normal[0], nz: -w.normal[1], d: w.d, x: (w.from[0] + w.to[0]) / 2, z: -(w.from[1] + w.to[1]) / 2, half: half + FOUND_MARGIN, points: w.points }];
+    });
+    // Rough points give one wall several times, a hand apart: the aim would
+    // jump between them. The best-supported one stands for all.
+    const kept: Plane[] = [];
+    for (const p of planes.sort((a, b) => b.points! - a.points!)) {
+      const twin = kept.find((k) => sameWall(k, p));
+      if (twin) widen(twin, p);
+      else kept.push(p);
+    }
+    // And a wall known from before stays where it was unless clearly more supports the new place.
+    this.found = kept.map((p) => {
+      const old = this.found.find((o) => sameWall(o, p));
+      if (!old || p.points! > old.points! * 1.2) return p;
+      widen(old, p);
+      return old;
     });
   }
 
@@ -84,7 +103,9 @@ export class WallBook {
     const dx = from.x - p.x;
     const dz = from.z - p.z;
     const len = Math.hypot(dx, dz) || 1;
-    const plane: Plane = { ...facing({ nx: dx / len, nz: dz / len }, p, from), x: p.x, z: p.z, half: MARKED_HALF };
+    // A found wall passing close by knows the direction better than "facing the player".
+    const near = this.found.find((w) => Math.abs(w.nx * p.x + w.nz * p.z - w.d) < TWIN_M && (w.nx * dx + w.nz * dz) / len > 0.6);
+    const plane: Plane = { ...facing(near ?? { nx: dx / len, nz: dz / len }, p, from), x: p.x, z: p.z, half: MARKED_HALF };
     this.marked.push(plane);
     this.lastMark = { x: p.x, z: p.z, plane, straight: false };
     return 'placed';
@@ -98,6 +119,16 @@ export class WallBook {
     if (!best) return null;
     return { point: ray.origin.add(ray.direction.scale(best.t)), normal: new Vector3(best.plane.nx, 0, best.plane.nz) };
   }
+}
+
+function sameWall(a: Plane, b: Plane): boolean {
+  return a.nx * b.nx + a.nz * b.nz > 0.9 && Math.abs(a.nx * b.x + a.nz * b.z - a.d) < TWIN_M;
+}
+
+/** Makes `a` reach as far as `b` does. */
+function widen(a: Plane, b: Plane): void {
+  const along = (b.x - a.x) * -a.nz + (b.z - a.z) * a.nx;
+  a.half = Math.max(a.half, Math.abs(along) + b.half);
 }
 
 function facing(n: { nx: number; nz: number }, p: Vector3, from: Vector3): { nx: number; nz: number; d: number } {

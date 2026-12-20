@@ -180,6 +180,8 @@ const es: Dict = {
   'hint.aim_wall': "Apunta a una pared o una ventana",
   'act.markWall': "Pared aquí",
   'hint.markWall': "¿No encuentra la pared? Apunta a su base, junto al suelo, y toca «Pared aquí»",
+  'guide.showWall': "Apunta el círculo a la base de la pared, donde toca el suelo",
+  'guide.showWallTip': "Colócate a 2–3 m y toca «Pared aquí». Luego levanta el teléfono",
   'toast.wallMarked': "Pared marcada; ahora apunta más arriba. ¿Torcida? Márcala otra vez un paso al lado",
   'toast.wallStraight': "Pared enderezada",
   'hint.wall_ar_only': "Los adornos de pared van en paredes reales: abre la cámara (AR)",
