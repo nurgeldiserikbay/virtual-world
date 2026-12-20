@@ -1405,3 +1405,5 @@ body.room-flow #guide { display: none !important; }
   .modal.top { background: rgba(3, 6, 16, 0.4); }
   .menu-snow { display: none; }
 }
+.wall-row { justify-content: center; }
+.wall-row .chip { flex: 1; padding: 10px 9px; font-size: 14px; }

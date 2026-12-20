@@ -75,6 +75,7 @@ export class SessionMetrics {
   private lostTotalMs = 0;
   private backMs: number[] = [];
   private drawMs: number[] = [];
+  private nudgedM = 0;
   private wallsFound = 0;
   private wallsMarked = 0;
   private at: [number, number, number] | null = null;
@@ -136,6 +137,11 @@ export class SessionMetrics {
   walls(found: number, marked: number): void {
     this.wallsFound = Math.max(this.wallsFound, found);
     this.wallsMarked = marked;
+  }
+
+  /** How far the player had to move the wall by hand: what the marking is off by. */
+  wallNudged(by: number): void {
+    this.nudgedM += by;
   }
 
   wallCounts(): { walls: number; marked: number } {
@@ -225,6 +231,7 @@ export class SessionMetrics {
       lat_p95: this.poses ? Math.round(percentile(this.latencyMs, 0.95)) : null,
       stalls: this.stalls,
       leaps: this.leaps,
+      wall_fix_cm: Math.round(this.nudgedM * 100),
       draw_p50: r1(percentile(this.drawMs, 0.5)),
       draw_p95: r1(percentile(this.drawMs, 0.95)),
       walls: this.wallsFound,

@@ -112,12 +112,28 @@ export class WallBook {
   }
 
   /** The nearest wall under the aim. Where the player marked a wall, that mark wins over a found one close to it. */
-  hit(ray: AimRay, floorY = 0): { point: Vector3; normal: Vector3 } | null {
+  hit(ray: AimRay, floorY = 0): { point: Vector3; normal: Vector3; marked: boolean } | null {
     const marked = nearest(this.marked, ray, floorY);
     const found = nearest(this.found, ray, floorY);
     const best = marked && found ? (found.t < marked.t - 0.6 ? found : marked) : (marked ?? found);
     if (!best) return null;
-    return { point: ray.origin.add(ray.direction.scale(best.t)), normal: new Vector3(best.plane.nx, 0, best.plane.nz) };
+    return { point: ray.origin.add(ray.direction.scale(best.t)), normal: new Vector3(best.plane.nx, 0, best.plane.nz), marked: best === marked };
+  }
+
+  /**
+   * The player moves the wall that goes through `point`: `by` metres towards
+   * the room (or away from it, below zero). From now on it is a marked one.
+   */
+  nudge(point: Vector3, normal: Vector3, by: number): void {
+    const len = Math.hypot(normal.x, normal.z) || 1;
+    const nx = normal.x / len;
+    const nz = normal.z / len;
+    const x = point.x + nx * by;
+    const z = point.z + nz * by;
+    const moved: Plane = { nx, nz, d: nx * x + nz * z, x, z, half: MARKED_HALF };
+    this.marked = this.marked.filter((m) => !sameWall(m, moved));
+    this.marked.push(moved);
+    this.lastMark = null;
   }
 }
 

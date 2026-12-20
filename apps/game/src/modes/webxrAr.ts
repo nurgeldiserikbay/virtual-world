@@ -325,12 +325,19 @@ export class WebXrArMode implements ViewMode {
     // A known wall stands in front of whatever the phone sees through it (the
     // floor it thinks goes on), and where both see the wall, the known one is steadier.
     const wall = this.walls.hit(this.aimRay(), this.floorY());
-    if (wall && (!s || Vector3.Distance(this.camera.globalPosition, wall.point) < Vector3.Distance(this.camera.globalPosition, s.point) + SAME_WALL_M)) return wall;
+    // On a plain wall the depth map is off by tens of centimetres: where the player
+    // marked the wall, only something clearly in front of it counts.
+    const slack = wall?.marked && s && Math.abs(s.normal.y) < 0.85 ? MARKED_WALL_M : SAME_WALL_M;
+    if (wall && (!s || Vector3.Distance(this.camera.globalPosition, wall.point) < Vector3.Distance(this.camera.globalPosition, s.point) + slack)) return wall;
     return s ? { point: s.point.clone(), normal: s.normal.clone() } : null;
   }
 
   wallPoints(): number {
     return this.finder.size;
+  }
+
+  nudgeWall(point: Vector3, normal: Vector3, by: number): void {
+    this.walls.nudge(point, normal, by);
   }
 
   markWall(p: Vector3): 'placed' | 'straightened' {
@@ -710,6 +717,7 @@ const WALLS_HOLD_MS = 5000;
 const GRID_EVERY_MS = 250;
 /** The depth map wobbles this much on a wall: nearer than that is still the wall, not something in front of it. */
 const SAME_WALL_M = 0.2;
+const MARKED_WALL_M = 0.7;
 
 type Tier = { anchors: boolean; camera: boolean; depth: boolean };
 

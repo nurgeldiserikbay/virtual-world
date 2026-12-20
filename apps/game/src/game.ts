@@ -1,4 +1,5 @@
 import { isCameraStuck } from './modes/cameraOpen';
+import { SteadyAim } from './interaction/steadyAim';
 import { safeStart } from './bootGuard';
 import { WallGrid } from './render/wallGrid';
 import { dropMetrics, endMetrics, metrics, startMetrics } from './metrics';
@@ -80,6 +81,8 @@ const ROTATE_STEP = Math.PI / 12; // 15°
 const AHEAD_M = 2.2;
 /** A wall is marked at its foot from no further than this. */
 const MARK_MAX_M = 6;
+/** One press of "wall nearer / farther". */
+const WALL_STEP_M = 0.05;
 /** Decorations on the tree that complete the beginner's guide. */
 const DECOR_GOAL = 4;
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -340,6 +343,9 @@ export class Game {
       if (this.scene.activeCamera === this.menuCam) this.menuCam.alpha += dt * 0.12;
       this.environment.matchLight(this.mode?.light?.() ?? null, dt);
       if (this.ropes.state) this.ropes.update(Math.min(dt, 0.1));
+      if (this.mode?.markWall && (this.ropes.state || this.controller.placing?.def.placement === 'wall')) {
+        this.steadyAim.add(canTrustPose(this.mode) ? this.mode.floorPoint() : null, performance.now());
+      }
       this.wallGrid.show(this.ropes.state ? this.ropes.wallAt() : this.controller.placing && this.mode?.surfaceHit ? this.controller.wallAt() : null);
       // Background camera work waits while the player places or hangs something.
       setInteracting(!!this.controller.placing || !!this.ropes.state);
@@ -947,6 +953,7 @@ export class Game {
   }
 
   private readonly wallGrid: WallGrid;
+  private readonly steadyAim = new SteadyAim();
   private lastFrame = 0;
   private startThumbs: (() => void) | null = null;
 
@@ -2318,6 +2325,7 @@ export class Game {
       sub = rs.points.length === 0 ? t('rope.left', { left: rs.length }) : rs.tail && rs.points.length >= 2 ? t('rope.tail', { left }) : t('rope.left', { left });
       // Aiming past a wall the phone doesn't know: say how to show it.
       if (rs.needWall) sub = t('guide.showWallTip');
+      else if (rs.points.length >= 2 && this.ropes.hasWall && m.nudgeWall && rs.valid) sub = `${sub} · ${t('hint.wallCheck')}`;
       else if (m.markWall && (rs.on === null || rs.on === 'floor')) sub = t('hint.markWall');
     } else if (st) {
       const hang = st.def.placement === 'hang';
@@ -2454,6 +2462,7 @@ export class Game {
         tail.onclick = () => this.ropes.toggleTail();
         row.append(tail);
       }
+      if (this.ropes.hasWall && this.mode?.nudgeWall) box.append(this.wallRow());
       box.append(row);
       return;
     }
@@ -2486,6 +2495,7 @@ export class Game {
         main.prepend(img);
       }
       if (rotatable) add('⟳', 'round', () => this.controller.rotate(ROTATE_STEP), false, t('act.rotate'));
+      if (st.def.placement === 'wall' && st.hint !== 'aim_wall' && this.mode?.nudgeWall) box.append(this.wallRow());
       return;
     }
     const selected = this.snapshot?.placements.find((p) => p.id === this.controller.selectedId);
@@ -2782,10 +2792,32 @@ export class Game {
     });
   }
 
+  /** Nearer / farther: the wall is put right by eye, best from the side. */
+  private wallRow(): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'rope-row wall-row';
+    for (const [key, by] of [['wall.nearer', WALL_STEP_M], ['wall.farther', -WALL_STEP_M]] as const) {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.textContent = t(key);
+      b.onclick = () => this.nudgeWall(by);
+      row.append(b);
+    }
+    return row;
+  }
+
+  private nudgeWall(by: number): void {
+    const at = this.ropes.state ? this.ropes.nudgeWall(by) : this.controller.wallAt();
+    if (!at) return;
+    this.mode?.nudgeWall?.(at.point, at.normal, by);
+    metrics?.wallNudged(by);
+    haptic(8);
+  }
+
   /** "Wall here": the player aims at the foot of a wall the phone doesn't see. */
   private markWall(): void {
     const mode = this.mode;
-    const p = mode && canTrustPose(mode) ? mode.floorPoint() : null;
+    const p = mode && canTrustPose(mode) ? (this.steadyAim.take(performance.now()) ?? mode.floorPoint()) : null;
     // Almost level aim meets the floor far behind the wall.
     const far = mode && p && Vector3.Distance(p, mode.aimRay().origin) > MARK_MAX_M;
     if (!mode?.markWall || !p || far) {
