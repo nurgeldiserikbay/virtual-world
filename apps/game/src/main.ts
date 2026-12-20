@@ -7,7 +7,8 @@ import '@fontsource/cormorant-garamond/600-italic.css';
 import './styles.css';
 import newyear from '@vw/module-newyear';
 import type { ModuleManifest } from '@vw/shared';
-import { startTelemetry, track } from './telemetry';
+import { beginBoot, bootStage, endBoot, settleBoot } from './bootGuard';
+import { flushNow, startTelemetry, track, VERSION } from './telemetry';
 import { LocalRepo } from './data/localRepo';
 import { detectLang, setLang, t } from './i18n';
 import { API_BASE, auth, RemoteRepo, wakeServer } from './data/remoteRepo';
@@ -21,6 +22,8 @@ import { icon, installIcons } from './ui/icons';
  * on screen in the player's language; the tree fades in when it's ready.
  */
 const gameCode = import('./game');
+/** Tells the page's own watchdog (index.html) that the code runs. */
+(window as unknown as { vwAlive?: boolean }).vwAlive = true;
 
 /** The menu without the game: texts, the Play button waiting until the game is ready. */
 function showShell(): void {
@@ -85,12 +88,18 @@ async function loadManifest(): Promise<ModuleManifest> {
 }
 
 async function start(): Promise<ModuleManifest | null> {
+  const stuck = beginBoot(VERSION);
+  // Left or switched away by the player: not a crash.
+  document.addEventListener('visibilitychange', () => document.hidden && endBoot());
+  window.addEventListener('pagehide', () => endBoot());
   installIcons();
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   // Texts first, so the very first frame is already in the player's language.
   wakeServer();
   startTelemetry();
   track('app_open', { lang: navigator.language.slice(0, 10), phone: matchMedia('(pointer: coarse)').matches });
+  if (stuck) track('boot_stuck', { stage: stuck.stage, was: stuck.version });
+  flushNow();
   performance.mark('vw-start');
   const manifestP = loadManifest();
   // The account is asked for now, while the 3D engine is still being read:
@@ -105,15 +114,18 @@ async function start(): Promise<ModuleManifest | null> {
   await setLang(detectLang());
   showShell();
   performance.mark('vw-shell');
+  bootStage('code', VERSION);
   track('menu_shell', { ms: Math.round(performance.now()) });
   const [{ Game }, manifest] = await Promise.all([gameCode, manifestP]);
   performance.mark('vw-manifest');
+  bootStage('engine', VERSION);
   // Guests keep a draft in this tab; after login the game switches to the server.
   const guest = new LocalRepo([manifest]);
   let game;
   try {
     game = new Game(canvas, manifest, guest);
   } catch (e) {
+    endBoot();
     if (!/webgl/i.test(String(e))) throw e;
     // No 3D graphics in this browser (switched off, or a very old phone): say so instead of waiting forever.
     track('mode_fail', { kind: '3d', reason: String(e).slice(0, 100) });
@@ -123,12 +135,15 @@ async function start(): Promise<ModuleManifest | null> {
     note.textContent = t('menu.noWebgl');
     return null;
   }
+  bootStage('menu', VERSION);
   try {
     await game.init(account);
   } finally {
     shellDone();
   }
   performance.mark('vw-ready');
+  bootStage('ready', VERSION);
+  settleBoot();
   const at = (name: string): number | null => {
     const m = performance.getEntriesByName(name)[0];
     return m ? Math.round(m.startTime) : null;

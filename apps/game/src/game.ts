@@ -1,3 +1,4 @@
+import { safeStart } from './bootGuard';
 import { dropMetrics, endMetrics, metrics, startMetrics } from './metrics';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
@@ -75,6 +76,8 @@ const ROTATE_STEP = Math.PI / 12; // 15°
 
 /** How far in front of the player the space's centre is put when they stand near it. */
 const AHEAD_M = 2.2;
+/** A wall is marked at its foot from no further than this. */
+const MARK_MAX_M = 6;
 /** Decorations on the tree that complete the beginner's guide. */
 const DECOR_GOAL = 4;
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -217,7 +220,7 @@ export class Game {
     this.magic = new MagicFx(this.scene);
     this.renderer.magic = this.magic;
     // The sky's snow runs on the GPU too: nothing for the processor to do.
-    this.environment.useSnow((node) => this.magic.attach(node, { kind: 'snowfall', radius: 13, height: 9, count: 1500, flake: 2.4 }, 'sky-snow'));
+    if (!safeStart()) this.environment.useSnow((node) => this.magic.attach(node, { kind: 'snowfall', radius: 13, height: 9, count: 1500, flake: 2.4 }, 'sky-snow'));
     this.controller = new PlacementController({
       scene: this.scene,
       root: this.root,
@@ -2293,6 +2296,8 @@ export class Game {
         tone = rs.valid ? 'good' : '';
       }
       sub = rs.points.length === 0 ? t('rope.left', { left: rs.length }) : rs.tail && rs.points.length >= 2 ? t('rope.tail', { left }) : t('rope.left', { left });
+      // Aiming past a wall the phone doesn't know: say how to show it.
+      if (m.markWall && (rs.on === null || rs.on === 'floor')) sub = t('hint.markWall');
     } else if (st) {
       const hang = st.def.placement === 'hang';
       if (st.valid) {
@@ -2395,7 +2400,7 @@ export class Game {
     box.classList.toggle('rope', !!this.ropes.state);
     const rs = this.ropes.state;
     if (rs) {
-      add('✕', 'round x', () => this.ropes.cancel(), false, t('act.cancel'));
+      add('✕', 'round x', () => (this.noteGaveUp(), this.ropes.cancel()), false, t('act.cancel'));
       add('↩︎', 'round', () => this.ropes.undo(), rs.points.length === 0, t('rope.undo'));
       add(t('rope.attach'), 'btn-blue btn-main', () => this.attachRope(), !rs.valid);
       if (rs.points.length >= 2) add(t('rope.done'), 'btn-green', () => void this.finishRope());
@@ -2429,7 +2434,7 @@ export class Game {
     if (st) {
       const rotatable = st.def.placement !== 'hang';
       const owned = (this.inventory[st.def.id] ?? 0) > 0;
-      add('✕', 'round x', () => this.controller.cancel(), false, st.moving ? t('act.cancel') : t('act.done'));
+      add('✕', 'round x', () => (this.noteGaveUp(), this.controller.cancel()), false, st.moving ? t('act.cancel') : t('act.done'));
       if (rotatable) add('⟲', 'round', () => this.controller.rotate(-ROTATE_STEP), false, t('act.rotate'));
       const hang = st.def.placement === 'hang';
       const label = st.moving
@@ -2729,11 +2734,29 @@ export class Game {
     this.renderUi();
   }
 
+  /** Closed without putting it up: what the phone saw then, to find out why (never where). */
+  private noteGaveUp(): void {
+    const rs = this.ropes.state;
+    const st = this.controller.placing;
+    const def = rs?.def ?? st?.def;
+    if (!def || !this.mode?.needsAnchor) return;
+    track('place_cancel', {
+      item: def.id,
+      mode: this.mode.kind,
+      tracking: this.mode.worldTracking?.() ?? null,
+      valid: rs?.valid ?? st?.valid ?? false,
+      ...(rs ? { on: rs.on, points: rs.points.length } : { hint: st?.hint ?? null }),
+      ...(metrics?.wallCounts() ?? {}),
+    });
+  }
+
   /** "Wall here": the player aims at the foot of a wall the phone doesn't see. */
   private markWall(): void {
     const mode = this.mode;
     const p = mode && canTrustPose(mode) ? mode.floorPoint() : null;
-    if (!mode?.markWall || !p) {
+    // Almost level aim meets the floor far behind the wall.
+    const far = mode && p && Vector3.Distance(p, mode.aimRay().origin) > MARK_MAX_M;
+    if (!mode?.markWall || !p || far) {
       this.toast(t('hint.markWall'), 'error');
       return;
     }

@@ -366,6 +366,33 @@
         </div>
       </footer>
     </div>
+    <!-- If the game's code doesn't start (a broken cached copy, a bad connection): a way out instead of an empty screen. -->
+    <script>
+      setTimeout(function () {
+        if (window.vwAlive) return;
+        var l = (navigator.language || 'en').slice(0, 2);
+        var t = { ru: ['Игра не загрузилась', 'Загрузить заново'], kk: ['Ойын жүктелмеді', 'Қайта жүктеу'] }[l] || ['The game did not load', 'Load again'];
+        var d = document.createElement('div');
+        d.id = 'boot-help';
+        d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;background:#060a18;color:#fff;font:600 18px sans-serif';
+        d.textContent = t[0];
+        var b = document.createElement('button');
+        b.textContent = t[1];
+        b.style.cssText = 'padding:14px 24px;border:0;border-radius:14px;background:#f0c060;color:#221;font:700 18px sans-serif';
+        b.onclick = function () {
+          b.disabled = true;
+          var go = function () { location.replace('/?r=' + Date.now()); };
+          setTimeout(go, 3000);
+          Promise.all([
+            window.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }) : 0,
+            navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }) : 0,
+          ]).then(go, go);
+        };
+        d.appendChild(b);
+        document.body.appendChild(d);
+        var i = setInterval(function () { if (window.vwAlive && !b.disabled) { d.remove(); clearInterval(i); } }, 500);
+      }, 15000);
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -7,7 +7,7 @@
  *  - marked: the player aims at the foot of the wall and presses "Wall here".
  *    One mark gives a wall facing the player; a second mark further along the
  *    same wall gives its exact direction.
- * World axes of the game (Babylon: y up, left-handed), floor at y = 0.
+ * World axes of the game (Babylon: y up, left-handed).
  */
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { RoomGeometry } from '@ar-map/sdk-web';
@@ -91,9 +91,9 @@ export class WallBook {
   }
 
   /** The nearest wall under the aim. Where the player marked a wall, that mark wins over a found one close to it. */
-  hit(ray: AimRay): { point: Vector3; normal: Vector3 } | null {
-    const marked = nearest(this.marked, ray);
-    const found = nearest(this.found, ray);
+  hit(ray: AimRay, floorY = 0): { point: Vector3; normal: Vector3 } | null {
+    const marked = nearest(this.marked, ray, floorY);
+    const found = nearest(this.found, ray, floorY);
     const best = marked && found ? (found.t < marked.t - 0.6 ? found : marked) : (marked ?? found);
     if (!best) return null;
     return { point: ray.origin.add(ray.direction.scale(best.t)), normal: new Vector3(best.plane.nx, 0, best.plane.nz) };
@@ -107,7 +107,7 @@ function facing(n: { nx: number; nz: number }, p: Vector3, from: Vector3): { nx:
   return { nx, nz, d: nx * p.x + nz * p.z };
 }
 
-function nearest(planes: readonly Plane[], ray: AimRay): { plane: Plane; t: number } | null {
+function nearest(planes: readonly Plane[], ray: AimRay, floorY: number): { plane: Plane; t: number } | null {
   const { origin: o, direction: v } = ray;
   let best: { plane: Plane; t: number } | null = null;
   for (const plane of planes) {
@@ -116,7 +116,7 @@ function nearest(planes: readonly Plane[], ray: AimRay): { plane: Plane; t: numb
     if (speed > -0.05) continue;
     const t = (plane.d - plane.nx * o.x - plane.nz * o.z) / speed;
     if (t < 0.15 || t > MAX_DIST || (best && t >= best.t)) continue;
-    const y = o.y + v.y * t;
+    const y = o.y + v.y * t - floorY;
     if (y < 0.03 || y > MAX_Y) continue;
     const along = (o.x + v.x * t - plane.x) * -plane.nz + (o.z + v.z * t - plane.z) * plane.nx;
     if (Math.abs(along) > plane.half) continue;
