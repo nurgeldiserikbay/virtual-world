@@ -252,6 +252,7 @@ const es: Dict = {
   'cam.denied': "La cámara está bloqueada. Permite el acceso a la cámara para este sitio en los ajustes del navegador y vuelve a intentarlo.",
   'cam.inapp': "El navegador integrado de {app} no comparte la cámara. Abre el juego en Chrome o Safari.",
   'cam.failed': "La cámara no se abrió. Cierra otras apps que la usen y vuelve a intentarlo.",
+  'cam.stuck': "El teléfono no dio la cámara al juego. Cierra otras pestañas y apps que la usen e inténtalo de nuevo. Si no funciona, reinicia el navegador",
   'cam.retry': "Reintentar",
   'cam.play3d': "Jugar sin cámara",
   'menu.noWebgl': "Este navegador no puede mostrar gráficos 3D. Abre el juego en Chrome o Safari actualizado.",

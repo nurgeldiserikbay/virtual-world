@@ -252,6 +252,7 @@ const zh: Dict = {
   'cam.denied': "相机被禁止了。请在浏览器设置中允许本网站使用相机，然后重试。",
   'cam.inapp': "{app} 的内置浏览器无法使用相机。请用 Chrome 或 Safari 打开游戏。",
   'cam.failed': "相机没有打开。请关闭正在使用相机的其他应用后重试。",
+  'cam.stuck': "手机没有把相机交给游戏。请关闭其他使用相机的标签页和应用，然后重试。如果仍不行，请重启浏览器",
   'cam.retry': "重试",
   'cam.play3d': "不用相机玩",
   'menu.noWebgl': "此浏览器无法显示 3D 图形。请用最新版 Chrome 或 Safari 打开游戏。",

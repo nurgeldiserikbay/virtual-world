@@ -9,6 +9,7 @@ import type { Ray } from '@babylonjs/core/Culling/ray';
 import '@babylonjs/core/Culling/ray';
 import type { Scene } from '@babylonjs/core/scene';
 import { EYE_HEIGHT } from './cameraGyro';
+import { cameraDeadline, PICTURE_MS } from './cameraOpen';
 import { metrics } from '../metrics';
 import { WallBook } from '../room/wallBook';
 import { WallFinder, type EnginePoint } from '../room/wallFinder';
@@ -194,14 +195,39 @@ export class SlamMode implements ViewMode {
 
   private start(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      // A healthy camera starts in 1–3 s; past this the player has waited enough.
-      const timer = window.setTimeout(() => reject(new Error('camera did not start')), 12000);
+      // Two waits with an end: the browser's answer, then the first picture.
+      let opened = false;
+      let timer = 0;
+      const answer = cameraDeadline(() => opened);
+      answer.failed.catch(reject);
+      const settled = (): void => {
+        opened = true;
+        answer.cancel();
+        window.clearInterval(timer);
+      };
+      const waitPicture = (): void => {
+        const since = performance.now();
+        timer = window.setInterval(() => {
+          // The engine leaves starting its video to the browser, which may not do it for a hidden one with sound on.
+          const v = engineVideo(this.scene);
+          if (v?.paused) {
+            v.muted = true;
+            void v.play().catch(() => undefined);
+          }
+          if (performance.now() - since < PICTURE_MS) return;
+          settled();
+          reject(new Error(`camera gives no picture (${v ? `paused ${v.paused} ready ${v.readyState} track ${trackState(v)}` : 'no video'})`));
+        }, 300);
+      };
       this.xr.addCameraPipelineModule({
         name: 'vw-status',
         onCameraStatusChange: ({ status }: { status: string }) => {
           this.status.camera = status;
-          if (status === 'hasVideo') {
-            window.clearTimeout(timer);
+          if (status === 'hasStream') {
+            settled();
+            waitPicture();
+          } else if (status === 'hasVideo') {
+            settled();
             // Video alone isn't enough: on some phones (Galaxy A51) the engine
             // gets the video but never processes a frame, so there is no
             // camera picture and no tracking. Give up so the plain camera
@@ -217,7 +243,7 @@ export class SlamMode implements ViewMode {
             };
             wait();
           } else if (status === 'failed') {
-            window.clearTimeout(timer);
+            settled();
             // The engine reports a denied camera and a busy one alike: only the
             // browser's permission tells them apart. A busy camera is worth
             // another try; a denied one needs the player's settings.
@@ -227,7 +253,7 @@ export class SlamMode implements ViewMode {
           }
         },
         onException: (e: unknown) => {
-          window.clearTimeout(timer);
+          settled();
           console.warn('[slam] engine error', e instanceof Error ? e : JSON.stringify(e));
           reject(e instanceof Error ? e : Object.assign(new Error('engine error'), { detail: e }));
         },
@@ -459,6 +485,17 @@ export class SlamMode implements ViewMode {
     this.scene.autoClear = true;
     this.camera.dispose();
   }
+}
+
+/** The engine puts its camera video next to the canvas. */
+function engineVideo(scene: Scene): HTMLVideoElement | null {
+  const box = scene.getEngine().getRenderingCanvas()?.parentNode;
+  return [...(box?.querySelectorAll('video') ?? [])].find((v) => v.srcObject && !v.id) ?? null;
+}
+
+function trackState(v: HTMLVideoElement): string {
+  const t = (v.srcObject as MediaStream | null)?.getVideoTracks()[0];
+  return t ? `${t.readyState}${t.muted ? ' muted' : ''}` : '-';
 }
 
 /** True when the browser says the camera is blocked for this site (unknown counts as not blocked). */

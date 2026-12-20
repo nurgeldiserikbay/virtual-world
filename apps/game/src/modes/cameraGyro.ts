@@ -1,3 +1,4 @@
+import { openCamera, playPicture } from './cameraOpen';
 import { DeviceOrientationCamera } from '@babylonjs/core/Cameras/deviceOrientationCamera';
 import '@babylonjs/core/Cameras/Inputs/freeCameraDeviceOrientationInput';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -57,14 +58,14 @@ export class CameraGyroMode implements ViewMode {
   static async create(scene: Scene, video: HTMLVideoElement): Promise<CameraGyroMode> {
     const mode = new CameraGyroMode(scene, video);
     try {
-      mode.stream = await navigator.mediaDevices.getUserMedia({
+      mode.stream = await openCamera({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       mode.stream.getVideoTracks()[0]?.addEventListener('ended', () => !mode.disposed && mode.onCameraLost?.());
       video.srcObject = mode.stream;
       video.hidden = false;
-      await video.play();
+      await playPicture(video);
     } catch (e) {
       mode.dispose();
       throw new Error('camera unavailable', { cause: e });
